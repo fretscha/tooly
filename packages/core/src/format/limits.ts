@@ -71,6 +71,17 @@ function bigintLength(value: bigint): number {
   return Math.ceil(bits * Math.LOG10E * Math.LN2) + 1;
 }
 
+/** Cheap written size of a key; never builds the decimal text of a huge bigint. */
+function keySize(key: unknown): number {
+  if (typeof key === 'string') {
+    return key.length + 1;
+  }
+  if (typeof key === 'bigint') {
+    return bigintLength(key) + 1;
+  }
+  return keyString(key).length + 1;
+}
+
 /**
  * Walks a parsed value once per distinct object. Memoising makes alias-heavy documents cheap to inspect and
  * lets the expanded size and height be measured without expanding. Mappings are Maps and sequences arrays;
@@ -135,7 +146,10 @@ export function inspectTree(root: unknown, rejectNonFinite: boolean, budget: num
       value.forEach(add);
     } else {
       for (const [key, child] of value) {
-        size += keyString(key).length + 1;
+        size += keySize(key);
+        if (size > budget) {
+          throw new ToolError('invalid-yaml', 'Alias expansion makes the document too large to convert.');
+        }
         add(child);
       }
     }

@@ -8,6 +8,7 @@ import {
   stringify,
   visit,
   type Document,
+  type Scalar,
   type YAMLError,
 } from 'yaml';
 import { ToolError } from '../errors.ts';
@@ -50,9 +51,33 @@ function fromYamlError(error: YAMLError): Diagnostic {
   return diagnostic(base, first?.line, first?.col);
 }
 
-/** Type-tagged value of a key scalar, so `1`, `1.0` and `"1"` stay distinct, as they are in YAML. */
-function keyIdentity(value: unknown): string {
-  return `${typeof value}:${String(value)}`;
+interface KeyInfo {
+  identity: string;
+  name: string;
+  negativeZero: boolean;
+}
+
+// Turning a huge bigint into decimal text is slow, and an alias key reaches the same scalar node many times,
+// so identity and name are computed once per node.
+const keyInfoCache = new WeakMap<object, KeyInfo>();
+
+function describeKey(key: Scalar | undefined): KeyInfo {
+  const cached = key ? keyInfoCache.get(key) : undefined;
+  if (cached) {
+    return cached;
+  }
+  const value = key ? key.value : null;
+  const negativeZero = Object.is(value, -0) || (value === 0n && !!key?.source?.startsWith('-'));
+  const info: KeyInfo = {
+    // Type-tagged so `1`, `1.0` and `"1"` stay distinct, as they are in YAML.
+    identity: `${typeof value}:${String(value)}`,
+    name: negativeZero ? '-0' : keyString(value),
+    negativeZero,
+  };
+  if (key) {
+    keyInfoCache.set(key, info);
+  }
+  return info;
 }
 
 /**
@@ -93,10 +118,7 @@ function inspectDocument(doc: Document, text: string): Diagnostic | undefined {
         if (isNode(key) && !isScalar(key)) {
           continue;
         }
-        const value = isScalar(key) ? key.value : null;
-        const negativeZero = isScalar(key) && (Object.is(value, -0) || (value === 0n && !!key.source?.startsWith('-')));
-        const identity = keyIdentity(value);
-        const name = negativeZero ? '-0' : keyString(value);
+        const { identity, name, negativeZero } = describeKey(isScalar(key) ? key : undefined);
         // A Map key of -0 is stored as 0, so the sign survives only as text. An anchored key may also be used
         // as a value through an alias, where text would be wrong, so that rare case keeps "0".
         if (negativeZero && isScalar(pair.key) && !pair.key.anchor) {

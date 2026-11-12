@@ -279,6 +279,31 @@ describe('alias expansion size', () => {
     }
   });
 
+  it('rejects a big-integer mapping key aliased 99 times quickly', () => {
+    const lines = [
+      `? &k ${'9'.repeat(990_000)}`,
+      ': x',
+      ...Array.from({ length: 99 }, (_, i) => `m${String(i)}:\n  *k : x`),
+    ];
+    const text = lines.join('\n');
+    for (const to of ['json', 'yaml'] as const) {
+      const started = performance.now();
+      expect(() => convert('yaml', to, text, 0)).toThrow(
+        expect.objectContaining({ code: 'invalid-yaml', message: expect.stringMatching(/alias expansion/i) as string }),
+      );
+      expect(performance.now() - started).toBeLessThan(1500);
+    }
+    const started = performance.now();
+    expect(validateFormat('yaml', text).valid).toBe(false);
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+
+  it('still converts one 100,000-digit integer key without aliases, keeping every digit', () => {
+    const digits = '9'.repeat(100_000);
+    expect(convert('yaml', 'json', `? ${digits}\n: a`, 0)).toBe(`{"${digits}":"a"}`);
+    expect(convert('yaml', 'yaml', `? ${digits}\n: a`)).toContain(digits);
+  });
+
   it('allows a few small aliases', () => {
     expect(convert('yaml', 'json', 'a: &a hello\nb: [*a, *a, *a]', 0)).toBe(
       '{"a":"hello","b":["hello","hello","hello"]}',
