@@ -2,18 +2,21 @@ import * as v from 'valibot';
 import type { Deps } from './deps.ts';
 
 export type RunsOn = 'browser' | 'server';
-export type Category =
-  | 'data-formats'
-  | 'encode'
-  | 'crypto'
-  | 'ids'
-  | 'network'
-  | 'text'
-  | 'time'
-  | 'numbers'
-  | 'web'
-  | 'devops'
-  | 'validate';
+/** Runtime list so tooling (the `new-tool` generator) can validate a category without a second copy. */
+export const CATEGORIES = [
+  'data-formats',
+  'encode',
+  'crypto',
+  'ids',
+  'network',
+  'text',
+  'time',
+  'numbers',
+  'web',
+  'devops',
+  'validate',
+] as const;
+export type Category = (typeof CATEGORIES)[number];
 
 /** Names of Uint8Array fields; lets generated UIs, the API and the CLI treat them as files. */
 export interface BinarySpec {

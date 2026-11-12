@@ -1,0 +1,306 @@
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { check, resolveConfig } from 'prettier';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  GenerateToolError,
+  RESERVED_SLUGS,
+  addToolsIndexEntry,
+  addWebIndexEntry,
+  generateTool,
+  type FileIo,
+} from './lib/generateTool.ts';
+
+const repoRoot = new URL('../', import.meta.url).pathname;
+const cliPath = join(repoRoot, 'scripts', 'new-tool.ts');
+
+const toolsIndex = 'packages/tools/src/index.ts';
+const coreIndex = 'packages/core/src/index.ts';
+const webIndex = 'apps/web/src/tools/index.ts';
+
+let root: string;
+
+/** A miniature workspace made of the real index and message files, so the anchors are the real ones. */
+function makeWorkspace(): string {
+  const dir = mkdtempSync(join(tmpdir(), 'tooly-new-tool-'));
+  for (const file of [toolsIndex, coreIndex, webIndex, 'apps/web/messages/en.json', 'apps/web/messages/de.json']) {
+    mkdirSync(join(dir, file, '..'), { recursive: true });
+    cpSync(join(repoRoot, file), join(dir, file));
+  }
+  // Manifests are scanned for existing tool and alias slugs.
+  cpSync(join(repoRoot, 'packages/tools/src/tools'), join(dir, 'packages/tools/src/tools'), {
+    recursive: true,
+    filter: (source) => !source.endsWith('.test.ts'),
+  });
+  return dir;
+}
+
+/** Every file and directory below `dir` with its content, to prove nothing was written. */
+function snapshot(dir: string): Record<string, string> {
+  const result: Record<string, string> = {};
+  const walk = (current: string): void => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const full = join(current, entry.name);
+      const key = relative(dir, full);
+      if (entry.isDirectory()) {
+        result[key] = '<dir>';
+        walk(full);
+      } else {
+        result[key] = readFileSync(full, 'utf8');
+      }
+    }
+  };
+  walk(dir);
+  return result;
+}
+
+const read = (file: string): string => readFileSync(join(root, file), 'utf8');
+
+function cli(...args: string[]): { status: number | null; stdout: string; stderr: string } {
+  const result = spawnSync(process.execPath, [cliPath, ...args], { encoding: 'utf8' });
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+beforeEach(() => {
+  root = makeWorkspace();
+});
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('generateTool', () => {
+  it('creates the six tool files and registers the tool in the three index files', () => {
+    const result = generateTool({ root, slug: 'tmp-check', category: 'encode', server: false });
+    for (const file of [
+      'packages/core/src/tmp-check/tmp-check.ts',
+      'packages/core/src/tmp-check/tmp-check.test.ts',
+      'packages/tools/src/tools/tmp-check/tool.ts',
+      'packages/tools/src/tools/tmp-check/tool.test.ts',
+      'apps/web/src/tools/tmp-check/UI.svelte',
+      'apps/web/src/tools/tmp-check/UI.test.ts',
+    ]) {
+      expect(statSync(join(root, file)).isFile(), file).toBe(true);
+      expect(result.created).toContain(file);
+    }
+    expect(read(toolsIndex)).toContain("import { tmpCheckTool } from './tools/tmp-check/tool.ts';");
+    expect(read(toolsIndex)).toMatch(/const tools: ToolDef\[] = \[[^\]]*\btmpCheckTool\b/);
+    expect(read(webIndex)).toContain("'tmp-check': () => import('./tmp-check/UI.svelte'),");
+    expect(read(coreIndex)).toContain("export { tmpCheck } from './tmp-check/tmp-check.ts';");
+    expect(result.modified).toEqual(expect.arrayContaining([toolsIndex, webIndex, coreIndex]));
+  });
+
+  it('writes the browser variant: runsOn browser, the category, and a manifest that imports core', () => {
+    generateTool({ root, slug: 'tmp-check', category: 'text', server: false });
+    const manifest = read('packages/tools/src/tools/tmp-check/tool.ts');
+    expect(manifest).toContain("runsOn: 'browser'");
+    expect(manifest).toContain("category: 'text'");
+    expect(manifest).toContain("from '@tooly/core'");
+    expect(read('apps/web/src/tools/tmp-check/UI.svelte')).toContain("from '@tooly/tools/tools/tmp-check'");
+  });
+
+  it('writes the server variant: runsOn server and a UI that imports neither the manifest nor core', () => {
+    generateTool({ root, slug: 'tmp-check', category: 'network', server: true });
+    expect(read('packages/tools/src/tools/tmp-check/tool.ts')).toContain("runsOn: 'server'");
+    const ui = read('apps/web/src/tools/tmp-check/UI.svelte');
+    expect(ui).not.toContain('@tooly/tools/tools/');
+    expect(ui).not.toContain('@tooly/core');
+    expect(ui).toContain('ServerBadge');
+    expect(ui).toContain('tool.serverModes');
+  });
+
+  it('adds the message keys to both catalogues, marking the German text for translation', () => {
+    generateTool({ root, slug: 'tmp-check', category: 'text', server: false });
+    const en = JSON.parse(read('apps/web/messages/en.json')) as Record<string, string>;
+    const de = JSON.parse(read('apps/web/messages/de.json')) as Record<string, string>;
+    for (const key of ['tool_tmp_check_name', 'tool_tmp_check_description', 'tool_tmp_check_mode_run']) {
+      expect(en[key], key).toBeTypeOf('string');
+      expect(de[key], key).toMatch(/^\[TODO de\] /);
+    }
+    expect(Object.keys(de).sort()).toEqual(Object.keys(en).sort());
+  });
+
+  it('generates a core test that fails on purpose with "replace me"', () => {
+    generateTool({ root, slug: 'tmp-check', category: 'text', server: false });
+    expect(read('packages/core/src/tmp-check/tmp-check.test.ts')).toContain('replace me');
+  });
+
+  // The long slug makes the index lines wrap; the digit slug needs a prefixed identifier.
+  it.each([
+    ['tmp-check', false],
+    ['tmp-check', true],
+    ['abcdefghij-abcdefghij-abcdefghij-abcdefg', false],
+    ['abcdefghij-abcdefghij-abcdefghij-abcdefg', true],
+    ['2fa-code', false],
+  ] as const)('leaves every edited file Prettier-clean for slug %s (server: %s)', async (slug, server) => {
+    generateTool({ root, slug, category: 'text', server });
+    for (const file of [
+      `packages/core/src/${slug}/${slug}.ts`,
+      `packages/core/src/${slug}/${slug}.test.ts`,
+      `packages/tools/src/tools/${slug}/tool.ts`,
+      `packages/tools/src/tools/${slug}/tool.test.ts`,
+      `apps/web/src/tools/${slug}/UI.svelte`,
+      `apps/web/src/tools/${slug}/UI.test.ts`,
+      toolsIndex,
+      coreIndex,
+      webIndex,
+      'apps/web/messages/en.json',
+      'apps/web/messages/de.json',
+    ]) {
+      const reference = join(repoRoot, file);
+      const config = (await resolveConfig(reference)) ?? {};
+      expect(await check(read(file), { ...config, filepath: reference }), `${file} is not Prettier-clean`).toBe(true);
+    }
+    expect(() => {
+      JSON.parse(read('apps/web/messages/en.json'));
+    }).not.toThrow();
+  });
+
+  it('fails with "already exists" when the slug is generated twice, and changes nothing the second time', () => {
+    generateTool({ root, slug: 'tmp-check', category: 'text', server: false });
+    const before = snapshot(root);
+    expect(() => generateTool({ root, slug: 'tmp-check', category: 'text', server: false })).toThrow(/already exists/);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('refuses a slug whose target path already exists, before writing anything', () => {
+    mkdirSync(join(root, 'apps/web/src/tools/tmp-check'), { recursive: true });
+    const before = snapshot(root);
+    expect(() => generateTool({ root, slug: 'tmp-check', category: 'text', server: false })).toThrow(/already exists/);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each(['Bad_Slug', 'UPPER', 'a--b', '-a', 'a-', '', 'a b', '../evil', 'a/b', 'x'.repeat(41)])(
+    'rejects the invalid slug %j',
+    (slug) => {
+      const before = snapshot(root);
+      expect(() => generateTool({ root, slug, category: 'text', server: false })).toThrow(GenerateToolError);
+      expect(snapshot(root)).toEqual(before);
+    },
+  );
+
+  it('accepts a slug of exactly 40 characters', () => {
+    expect(() => generateTool({ root, slug: 'x'.repeat(40), category: 'text', server: false })).not.toThrow();
+  });
+
+  it('rejects the slug of an existing tool and of an existing alias', () => {
+    expect(() => generateTool({ root, slug: 'codec', category: 'text', server: false })).toThrow(/already exists/);
+    expect(() => generateTool({ root, slug: 'uuid-generator', category: 'ids', server: false })).toThrow(/alias/);
+  });
+
+  it.each(RESERVED_SLUGS)('rejects the reserved slug %s', (slug) => {
+    expect(() => generateTool({ root, slug, category: 'text', server: false })).toThrow(/reserved/);
+  });
+
+  it('rejects an unknown category and names the valid ones', () => {
+    const before = snapshot(root);
+    expect(() => generateTool({ root, slug: 'tmp-check', category: 'nonsense', server: false })).toThrow(
+      /unknown category "nonsense".*data-formats/,
+    );
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('fails loudly, writing nothing, when an index anchor is missing', () => {
+    const file = join(root, toolsIndex);
+    writeFileSync(file, readFileSync(file, 'utf8').replace('const tools: ToolDef[] = [', 'const everything = ['));
+    const before = snapshot(root);
+    expect(() => generateTool({ root, slug: 'tmp-check', category: 'text', server: false })).toThrow(/anchor/);
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it('rolls back every file it created or edited when a write fails halfway', () => {
+    const before = snapshot(root);
+    let calls = 0;
+    const failing: FileIo = {
+      mkdir: (path) => mkdirSync(path, { recursive: true }),
+      writeFile: (path, content, flag) => {
+        calls += 1;
+        if (calls === 8) throw new Error('disk full');
+        writeFileSync(path, content, { flag });
+      },
+      readFile: (path) => readFileSync(path, 'utf8'),
+      remove: (path) => {
+        rmSync(path, { recursive: true, force: true });
+      },
+      exists: (path) => {
+        try {
+          statSync(path);
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    };
+    expect(() => generateTool({ root, slug: 'tmp-check', category: 'text', server: false, io: failing })).toThrow(
+      /disk full.*rolled back/s,
+    );
+    expect(calls).toBeGreaterThanOrEqual(8);
+    expect(snapshot(root)).toEqual(before);
+  });
+});
+
+describe('index registration', () => {
+  it('is idempotent and keeps entries sorted', () => {
+    const source = readFileSync(join(repoRoot, toolsIndex), 'utf8');
+    const once = addToolsIndexEntry(source, 'my-tool');
+    expect(addToolsIndexEntry(once, 'my-tool')).toBe(once);
+    expect(once.match(/myToolTool/g)).toHaveLength(2);
+    expect(once.indexOf('./tools/jwt/tool.ts')).toBeLessThan(once.indexOf('./tools/my-tool/tool.ts'));
+  });
+
+  it('wraps the tool list one per line once it no longer fits in 120 columns', () => {
+    const source = readFileSync(join(repoRoot, toolsIndex), 'utf8');
+    const once = addToolsIndexEntry(source, 'a-rather-long-tool-slug-for-wrapping');
+    expect(once).toMatch(/const tools: ToolDef\[] = \[\n {2}aRatherLongToolSlugForWrappingTool,\n/);
+    expect(addToolsIndexEntry(once, 'a-rather-long-tool-slug-for-wrapping')).toBe(once);
+  });
+
+  it('quotes a web index key only when it is not an identifier', () => {
+    const source = readFileSync(join(repoRoot, webIndex), 'utf8');
+    expect(addWebIndexEntry(source, 'abc')).toContain("  abc: () => import('./abc/UI.svelte'),");
+    expect(addWebIndexEntry(source, 'a-b')).toContain("  'a-b': () => import('./a-b/UI.svelte'),");
+    const twice = addWebIndexEntry(addWebIndexEntry(source, 'abc'), 'abc');
+    expect(twice.match(/abc/g)).toHaveLength(2);
+  });
+
+  it('throws when the web index anchor is missing', () => {
+    expect(() => addWebIndexEntry('export const OTHER = {};\n', 'abc')).toThrow(/anchor/);
+  });
+});
+
+describe('pnpm new-tool (CLI)', () => {
+  it('creates a tool, prints the next steps and exits 0', () => {
+    const result = cli('tmp-check', '--category', 'text', '--root', root);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('tests/e2e/drivers.ts');
+    expect(result.stdout).toContain('openapi:write');
+    expect(statSync(join(root, 'packages/tools/src/tools/tmp-check/tool.ts')).isFile()).toBe(true);
+  });
+
+  it('exits non-zero with "already exists" on stderr for a second run', () => {
+    expect(cli('tmp-check', '--category', 'text', '--root', root).status).toBe(0);
+    const second = cli('tmp-check', '--category', 'text', '--root', root);
+    expect(second.status).not.toBe(0);
+    expect(second.stderr).toContain('already exists');
+  });
+
+  it('rejects Bad_Slug on stderr', () => {
+    const result = cli('Bad_Slug', '--category', 'text', '--root', root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Bad_Slug');
+  });
+
+  it.each([
+    [[]],
+    [['tmp-check']],
+    [['--category', 'text']],
+    [['tmp-check', '--category']],
+    [['tmp-check', '--category', 'text', '--bogus']],
+    [['one', 'two', '--category', 'text']],
+  ])('prints usage and exits non-zero for the arguments %j', (args) => {
+    const result = cli(...args, '--root', root);
+    expect(result.status).not.toBe(0);
+    expect(result.stderr).toContain('Usage:');
+  });
+});

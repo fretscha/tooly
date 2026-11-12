@@ -94,7 +94,10 @@ describe('modeTitle', () => {
 
 describe('toolsByCategory', () => {
   it('groups tools in a stable category order and sorts tools by name', () => {
-    const groups = toolsByCategory(registry.tools, (tool) => tool.name);
+    // Only the reference tools: a tool added later (or one just made by `pnpm new-tool`) must not break this test.
+    const reference = ['codec', 'dns-lookup', 'file-base64', 'format', 'id', 'jwt'];
+    const tools = registry.tools.filter((tool) => reference.includes(tool.slug));
+    const groups = toolsByCategory(tools, (tool) => tool.name);
     const categories = groups.map((g) => g.category);
     expect(categories).toEqual(['data-formats', 'encode', 'crypto', 'ids', 'network']);
     expect(groups.find((g) => g.category === 'encode')?.tools.map((t) => t.slug)).toEqual(['codec', 'file-base64']);
