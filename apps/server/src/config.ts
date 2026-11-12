@@ -1,6 +1,7 @@
 import { isIP } from 'node:net';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseDnsServers } from '@tooly/tools/node';
 
 export interface Config {
   port: number;
@@ -58,19 +59,6 @@ function isAllowedHost(entry: string): boolean {
   const [host = '', port, ...rest] = entry.split(':');
   if (rest.length > 0 || !validPort(port) || host.length === 0 || host.length > 253) return false;
   return isIP(host) === 4 || host.split('.').every((label) => HOSTNAME_LABEL.test(label));
-}
-
-function parseDnsServer(entry: string): boolean {
-  const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(entry);
-  if (bracketed) {
-    return isIP(bracketed[1] ?? '') === 6 && validPort(bracketed[2]);
-  }
-  const colons = entry.split(':').length - 1;
-  if (colons === 1) {
-    const [host = '', port] = entry.split(':');
-    return isIP(host) === 4 && validPort(port);
-  }
-  return isIP(entry) !== 0;
 }
 
 function validPort(port: string | undefined): boolean {
@@ -204,21 +192,10 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
   const customLinks = parseCustomLinks(get('CUSTOM_LINKS'), problems);
 
   let dnsServers: string[] | 'system' = ['1.1.1.1', '9.9.9.9'];
-  const rawDns = get('DNS_SERVERS');
-  if (rawDns !== undefined) {
-    if (rawDns.trim().toLowerCase() === 'system') {
-      dnsServers = 'system';
-    } else {
-      const entries = list('DNS_SERVERS') ?? [];
-      const bad = entries.filter((e) => !parseDnsServer(e));
-      if (bad.length > 0 || entries.length === 0) {
-        problems.push(
-          `DNS_SERVERS: must be "system" or comma-separated IP addresses with optional port (${bad.join(', ')})`,
-        );
-      } else {
-        dnsServers = entries;
-      }
-    }
+  try {
+    dnsServers = parseDnsServers(get('DNS_SERVERS'));
+  } catch (error) {
+    problems.push(error instanceof Error ? error.message : String(error));
   }
 
   const allowedHosts: string[] = [];

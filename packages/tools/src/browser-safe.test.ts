@@ -44,6 +44,32 @@ function nodeImportsReachableFrom(entry: string): string[] {
   return offenders;
 }
 
+describe('main entry stays light', () => {
+  it('does not reach the JSON Schema converter, which has its own subpath', () => {
+    const seen = new Set<string>();
+    const queue = [join(toolsSrc, 'index.ts')];
+    const packages: string[] = [];
+    while (queue.length > 0) {
+      const file = queue.pop() as string;
+      if (seen.has(file)) continue;
+      seen.add(file);
+      for (const match of readFileSync(file, 'utf8').matchAll(SPECIFIER)) {
+        const specifier = match[1] as string;
+        if (specifier.startsWith('.')) {
+          const target = resolveRelative(file, specifier);
+          if (target && !target.endsWith('.test.ts')) queue.push(target);
+        } else if (specifier === '@tooly/core') {
+          queue.push(coreEntry);
+        } else {
+          packages.push(specifier);
+        }
+      }
+    }
+    expect(packages).not.toContain('@valibot/to-json-schema');
+    expect([...seen].some((f) => f.endsWith('jsonSchema.ts'))).toBe(false);
+  });
+});
+
 describe('main entry is browser-safe', () => {
   it('reaches no Node builtin through its module graph, including @tooly/core', () => {
     expect(nodeImportsReachableFrom(join(toolsSrc, 'index.ts'))).toEqual([]);

@@ -19,7 +19,7 @@ function validServer(entry: string): boolean {
   return isIP(entry) !== 0;
 }
 
-/** Same `DNS_SERVERS` syntax as the server, so one setting works for both front ends. */
+/** The `DNS_SERVERS` syntax shared by the server and the CLI; throws a plain Error naming the bad entries. */
 export function parseDnsServers(raw: string | undefined): string[] | 'system' {
   if (raw === undefined) return ['1.1.1.1', '9.9.9.9'];
   if (raw.trim().toLowerCase() === 'system') return 'system';

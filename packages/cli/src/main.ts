@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 import { createDefaultDeps, registry } from '@tooly/tools';
-import { createNodeDnsResolver } from '@tooly/tools/node';
-import { parseDnsServers } from './dnsServers.ts';
+import { createNodeDnsResolver, parseDnsServers } from '@tooly/tools/node';
 import { createNodeIo } from './nodeIo.ts';
 import { runCli } from './run.ts';
 

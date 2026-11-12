@@ -1,5 +1,6 @@
-import { toolJsonSchema } from '@tooly/tools';
-import type { JsonObject, ModeDef, Registry, SchemaSide, ToolDef } from '@tooly/tools';
+import { toolJsonSchema } from '@tooly/tools/json-schema';
+import type { JsonObject, SchemaSide } from '@tooly/tools/json-schema';
+import type { ModeDef, Registry, ToolDef } from '@tooly/tools';
 import type * as v from 'valibot';
 
 export interface OpenApiOptions {

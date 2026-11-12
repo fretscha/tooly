@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
-import { toolJsonSchema, type JsonObject, type ModeDef } from '@tooly/tools';
+import type { ModeDef } from '@tooly/tools';
+import { toolJsonSchema, type JsonObject } from '@tooly/tools/json-schema';
 
 /** A problem with how the command was invoked (exit 2). Messages name flags, never their values. */
 export class UsageError extends Error {
