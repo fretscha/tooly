@@ -1,11 +1,12 @@
 import type { ToolDef } from './contract.ts';
 import { createRegistry } from './registry.ts';
+import { codecTool } from './tools/codec/tool.ts';
 
 export * from './contract.ts';
 export * from './deps.ts';
 export * from './registry.ts';
 
 // One line per tool: add the imported manifest here.
-const tools: ToolDef[] = [];
+const tools: ToolDef[] = [codecTool];
 
 export const registry = createRegistry(tools);

@@ -8,5 +8,12 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "he": "^2.0.0",
+    "uint8array-extras": "^1.6.0"
+  },
+  "devDependencies": {
+    "@types/he": "^1.2.3"
   }
 }

@@ -1,4 +1,9 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // TextEncoder/TextDecoder exist only in the DOM and WebWorker libs; WebWorker adds no window/document
+    // globals, which keeps core free of DOM access.
+    "lib": ["ES2024", "WebWorker"]
+  },
   "include": ["src"]
 }
