@@ -4,6 +4,7 @@ import type { Context, Hono } from 'hono';
 import type { AppDeps, AppEnv } from '../app.ts';
 import { problem } from '../problem.ts';
 import { BusyError, executeMode, OutputTooLargeError, TimeoutError, ValidationError } from './execute.ts';
+import { truncateText } from './text.ts';
 import { readInput, UnsupportedMediaTypeError, writeOutput } from './transport.ts';
 
 type Target = { tool: ToolDef; mode: ModeDef };
@@ -15,7 +16,7 @@ const BUSY_RETRY_AFTER_SECONDS = '2';
 const MAX_DETAIL_LENGTH = 300;
 
 function toolError(c: Context, code: string, message: string, field?: string): Response {
-  return problem(c, 422, 'tool-error', message.slice(0, MAX_DETAIL_LENGTH), {
+  return problem(c, 422, 'tool-error', truncateText(message, MAX_DETAIL_LENGTH), {
     code,
     ...(field === undefined ? {} : { field }),
   });

@@ -1,7 +1,8 @@
 import { ToolError } from '@tooly/core';
 import type { Deps, ModeDef, ToolDef } from '@tooly/tools';
 import * as v from 'valibot';
-import type { WorkerPool } from '../worker/pool.ts';
+import { BusyError, type WorkerPool } from '../worker/pool.ts';
+import { truncateText } from './text.ts';
 import { exceedsOutputLimit } from './outputSize.ts';
 
 const MAX_ISSUES = 20;
@@ -37,12 +38,7 @@ export class OutputTooLargeError extends Error {
   }
 }
 
-export class BusyError extends Error {
-  constructor() {
-    super('The server is busy.');
-    this.name = 'BusyError';
-  }
-}
+export { BusyError };
 
 export interface ExecuteContext {
   deps: Deps;
@@ -52,24 +48,29 @@ export interface ExecuteContext {
 }
 
 const MAX_LOGGED_MESSAGE = 200;
+const MAX_LOGGED_FRAMES = 20;
+const V8_FRAME = /^\s+at .+:\d+:\d+\)?$/;
 
 /**
  * Unexpected errors end up in the logs, and their messages can quote request or response data (third-party
  * libraries do this). Keep what debugging needs, the error name and stack frames plus a short message, and for
  * secret modes drop the message entirely: a leaked token in a log is worse than a harder bug report.
  */
-function sanitizeInternalError(error: unknown, secret: boolean): Error {
+export function sanitizeInternalError(error: unknown, secret: boolean): Error {
   const source = error instanceof Error ? error : new Error('non-error thrown');
-  const message = secret ? '' : source.message.slice(0, MAX_LOGGED_MESSAGE);
+  const message = secret ? '' : truncateText(source.message, MAX_LOGGED_MESSAGE);
   const sanitized = new Error(message);
   sanitized.name = source.name;
-  const frames = (source.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line));
+  // Only strict V8 frame lines, so frame-shaped text inside a multi-line message cannot be smuggled into the log.
+  const stack = source.stack ?? '';
+  // The header (name plus every line of the message) is skipped first: a message can contain frame-shaped lines.
+  const header = `${source.name}: ${source.message}`;
+  const frames = (stack.startsWith(header) ? stack.slice(header.length) : stack)
+    .split('\n')
+    .filter((line) => V8_FRAME.test(line))
+    .slice(0, MAX_LOGGED_FRAMES);
   sanitized.stack = [message === '' ? source.name : `${source.name}: ${message}`, ...frames].join('\n');
   return sanitized;
-}
-
-function truncate(message: string): string {
-  return message.length > MAX_MESSAGE_LENGTH ? `${message.slice(0, MAX_MESSAGE_LENGTH)}…` : message;
 }
 
 export function parseInput(mode: ModeDef, rawInput: unknown): unknown {
@@ -78,7 +79,7 @@ export function parseInput(mode: ModeDef, rawInput: unknown): unknown {
   throw new ValidationError(
     result.issues.slice(0, MAX_ISSUES).map((issue) => ({
       field: v.getDotPath(issue) ?? '',
-      message: truncate(issue.message),
+      message: truncateText(issue.message, MAX_MESSAGE_LENGTH),
     })),
   );
 }
@@ -131,7 +132,9 @@ export async function executeMode(
   if (!checked.success) {
     // A bug in the tool, not in the request: surfaces as a 500 and is logged by the shell.
     // Paths and expectations only: an issue's message and received value quote the output, which may be secret.
-    const issues = checked.issues.map((issue) => ({ path: v.getDotPath(issue) ?? '', expected: issue.expected }));
+    const issues = checked.issues
+      .slice(0, MAX_ISSUES)
+      .map((issue) => ({ path: v.getDotPath(issue) ?? '', expected: issue.expected }));
     throw new Error(`${tool.slug}/${mode.id}: output does not match its schema: ${JSON.stringify(issues)}`);
   }
   return checked.output;

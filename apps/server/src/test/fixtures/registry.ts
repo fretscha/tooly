@@ -100,6 +100,27 @@ export const fixtureTool = defineTool({
       },
     }),
     defineMode({
+      id: 'boom-long',
+      title: 'Worker error with a long, multi-line message',
+      input: empty,
+      output: empty,
+      example: {},
+      runsOn: 'browser',
+      heavy: true,
+      run: () => {
+        throw new Error(`${'L'.repeat(300)}\n    at forged (evil.js:1:1)`);
+      },
+    }),
+    defineMode({
+      id: 'bad-output-many',
+      title: 'Output with many schema mismatches',
+      input: empty,
+      output: v.array(v.number()),
+      example: {},
+      runsOn: 'browser',
+      run: () => Array.from({ length: 30 }, () => 'SENTINEL-BAD') as unknown as number[],
+    }),
+    defineMode({
       id: 'long-message',
       title: 'ToolError with a very long message',
       input: empty,

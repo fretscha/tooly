@@ -162,6 +162,21 @@ describe('tool API', () => {
       expect((await encode('', { body: asText })).status).toBe(400);
     });
 
+    it('answers 400 validation for a malformed multipart body', async () => {
+      const bodies = [
+        '--nope\r\nContent-Disposition: form-data; name="data"; filename="a"\r\n\r\nabc',
+        'garbage without any boundary',
+        '',
+      ];
+      for (const body of bodies) {
+        const res = await encode('', { headers: { 'content-type': 'multipart/form-data; boundary=xyz' }, body });
+        expect(res.status, body).toBe(400);
+        expect(((await res.json()) as Problem).type).toBe('urn:tooly:problem:validation');
+      }
+      const noBoundary = await encode('', { headers: { 'content-type': 'multipart/form-data' }, body: 'x' });
+      expect(noBoundary.status).toBe(400);
+    });
+
     it('accepts JSON with a standard Base64 string and rejects invalid Base64', async () => {
       const json = (body: unknown) =>
         encode('', { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -288,6 +303,26 @@ describe('tool API', () => {
       expect(logged).toContain('SENTINEL-INTERNAL');
       expect(logged).toContain('registry.ts');
       expect(logged).not.toContain('SENTINEL-CAUSE');
+    });
+
+    it('truncates a failing worker call to 200 characters of message and genuine frames only', async () => {
+      const { post, lines } = buildApp(pool);
+      await post('/api/v1/fixture/boom-long', {});
+      const logged = lines.join('');
+      expect(logged).toContain('L'.repeat(200));
+      expect(logged).not.toContain('L'.repeat(201));
+      expect(logged).not.toContain('evil.js');
+      expect(logged).toContain('registry.ts');
+    });
+
+    it('logs at most 20 output-schema issues', async () => {
+      const { post, lines } = buildApp(pool);
+      await post('/api/v1/fixture/bad-output-many', {});
+      const logged = lines.join('');
+      expect(logged).not.toContain('SENTINEL-BAD');
+      const failure = lines.map((l) => JSON.parse(l) as { err?: { message: string } }).find((e) => e.err);
+      const issues = JSON.parse(failure?.err?.message.split('schema: ')[1] ?? '[]') as unknown[];
+      expect(issues).toHaveLength(20);
     });
 
     it('truncates a long ToolError message in the problem detail', async () => {

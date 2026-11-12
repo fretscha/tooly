@@ -67,19 +67,25 @@ function pickStrings(
   return picked;
 }
 
-// parseBody is Hono's single pass over the body (it caches the parse, so nothing buffers the body twice); calling
-// raw.formData() directly is flagged as deprecated for untrusted bodies.
+// formData() is marked deprecated because it buffers an unbounded untrusted body. This route sits behind the
+// MAX_BODY_BYTES cap (next task), so a streaming multipart parser would be a new dependency for a body of at most
+// 1 MB. Calling it on the raw request, not through Hono's parseBody, avoids Hono caching the raw bytes and the
+// parsed form as well: what stays alive is the parsed File plus the one copy made for the input field.
 async function readMultipart(c: Context, mode: ModeDef, field: string): Promise<Record<string, unknown>> {
-  let form: Record<string, unknown>;
+  let form: FormData;
   try {
-    form = await c.req.parseBody({ all: true });
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    form = await c.req.raw.formData();
   } catch {
     throw rootError('The multipart body is malformed.');
   }
-  const file = form[field];
-  if (!(file instanceof File)) throw fieldError(field, `Send exactly one file part named "${field}".`);
-  const fields = coerceInput(mode, pickStrings(Object.entries(form), fieldNames(mode), field));
-  return { ...fields, [field]: new Uint8Array(await file.arrayBuffer()) };
+  const parts = form.getAll(field);
+  const file = parts[0];
+  if (parts.length !== 1 || file === undefined || typeof file === 'string') {
+    throw fieldError(field, `Send exactly one file part named "${field}".`);
+  }
+  const fields = coerceInput(mode, pickStrings(form.entries(), fieldNames(mode), field));
+  return { ...fields, [field]: await file.bytes() };
 }
 
 async function readBinaryInput(c: Context, mode: ModeDef, field: string): Promise<unknown> {

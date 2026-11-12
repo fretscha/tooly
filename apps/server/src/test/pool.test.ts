@@ -56,4 +56,40 @@ describe('worker pool', () => {
     await expect(crashed).rejects.toBeInstanceOf(Error);
     expect(await pool.run('fixture', 'echo-heavy', { n: 2 }, never)).toEqual({ n: 2 });
   }, 40_000);
+
+  describe('with a single thread', () => {
+    it('dispatches a queued call after the running one is aborted', async () => {
+      const single = createWorkerPool({ registryModule: FIXTURE_REGISTRY_MODULE, maxThreads: 1 });
+      try {
+        const spinning = single.run('fixture', 'spin', {}, AbortSignal.timeout(300)).catch((e: unknown) => e);
+        const started = performance.now();
+        const queued = single.run('fixture', 'echo-heavy', { n: 3 }, AbortSignal.timeout(8000));
+        expect(await queued).toEqual({ n: 3 });
+        expect(performance.now() - started).toBeLessThan(5000);
+        expect(await spinning).toBeInstanceOf(Error);
+      } finally {
+        await single.close();
+      }
+    }, 15_000);
+
+    it('does not strand queued calls behind crashed workers', async () => {
+      const single = createWorkerPool({ registryModule: FIXTURE_REGISTRY_MODULE, maxThreads: 1 });
+      try {
+        const started = performance.now();
+        const crashes = await Promise.all(
+          Array.from({ length: 3 }, () =>
+            single.run('fixture', 'oom', {}, AbortSignal.timeout(20_000)).then(
+              () => 'ok',
+              () => 'failed',
+            ),
+          ),
+        );
+        expect(crashes).toEqual(['failed', 'failed', 'failed']);
+        expect(performance.now() - started).toBeLessThan(15_000);
+        expect(await single.run('fixture', 'echo-heavy', { n: 4 }, AbortSignal.timeout(8000))).toEqual({ n: 4 });
+      } finally {
+        await single.close();
+      }
+    }, 40_000);
+  });
 });

@@ -1,8 +1,14 @@
 import { fileURLToPath } from 'node:url';
 import { ToolError } from '@tooly/core';
 import Piscina from 'piscina';
-import { BusyError } from '../api/execute.ts';
 import type { WorkerResult, WorkerTask } from './worker.ts';
+
+export class BusyError extends Error {
+  constructor() {
+    super('The server is busy.');
+    this.name = 'BusyError';
+  }
+}
 
 export interface RunLimits {
   maxOutputBytes: number;
@@ -34,7 +40,9 @@ export function createWorkerPool(options: WorkerPoolOptions): WorkerPool {
   const maxThreads = Math.max(1, options.maxThreads ?? DEFAULT_MAX_THREADS);
   const piscina = new Piscina<WorkerTask, WorkerResult>({
     filename: fileURLToPath(new URL('./worker.ts', import.meta.url)),
-    minThreads: 0,
+    // Equal to maxThreads on purpose: piscina only replaces a removed (aborted or crashed) worker up to minThreads,
+    // so with a lower minimum, calls waiting behind it would sit until their own timeout.
+    minThreads: maxThreads,
     maxThreads,
     idleTimeout: IDLE_TIMEOUT_MS,
     resourceLimits: { maxOldGenerationSizeMb: MAX_OLD_GENERATION_MB },
