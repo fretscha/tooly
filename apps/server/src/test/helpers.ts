@@ -1,5 +1,5 @@
 import { Writable } from 'node:stream';
-import { createFixedDeps, createRegistry, type Registry } from '@tooly/tools';
+import { createFixedDeps, type Registry } from '@tooly/tools';
 import { createApp } from '../app.ts';
 import { loadConfig } from '../config.ts';
 import { createLogger } from '../logger.ts';
@@ -34,5 +34,3 @@ export function buildApp(pool: WorkerPool, env: Record<string, string> = {}, reg
     });
   return { app, lines, entries, post };
 }
-
-export { createRegistry };
