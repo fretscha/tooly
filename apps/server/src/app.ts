@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import type { Config } from './config.ts';
 import type { Logger } from './logger.ts';
+import { mountToolRoutes } from './api/routes.ts';
 import { securityHeaders } from './middleware/securityHeaders.ts';
 import { problem, type ProblemCode } from './problem.ts';
 import type { WorkerPool } from './worker/pool.ts';
@@ -31,10 +32,20 @@ function httpExceptionProblem(status: number): { code: ProblemCode; detail: stri
   return HTTP_PROBLEMS[status] ?? { code: 'validation', detail: 'The request is invalid.' };
 }
 
-type AppEnv = { Variables: { requestId: string } };
+export type AppEnv = { Variables: { requestId: string } };
+
+// A heavy mode runs in a worker without a DNS resolver, and server-side modes need one: refuse the combination.
+function assertNoHeavyServerModes(registry: Registry): void {
+  for (const { tool, mode } of registry.apiModes()) {
+    if (mode.heavy && mode.runsOn === 'server') {
+      throw new Error(`${tool.slug}/${mode.id}: a mode cannot be both heavy (worker pool) and runsOn "server"`);
+    }
+  }
+}
 
 export function createApp(d: AppDeps): Hono {
   const { config, logger } = d;
+  assertNoHeavyServerModes(d.registry);
   const app = new Hono<AppEnv>();
 
   app.use(securityHeaders);
@@ -78,6 +89,8 @@ export function createApp(d: AppDeps): Hono {
   app.get('/healthz', (c) => c.json({ status: 'ok' }));
 
   const base = new Hono<AppEnv>();
+  // Task 11 gates this behind API_ENABLED and authentication.
+  mountToolRoutes(base, '/api/v1', d.registry.apiModes(), d);
   d.extend?.(base as unknown as Hono);
   base.all('*', (c) => problem(c, 404, 'not-found', 'No such resource.'));
   app.route(config.basePath || '/', base);

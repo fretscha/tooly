@@ -13,6 +13,7 @@ describe('loadConfig', () => {
       apiAuth: 'token',
       serverTools: false,
       maxBodyBytes: 1048576,
+      maxOutputBytes: 8388608,
       callTimeoutMs: 5000,
       rateLimitPerMinute: 60,
       trustProxy: 0,
@@ -42,12 +43,16 @@ describe('loadConfig', () => {
 
   it('parses bounded base-10 integers', () => {
     expect(loadConfig({ PORT: '3000' }, tools).port).toBe(3000);
+    expect(loadConfig({ MAX_OUTPUT_BYTES: '1024' }, tools).maxOutputBytes).toBe(1024);
     for (const [name, value] of [
       ['PORT', '0'],
       ['PORT', '65536'],
       ['PORT', '0x10'],
       ['PORT', '80.5'],
       ['MAX_BODY_BYTES', '104857601'],
+      ['MAX_OUTPUT_BYTES', '1023'],
+      ['MAX_OUTPUT_BYTES', '104857601'],
+      ['MAX_OUTPUT_BYTES', '1e6'],
       ['CALL_TIMEOUT_MS', '99'],
       ['RATE_LIMIT_PER_MIN', '0'],
       ['TRUST_PROXY', '11'],

@@ -1,4 +1,58 @@
+import { fileURLToPath } from 'node:url';
+import { ToolError } from '@tooly/core';
+import Piscina from 'piscina';
+import type { WorkerResult, WorkerTask } from './worker.ts';
+
+export interface RunLimits {
+  maxOutputBytes: number;
+}
+
 export interface WorkerPool {
-  run(toolSlug: string, modeId: string, input: unknown, signal: AbortSignal): Promise<unknown>;
+  /** Aborting `signal` terminates the thread running the call; the pool then replaces it. */
+  run(toolSlug: string, modeId: string, input: unknown, signal: AbortSignal, limits?: RunLimits): Promise<unknown>;
   close(): Promise<void>;
+}
+
+export interface WorkerPoolOptions {
+  /** Module specifier or absolute file URL of a module that exports `registry`. */
+  registryModule: string;
+  maxThreads?: number;
+}
+
+const IDLE_TIMEOUT_MS = 30_000;
+const DEFAULT_MAX_THREADS = 2;
+const DEFAULT_MAX_OUTPUT_BYTES = 8_388_608;
+// Bounds a runaway mode so it cannot take the whole server down with it.
+const MAX_OLD_GENERATION_MB = 256;
+
+export function createWorkerPool(options: WorkerPoolOptions): WorkerPool {
+  const maxThreads = Math.max(1, options.maxThreads ?? DEFAULT_MAX_THREADS);
+  const piscina = new Piscina<WorkerTask, WorkerResult>({
+    filename: fileURLToPath(new URL('./worker.ts', import.meta.url)),
+    minThreads: 0,
+    maxThreads,
+    idleTimeout: IDLE_TIMEOUT_MS,
+    resourceLimits: { maxOldGenerationSizeMb: MAX_OLD_GENERATION_MB },
+    workerData: { registryModule: options.registryModule },
+  });
+
+  return {
+    async run(toolSlug, modeId, input, signal, limits) {
+      const result = await piscina.run(
+        { toolSlug, modeId, input, maxOutputBytes: limits?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES },
+        { signal },
+      );
+      if (result.ok) return result.output;
+      if (result.error.kind === 'tool') {
+        const { code, message, field } = result.error;
+        throw new ToolError(code, message, field === undefined ? {} : { field });
+      }
+      const error = new Error(result.error.message);
+      error.stack = result.error.stack;
+      throw error;
+    },
+    async close() {
+      await piscina.close({ force: true });
+    },
+  };
 }

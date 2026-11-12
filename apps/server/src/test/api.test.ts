@@ -1,0 +1,373 @@
+import { createRegistry, defineMode, defineTool } from '@tooly/tools';
+import * as v from 'valibot';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../app.ts';
+import { loadConfig } from '../config.ts';
+import { createLogger } from '../logger.ts';
+import { createWorkerPool, type WorkerPool } from '../worker/pool.ts';
+import { FIXTURE_REGISTRY_MODULE } from './fixtures/module.ts';
+import { buildApp } from './helpers.ts';
+
+let pool: WorkerPool;
+beforeAll(() => {
+  pool = createWorkerPool({ registryModule: FIXTURE_REGISTRY_MODULE, maxThreads: 2 });
+});
+afterAll(async () => {
+  await pool.close();
+});
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+type Problem = { type: string; status: number; detail: string; code?: string; field?: string; errors?: unknown[] };
+
+describe('tool API', () => {
+  it('serves JSON modes and maps validation and tool errors', async () => {
+    const { post } = buildApp(pool);
+    expect(await (await post('/api/v1/codec/encode', { codec: 'base64', text: 'hi' })).json()).toEqual({
+      text: 'aGk=',
+    });
+    const bad = await post('/api/v1/codec/encode', { codec: 'rot13', text: 'hi' });
+    expect(bad.status).toBe(400);
+    expect(bad.headers.get('content-type')).toContain('application/problem+json');
+    const body = (await bad.json()) as Problem;
+    expect(body.type).toBe('urn:tooly:problem:validation');
+    expect((body.errors?.[0] as { field: string }).field).toBe('codec');
+    expect((await post('/api/v1/codec/decode', { codec: 'base64', text: 'a$b' })).status).toBe(422);
+    expect((await post('/api/v1/nope/x', {})).status).toBe(404);
+  });
+
+  it('answers 405 with an Allow header for other methods', async () => {
+    const { app } = buildApp(pool);
+    for (const method of ['GET', 'PUT', 'DELETE']) {
+      const res = await app.request('/api/v1/codec/encode', { method });
+      expect(res.status, method).toBe(405);
+      expect(res.headers.get('allow')).toBe('POST');
+      expect(((await res.json()) as Problem).type).toBe('urn:tooly:problem:method-not-allowed');
+    }
+  });
+
+  it('answers 404 for modes with api: false and for unknown modes', async () => {
+    const { post } = buildApp(pool);
+    expect((await post('/api/v1/fixture/hidden', {})).status).toBe(404);
+    expect((await post('/api/v1/codec/nope', {})).status).toBe(404);
+    expect((await post('/api/v1/__proto__/constructor', {})).status).toBe(404);
+  });
+
+  it('mounts under the base path', async () => {
+    const { post } = buildApp(pool, { BASE_PATH: '/tools' });
+    expect((await post('/tools/api/v1/codec/encode', { codec: 'base64', text: 'hi' })).status).toBe(200);
+    expect((await post('/api/v1/codec/encode', { codec: 'base64', text: 'hi' })).status).toBe(404);
+  });
+
+  describe('content types', () => {
+    it('requires application/json for JSON modes, ignoring case and parameters', async () => {
+      const { app, post } = buildApp(pool);
+      const wrong = await app.request('/api/v1/codec/encode', {
+        method: 'POST',
+        headers: { 'content-type': 'text/plain' },
+        body: 'x',
+      });
+      expect(wrong.status).toBe(415);
+      expect(((await wrong.json()) as Problem).type).toBe('urn:tooly:problem:unsupported-media-type');
+      const missing = await app.request('/api/v1/codec/encode', { method: 'POST', body: '{}' });
+      expect(missing.status).toBe(415);
+      const ok = await post(
+        '/api/v1/codec/encode',
+        { codec: 'base64', text: 'hi' },
+        { 'content-type': 'Application/JSON; charset=utf-8' },
+      );
+      expect(ok.status).toBe(200);
+    });
+
+    it('treats an empty JSON body as {} and rejects malformed or non-object bodies with a root error', async () => {
+      const { app } = buildApp(pool);
+      const send = (body: string) =>
+        app.request('/api/v1/fixture/echo', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+      const empty = await send('');
+      expect(empty.status).toBe(200);
+      expect(await empty.json()).toEqual({});
+      for (const body of ['[1]', '"s"', 'null', '{oops']) {
+        const res = await send(body);
+        expect(res.status, body).toBe(400);
+        const problem = (await res.json()) as Problem;
+        expect(problem.type).toBe('urn:tooly:problem:validation');
+        expect((problem.errors?.[0] as { field: string }).field).toBe('');
+      }
+    });
+
+    it('truncates validation messages so a large value is not reflected back', async () => {
+      const { post } = buildApp(pool);
+      const res = await post('/api/v1/codec/encode', { codec: 'x'.repeat(100_000), text: 'a' });
+      const text = await res.text();
+      expect(res.status).toBe(400);
+      expect(text.length).toBeLessThan(2000);
+    });
+  });
+
+  describe('binary input', () => {
+    const encode = (query: string, init: RequestInit) =>
+      buildApp(pool).app.request(`/api/v1/file-base64/encode${query}`, { method: 'POST', ...init });
+
+    it('reads an octet-stream body into the binary field and the rest from the query string', async () => {
+      const res = await encode('?dataUri=false', {
+        headers: { 'content-type': 'application/octet-stream' },
+        body: PNG,
+      });
+      expect(await res.json()).toEqual({ text: 'iVBORw==' });
+      const withUri = await encode('?dataUri=true&mime=image/png&bogus=1', {
+        headers: { 'content-type': 'application/octet-stream' },
+        body: PNG,
+      });
+      expect(await withUri.json()).toEqual({ text: 'data:image/png;base64,iVBORw==' });
+    });
+
+    it('reports a bad query value by field and never echoes unknown keys', async () => {
+      const res = await encode('?dataUri=maybe&SENTINEL-KEY=1', {
+        headers: { 'content-type': 'application/octet-stream' },
+        body: PNG,
+      });
+      const text = await res.text();
+      expect(res.status).toBe(400);
+      expect((JSON.parse(text) as Problem).errors).toEqual([expect.objectContaining({ field: 'dataUri' })]);
+      expect(text).not.toContain('SENTINEL-KEY');
+    });
+
+    it('ignores a query-string value for the binary field itself', async () => {
+      const res = await encode('?data=ignored', { headers: { 'content-type': 'application/octet-stream' }, body: PNG });
+      expect(await res.json()).toEqual({ text: 'iVBORw==' });
+    });
+
+    it('accepts multipart with exactly one file part and string fields', async () => {
+      const form = new FormData();
+      form.set('data', new File([PNG], 'x.png'));
+      form.set('dataUri', 'true');
+      form.set('mime', 'image/png');
+      const res = await encode('', { body: form });
+      expect(await res.json()).toEqual({ text: 'data:image/png;base64,iVBORw==' });
+    });
+
+    it('rejects multipart with a missing or duplicated file part', async () => {
+      const none = new FormData();
+      none.set('dataUri', 'true');
+      const missing = await encode('', { body: none });
+      expect(missing.status).toBe(400);
+      expect(((await missing.json()) as Problem).errors).toEqual([expect.objectContaining({ field: 'data' })]);
+      const twice = new FormData();
+      twice.append('data', new File([PNG], 'a.png'));
+      twice.append('data', new File([PNG], 'b.png'));
+      const dup = await encode('', { body: twice });
+      expect(dup.status).toBe(400);
+      expect(((await dup.json()) as Problem).errors).toEqual([expect.objectContaining({ field: 'data' })]);
+      const asText = new FormData();
+      asText.set('data', 'not a file');
+      expect((await encode('', { body: asText })).status).toBe(400);
+    });
+
+    it('accepts JSON with a standard Base64 string and rejects invalid Base64', async () => {
+      const json = (body: unknown) =>
+        encode('', { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      expect(await (await json({ data: 'iVBORw==' })).json()).toEqual({ text: 'iVBORw==' });
+      for (const data of ['not base64!', 'iVBORw=', 'iVB-Rw==']) {
+        const res = await json({ data });
+        expect(res.status, data).toBe(400);
+        expect(((await res.json()) as Problem).errors).toEqual([expect.objectContaining({ field: 'data' })]);
+      }
+    });
+
+    it('answers 415 for other content types', async () => {
+      expect((await encode('', { headers: { 'content-type': 'text/plain' }, body: 'x' })).status).toBe(415);
+    });
+  });
+
+  describe('output', () => {
+    it('sends binary results as an attachment that can never render', async () => {
+      const { post } = buildApp(pool);
+      const dec = await post('/api/v1/file-base64/decode', { text: 'data:image/png;base64,iVBORw==' });
+      expect(dec.status).toBe(200);
+      expect(dec.headers.get('content-type')).toBe('image/png');
+      expect(new Uint8Array(await dec.arrayBuffer())).toEqual(PNG);
+      expect(dec.headers.get('x-content-type-options')).toBe('nosniff');
+      expect(dec.headers.get('content-disposition')).toBe('attachment; filename="download"');
+      expect(dec.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+      expect(dec.headers.get('cache-control')).toBe('no-cache');
+    });
+
+    it.each([
+      ['IMAGE/PNG', 'IMAGE/PNG'],
+      ['text/plain;charset=utf-8', 'text/plain;charset=utf-8'],
+      ['text/plain; charset=utf-8', 'application/octet-stream'],
+      ['text/html, <script>', 'application/octet-stream'],
+      ['nonsense', 'application/octet-stream'],
+      ['text/' + 'a'.repeat(260), 'application/octet-stream'],
+    ])('uses mime %j as %j', async (mime, expected) => {
+      const { post } = buildApp(pool);
+      const res = await post('/api/v1/fixture/mime-out', { mime });
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toBe(expected);
+    });
+
+    it('never caches secret results, binary or JSON; everything else is no-cache', async () => {
+      const { post } = buildApp(pool);
+      expect((await post('/api/v1/fixture/secret-gen', {})).headers.get('cache-control')).toBe('no-store');
+      const file = await post('/api/v1/fixture/secret-file', {});
+      expect(file.headers.get('cache-control')).toBe('no-store');
+      expect(file.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+      expect((await post('/api/v1/fixture/echo', {})).headers.get('cache-control')).toBe('no-cache');
+      expect((await post('/api/v1/fixture/echo', [])).headers.get('cache-control')).toBe('no-cache');
+      expect((await post('/api/v1/nope/x', {})).headers.get('cache-control')).toBe('no-cache');
+      expect((await post('/api/v1/fixture/boom', {})).headers.get('cache-control')).toBe('no-cache');
+    });
+
+    it('keeps the shell frame-ancestors policy on JSON responses', async () => {
+      const { post } = buildApp(pool);
+      expect((await post('/api/v1/fixture/echo', {})).headers.get('content-security-policy')).toBe(
+        "frame-ancestors 'none'",
+      );
+    });
+
+    it('serialises bytes as Base64 and bigint as a decimal string in JSON', async () => {
+      const { post } = buildApp(pool);
+      const res = await post('/api/v1/fixture/typed-out', {});
+      expect(await res.json()).toEqual({ data: 'AQID', big: '123' });
+    });
+  });
+
+  describe('errors', () => {
+    it('maps a ToolError to 422 with code and field, without its cause', async () => {
+      const { post } = buildApp(pool);
+      const res = await post('/api/v1/fixture/tool-fail', {});
+      const text = await res.text();
+      expect(res.status).toBe(422);
+      expect(JSON.parse(text)).toMatchObject({
+        type: 'urn:tooly:problem:tool-error',
+        detail: 'SENTINEL-TOOLERR-MSG',
+        code: 'bad-thing',
+        field: 'thing',
+      });
+      expect(text).not.toContain('SENTINEL-CAUSE');
+    });
+
+    it('hides internal errors and output-schema mismatches but logs them', async () => {
+      const { post, lines } = buildApp(pool);
+      const boom = await post('/api/v1/fixture/boom', {});
+      const text = await boom.text();
+      expect(boom.status).toBe(500);
+      expect(JSON.parse(text)).toMatchObject({ type: 'urn:tooly:problem:internal' });
+      expect(text).not.toContain('SENTINEL');
+      const bad = await post('/api/v1/fixture/bad-output', {});
+      expect(bad.status).toBe(500);
+      expect(await bad.text()).not.toContain('not a number');
+      expect(lines.join('')).toContain('SENTINEL-INTERNAL');
+    });
+
+    it('refuses to start when a server-side mode is also heavy', () => {
+      const tool = defineTool({
+        slug: 'bad',
+        name: 'Bad',
+        description: 'x',
+        category: 'validate',
+        keywords: [],
+        aliases: [],
+        modes: [
+          defineMode({
+            id: 'm',
+            title: 'm',
+            input: v.object({}),
+            output: v.object({}),
+            example: {},
+            runsOn: 'server',
+            heavy: true,
+            run: () => ({}),
+          }),
+        ],
+      });
+      const registry = createRegistry([tool]);
+      expect(() =>
+        createApp({
+          config: loadConfig({}, ['bad']),
+          registry,
+          deps: { now: () => new Date(), randomBytes: () => new Uint8Array() },
+          pool,
+          logger: createLogger({ level: 'silent' }),
+        }),
+      ).toThrow(/bad\/m.*heavy/);
+    });
+  });
+
+  describe('limits', () => {
+    it('answers 503 with Retry-After when an inline call outlasts the timeout', async () => {
+      const { post } = buildApp(pool, { CALL_TIMEOUT_MS: '300' });
+      const spinning = post('/api/v1/fixture/spin', {});
+      expect((await post('/api/v1/fixture/echo', { a: 1 })).status).toBe(200);
+      const res = await spinning;
+      expect(res.status).toBe(503);
+      expect(res.headers.get('retry-after')).toBe('5');
+      expect(((await res.json()) as Problem).type).toBe('urn:tooly:problem:timeout');
+    });
+
+    it('cuts off a quadratic YAML validation and keeps serving', async () => {
+      const { post } = buildApp(pool, { CALL_TIMEOUT_MS: '500' });
+      const text = Array.from({ length: 40_000 }, (_, i) => `key${String(i)}: 1`).join('\n');
+      const slow = post('/api/v1/format/validate', { format: 'yaml', text });
+      expect((await post('/api/v1/fixture/echo', { a: 1 })).status).toBe(200);
+      expect((await slow).status).toBe(503);
+    }, 20_000);
+
+    it('returns 422 output-too-large for an inline mode', async () => {
+      const { post } = buildApp(pool, { MAX_OUTPUT_BYTES: '1024' });
+      const res = await post('/api/v1/fixture/fill', { n: 2000 });
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({ type: 'urn:tooly:problem:tool-error', code: 'output-too-large' });
+      expect((await post('/api/v1/fixture/fill', { n: 1000 })).status).toBe(200);
+    });
+
+    it('returns 422 output-too-large for a worker result, refused inside the worker', async () => {
+      const { post } = buildApp(pool, { MAX_OUTPUT_BYTES: '65536' });
+      const text = '{"a":'.repeat(254) + '1' + '}'.repeat(254);
+      const res = await post('/api/v1/format/convert', { from: 'json', to: 'yaml', text, indent: 8 });
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({ type: 'urn:tooly:problem:tool-error', code: 'output-too-large' });
+    });
+
+    it('turns a worker crash into a 500 for that request only', async () => {
+      const { post } = buildApp(pool, { CALL_TIMEOUT_MS: '30000' });
+      const crashed = await post('/api/v1/fixture/oom', {});
+      expect(crashed.status).toBe(500);
+      expect(((await crashed.json()) as Problem).type).toBe('urn:tooly:problem:internal');
+      expect((await post('/api/v1/fixture/echo', { a: 1 })).status).toBe(200);
+      expect((await post('/api/v1/format/convert', { from: 'json', to: 'yaml', text: '{"a":1}' })).status).toBe(200);
+    }, 40_000);
+  });
+
+  describe('logging', () => {
+    it('writes one call line per request with outcome, never any payload', async () => {
+      const { post, entries, lines } = buildApp(pool);
+      const res = await post('/api/v1/codec/encode', { codec: 'base64', text: 'SENTINEL-PAYLOAD' });
+      await post('/api/v1/fixture/tool-fail', { SENTINEL: 'SENTINEL-PAYLOAD' });
+      await post('/api/v1/codec/encode', { codec: 'SENTINEL-PAYLOAD', text: 'a' });
+      expect(lines.join('')).not.toContain('SENTINEL-PAYLOAD');
+      expect(lines.join('')).not.toContain('SENTINEL-TOOLERR-MSG');
+      expect(lines.join('')).toContain('"tool":"codec"');
+      const calls = entries().filter((e) => e['msg'] === 'tool call');
+      expect(calls).toHaveLength(3);
+      expect(calls[0]).toMatchObject({
+        tool: 'codec',
+        mode: 'encode',
+        outcome: 'ok',
+        heavy: false,
+        requestId: res.headers.get('x-request-id'),
+      });
+      expect(typeof calls[0]?.['durationMs']).toBe('number');
+      expect(calls[1]).toMatchObject({ tool: 'fixture', mode: 'tool-fail', outcome: 'tool-error' });
+      expect(calls[2]).toMatchObject({ outcome: 'validation' });
+    });
+
+    it('records timeout and internal outcomes and the heavy flag', async () => {
+      const { post, entries } = buildApp(pool, { CALL_TIMEOUT_MS: '200' });
+      await post('/api/v1/fixture/spin', {});
+      await post('/api/v1/fixture/boom', {});
+      const calls = entries().filter((e) => e['msg'] === 'tool call');
+      expect(calls[0]).toMatchObject({ mode: 'spin', outcome: 'timeout', heavy: true });
+      expect(calls[1]).toMatchObject({ mode: 'boom', outcome: 'internal', heavy: false });
+    });
+  });
+});

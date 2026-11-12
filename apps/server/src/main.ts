@@ -5,7 +5,7 @@ import { createNodeDnsResolver } from '@tooly/tools/node';
 import { createApp } from './app.ts';
 import { ConfigError, loadConfig, redactConfig } from './config.ts';
 import { createLogger } from './logger.ts';
-import type { WorkerPool } from './worker/pool.ts';
+import { createWorkerPool } from './worker/pool.ts';
 
 const FORCE_EXIT_MS = 10_000;
 
@@ -25,11 +25,7 @@ try {
 
 const logger = createLogger({ level: config.logLevel });
 
-// TODO(task-10): replace with the real worker pool.
-const pool: WorkerPool = {
-  run: () => Promise.reject(new Error('worker pool not available')),
-  close: () => Promise.resolve(),
-};
+const pool = createWorkerPool({ registryModule: '@tooly/tools' });
 
 const deps = createDefaultDeps({
   dns: createNodeDnsResolver({ servers: config.dnsServers, timeoutMs: config.callTimeoutMs }),

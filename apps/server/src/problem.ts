@@ -9,6 +9,7 @@ export type ProblemCode =
   | 'payload-too-large'
   | 'timeout'
   | 'not-found'
+  | 'method-not-allowed'
   | 'disabled'
   | 'unsupported-media-type'
   | 'internal';
@@ -21,6 +22,7 @@ const TITLES: Record<ProblemCode, string> = {
   'payload-too-large': 'Payload too large',
   timeout: 'Timeout',
   'not-found': 'Not found',
+  'method-not-allowed': 'Method not allowed',
   disabled: 'Disabled',
   'unsupported-media-type': 'Unsupported media type',
   internal: 'Internal error',

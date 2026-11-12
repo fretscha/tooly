@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "node src/main.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
@@ -11,6 +12,8 @@
     "@tooly/core": "workspace:*",
     "@tooly/tools": "workspace:*",
     "hono": "4.13.17",
-    "pino": "^10.4.0"
+    "pino": "^10.4.0",
+    "piscina": "5.3.2",
+    "valibot": "^1.5.0"
   }
 }

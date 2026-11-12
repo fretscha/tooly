@@ -1,0 +1,162 @@
+// Imported by the worker thread as well: keep this file erasable TypeScript (no enums, namespaces or parameter properties).
+import { ToolError } from '@tooly/core';
+import { bytes, createRegistry, defineMode, defineTool, registry as realRegistry } from '@tooly/tools';
+import * as v from 'valibot';
+
+const empty = v.object({});
+
+export const fixtureTool = defineTool({
+  slug: 'fixture',
+  name: 'Fixture',
+  description: 'Test-only modes that exercise the API transport, limits and worker pool.',
+  category: 'validate',
+  keywords: [],
+  aliases: [],
+  modes: [
+    defineMode({
+      id: 'echo',
+      title: 'Echo',
+      input: v.record(v.string(), v.unknown()),
+      output: v.record(v.string(), v.unknown()),
+      example: { a: 1 },
+      runsOn: 'browser',
+      run: (input) => input,
+    }),
+    defineMode({
+      // Carries bytes and bigint through the worker thread in both directions.
+      id: 'echo-heavy',
+      title: 'Echo (worker)',
+      input: v.object({ data: v.optional(bytes()), big: v.optional(v.bigint()), n: v.optional(v.number()) }),
+      output: v.object({ data: v.optional(bytes()), big: v.optional(v.bigint()), n: v.optional(v.number()) }),
+      example: { n: 1 },
+      runsOn: 'browser',
+      heavy: true,
+      run: (input) => input,
+    }),
+    defineMode({
+      // A synchronous loop: only terminating the thread can stop it.
+      id: 'spin',
+      title: 'Spin',
+      input: empty,
+      output: empty,
+      example: {},
+      runsOn: 'browser',
+      heavy: true,
+      run: () => {
+        for (;;) {
+          // busy
+        }
+      },
+    }),
+    defineMode({
+      id: 'oom',
+      title: 'Out of memory',
+      input: empty,
+      output: empty,
+      example: {},
+      runsOn: 'browser',
+      heavy: true,
+      run: () => {
+        const hoard: number[][] = [];
+        for (;;) {
+          hoard.push(new Array<number>(1_000_000).fill(1));
+        }
+      },
+    }),
+    defineMode({
+      id: 'boom',
+      title: 'Boom',
+      input: empty,
+      output: empty,
+      example: {},
+      runsOn: 'browser',
+      run: () => {
+        throw new Error('SENTINEL-INTERNAL', { cause: new Error('SENTINEL-CAUSE') });
+      },
+    }),
+    defineMode({
+      id: 'tool-fail',
+      title: 'Tool failure',
+      input: empty,
+      output: empty,
+      example: {},
+      runsOn: 'browser',
+      run: () => {
+        throw new ToolError('bad-thing', 'SENTINEL-TOOLERR-MSG', {
+          field: 'thing',
+          cause: new Error('SENTINEL-CAUSE'),
+        });
+      },
+    }),
+    defineMode({
+      id: 'bad-output',
+      title: 'Bad output',
+      input: empty,
+      output: v.object({ n: v.number() }),
+      example: {},
+      runsOn: 'browser',
+      run: () => ({ n: 'not a number' }) as unknown as { n: number },
+    }),
+    defineMode({
+      id: 'secret-gen',
+      title: 'Secret',
+      input: empty,
+      output: v.object({ value: v.string() }),
+      example: {},
+      runsOn: 'browser',
+      secret: true,
+      run: () => ({ value: 'shh' }),
+    }),
+    defineMode({
+      id: 'secret-file',
+      title: 'Secret file',
+      input: empty,
+      output: v.object({ data: bytes(), mime: v.string() }),
+      example: {},
+      runsOn: 'browser',
+      secret: true,
+      binary: { output: { field: 'data', mimeField: 'mime' } },
+      run: () => ({ data: new Uint8Array([1, 2, 3]), mime: 'text/plain' }),
+    }),
+    defineMode({
+      id: 'mime-out',
+      title: 'File with caller-chosen mime',
+      input: v.object({ mime: v.string() }),
+      output: v.object({ data: bytes(), mime: v.string() }),
+      example: { mime: 'image/png' },
+      runsOn: 'browser',
+      binary: { output: { field: 'data', mimeField: 'mime' } },
+      run: ({ mime }) => ({ data: new Uint8Array([1, 2, 3]), mime }),
+    }),
+    defineMode({
+      id: 'typed-out',
+      title: 'Bytes and bigint in a JSON response',
+      input: empty,
+      output: v.object({ data: bytes(), big: v.bigint() }),
+      example: {},
+      runsOn: 'browser',
+      run: () => ({ data: new Uint8Array([1, 2, 3]), big: 123n }),
+    }),
+    defineMode({
+      id: 'fill',
+      title: 'Large text',
+      input: v.object({ n: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(10_000_000)) }),
+      output: v.object({ text: v.string() }),
+      example: { n: 3 },
+      runsOn: 'browser',
+      run: ({ n }) => ({ text: 'x'.repeat(n) }),
+    }),
+    defineMode({
+      id: 'hidden',
+      title: 'Not exposed over HTTP',
+      input: empty,
+      output: empty,
+      example: {},
+      runsOn: 'browser',
+      api: false,
+      run: () => ({}),
+    }),
+  ],
+});
+
+export const registry = createRegistry([...realRegistry.tools, fixtureTool]);

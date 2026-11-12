@@ -50,6 +50,8 @@ export const formatTool = defineTool({
       }),
       example: { format: 'json', text: '{"a":1}' },
       runsOn: 'browser',
+      // The YAML duplicate-key check is quadratic (~40k keys take seconds); inline work cannot be interrupted.
+      heavy: true,
       run: ({ format, text: source }) => validateFormat(format, source),
     }),
   ],

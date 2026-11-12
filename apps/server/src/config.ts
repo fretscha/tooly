@@ -13,6 +13,7 @@ export interface Config {
   customLinks: Array<{ label: string; url: string }>;
   defaultLocale: 'en' | 'de';
   maxBodyBytes: number;
+  maxOutputBytes: number;
   callTimeoutMs: number;
   rateLimitPerMinute: number;
   trustProxy: number;
@@ -124,6 +125,7 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
   const apiAuth = oneOf('API_AUTH', ['token', 'none'] as const, 'token');
   const serverTools = bool('SERVER_TOOLS', false);
   const maxBodyBytes = int('MAX_BODY_BYTES', 1_048_576, 1, 104_857_600);
+  const maxOutputBytes = int('MAX_OUTPUT_BYTES', 8_388_608, 1024, 104_857_600);
   const callTimeoutMs = int('CALL_TIMEOUT_MS', 5000, 100, 60_000);
   const rateLimitPerMinute = int('RATE_LIMIT_PER_MIN', 60, 1, 100_000);
   const trustProxy = int('TRUST_PROXY', 0, 0, 10);
@@ -212,6 +214,7 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
     customLinks,
     defaultLocale,
     maxBodyBytes,
+    maxOutputBytes,
     callTimeoutMs,
     rateLimitPerMinute,
     trustProxy,

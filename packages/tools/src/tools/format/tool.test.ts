@@ -24,6 +24,10 @@ describe('format manifest', () => {
     expect(() => v.parse(mode.output, result)).not.toThrow();
   });
 
+  it('marks validate as heavy because the YAML duplicate-key check is quadratic', () => {
+    expect(modeOf('validate').heavy).toBe(true);
+  });
+
   it('marks convert as heavy and exposes indent in URL and persistence', () => {
     const convert = modeOf('convert');
     expect(convert.heavy).toBe(true);
