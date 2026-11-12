@@ -1,4 +1,6 @@
+import { request as httpRequest, type ClientRequest } from 'node:http';
 import { createServer, connect, type AddressInfo, type LookupFunction } from 'node:net';
+import { urlToHttpOptions } from 'node:url';
 import { connect as tlsConnect } from 'node:tls';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -6,6 +8,8 @@ import {
   BlockedAddressError,
   createGuardedLookup,
   guardedConnectOptions,
+  guardedNetConnect,
+  guardedTlsConnect,
   resolveAllWith,
   type ResolveAll,
 } from '../netguard/lookup.ts';
@@ -612,5 +616,208 @@ describe('integration: literal hosts bypass lookup, guardedConnectOptions closes
         expect(error).toMatchObject({ code: 'EBLOCKED' });
       }
     });
+  });
+});
+
+describe('error sanitising', () => {
+  const callbackError = async (reject: object, host = 'broken.test') => {
+    const failure = Object.assign(new Error(), reject);
+    const g = guard(() => Promise.reject(failure));
+    return (await run(g, host, {})).err as NodeJS.ErrnoException;
+  };
+  const leaks = (error: NodeJS.ErrnoException, needle: string) =>
+    JSON.stringify({ ...error, message: error.message }).includes(needle);
+
+  it("maps a resolver's own ETIMEOUT to the guard's sanitised ETIMEOUT without its text", async () => {
+    const error = await callbackError({ code: 'ETIMEOUT', message: 'resolver 10.9.9.53:53 timed out (internal)' });
+    expect(error.code).toBe('ETIMEOUT');
+    expect(leaks(error, '10.9.9.53')).toBe(false);
+    expect(leaks(error, 'internal')).toBe(false);
+    expect(error.message).toContain('broken.test');
+  });
+
+  it('maps every other resolver failure to ENOTFOUND without its text or fields', async () => {
+    const error = await callbackError(
+      Object.assign(new Error('secret'), { code: 'ESERVFAIL', syscall: 'queryA', extra: 'x' }),
+    );
+    expect(error.code).toBe('ENOTFOUND');
+    expect(leaks(error, 'secret')).toBe(false);
+    expect(Object.keys(error).sort()).toEqual(['code', 'hostname']);
+  });
+
+  it('caps the hostname in ENOTFOUND and ETIMEOUT errors at 253 characters', async () => {
+    const host = `${'b'.repeat(400)}.test`;
+    for (const code of ['ENODATA', 'ETIMEOUT']) {
+      const error = await callbackError({ code }, host);
+      expect(error.message).not.toContain('b'.repeat(254));
+      expect((error as { hostname?: string }).hostname).toHaveLength(253);
+    }
+    const empty = (
+      await run(
+        guard(() => Promise.resolve([])),
+        host,
+        {},
+      )
+    ).err as NodeJS.ErrnoException;
+    expect(empty.message).not.toContain('b'.repeat(254));
+  });
+});
+
+describe('timeoutMs validation', () => {
+  it('requires a finite integer between 1 and 60000', () => {
+    for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31, 60_001, 1.5]) {
+      expect(() => createGuardedLookup(() => Promise.resolve([]), { timeoutMs: bad }), String(bad)).toThrow(TypeError);
+    }
+    for (const good of [1, 5000, 60_000]) {
+      expect(() => createGuardedLookup(() => Promise.resolve([]), { timeoutMs: good }), String(good)).not.toThrow();
+    }
+  });
+});
+
+describe('guardedConnectOptions for http(s).request', () => {
+  const r: ResolveAll = () => Promise.resolve([]);
+
+  it('strips one pair of brackets around an IPv6 literal (URL.hostname form) before vetting', () => {
+    expect(() => guardedConnectOptions('[::1]', r)).toThrow(BlockedAddressError);
+    expect(() => guardedConnectOptions('[::ffff:7f00:1]', r)).toThrow(BlockedAddressError);
+    const options = guardedConnectOptions('[2606:4700:4700::1111]', r);
+    expect(options.host).toBe('2606:4700:4700::1111');
+  });
+
+  it('does not strip anything else', () => {
+    expect(guardedConnectOptions('[example.com]', r).host).toBe('[example.com]');
+    expect(guardedConnectOptions('[[::1]]', r).host).toBe('[[::1]]');
+  });
+
+  it('returns a frozen object whose host and hostname are identical', () => {
+    for (const input of ['example.com', '8.8.8.8', '[2606:4700:4700::1111]']) {
+      const options = guardedConnectOptions(input, r);
+      expect(Object.isFrozen(options)).toBe(true);
+      expect(options.hostname).toBe(options.host);
+    }
+  });
+
+  it('the re-reviewer probe: http.request with urlToHttpOptions then the spread throws before any socket', async () => {
+    const seen: string[] = [];
+    const server = createServer((socket) => {
+      seen.push('connection');
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const url = new URL(`http://[::ffff:127.0.0.1]:${String(port)}/`);
+      expect(() => httpRequest({ ...urlToHttpOptions(url), ...guardedConnectOptions(url.hostname, r) })).toThrow(
+        BlockedAddressError,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(seen).toEqual([]);
+    } finally {
+      await new Promise<void>((resolve) =>
+        server.close(() => {
+          resolve();
+        }),
+      );
+    }
+  });
+
+  it('http.request to a public-looking name that resolves to loopback ends in EBLOCKED', async () => {
+    const seen: string[] = [];
+    const server = createServer((socket) => {
+      seen.push('connection');
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const error = await new Promise<Error>((resolve) => {
+        const req: ClientRequest = httpRequest({
+          port,
+          path: '/',
+          ...guardedConnectOptions('rebind.test', () => Promise.resolve(['127.0.0.1'])),
+        });
+        req.once('error', resolve);
+        req.end();
+      });
+      expect(error).toBeInstanceOf(BlockedAddressError);
+      expect(seen).toEqual([]);
+    } finally {
+      await new Promise<void>((resolve) =>
+        server.close(() => {
+          resolve();
+        }),
+      );
+    }
+  });
+});
+
+describe('guardedNetConnect / guardedTlsConnect', () => {
+  const r: ResolveAll = () => Promise.resolve([]);
+
+  async function withListener(body: (port: number) => Promise<void>) {
+    const seen: string[] = [];
+    const server = createServer((socket) => {
+      seen.push('connection');
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      await body((server.address() as AddressInfo).port);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(seen).toEqual([]);
+    } finally {
+      await new Promise<void>((resolve) =>
+        server.close(() => {
+          resolve();
+        }),
+      );
+    }
+  }
+
+  it('throw synchronously for non-public literals, bracketed or not', async () => {
+    await withListener((port) => {
+      for (const host of ['127.0.0.1', '::1', '[::1]', '::ffff:127.0.0.1']) {
+        expect(() => guardedNetConnect({ host, port }, r), `net ${host}`).toThrow(BlockedAddressError);
+        expect(() => guardedTlsConnect({ host, port }, r), `tls ${host}`).toThrow(BlockedAddressError);
+      }
+      return Promise.resolve();
+    });
+  });
+
+  it('a hostname resolving to 127.0.0.1 ends in EBLOCKED through both helpers', async () => {
+    await withListener(async (port) => {
+      const resolveLoopback: ResolveAll = () => Promise.resolve(['127.0.0.1']);
+      const failures = await Promise.all([
+        new Promise<Error>((resolve) =>
+          guardedNetConnect({ host: 'rebind.test', port }, resolveLoopback).once('error', resolve),
+        ),
+        new Promise<Error>((resolve) =>
+          guardedTlsConnect({ host: 'rebind.test', port }, resolveLoopback).once('error', resolve),
+        ),
+      ]);
+      for (const error of failures) expect(error).toMatchObject({ code: 'EBLOCKED' });
+    });
+  });
+
+  it('validate the port', () => {
+    for (const port of [0, -1, 65_536, 1.5, Number.NaN, '80' as unknown as number]) {
+      expect(() => guardedNetConnect({ host: 'example.com', port }, r), String(port)).toThrow(TypeError);
+      expect(() => guardedTlsConnect({ host: 'example.com', port }, r), String(port)).toThrow(TypeError);
+    }
+  });
+
+  it('connect to a vetted public literal address only via the guard (no SNI for literals, servername defaults to host)', () => {
+    // 192.0.2.x is documentation space and therefore blocked: use a public literal but do not wait for the network.
+    const net = guardedNetConnect({ host: '8.8.8.8', port: 9 }, r, { timeout: 10 });
+    net.destroy();
+    const literal = guardedTlsConnect({ host: '8.8.8.8', port: 9 }, r, { rejectUnauthorized: true });
+    literal.on('error', () => undefined);
+    literal.destroy();
+    const named = guardedTlsConnect({ host: 'example.com', port: 9 }, () => Promise.resolve(['93.184.216.34']), {
+      minVersion: 'TLSv1.2',
+      ALPNProtocols: ['h2'],
+    });
+    named.on('error', () => undefined);
+    named.destroy();
   });
 });

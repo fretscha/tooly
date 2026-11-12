@@ -143,11 +143,20 @@ describe('isPublicAddress', () => {
       expect(isPublicAddress('::ffff:0.0.0.0')).toBe(false);
     });
 
-    it('unwraps IPv4-compatible (deprecated)', () => {
-      expect(isPublicAddress('::8.8.8.8')).toBe(true);
-      expect(isPublicAddress('::808:808')).toBe(true);
-      expect(isPublicAddress('::192.168.0.1')).toBe(false);
-      expect(isPublicAddress('::c0a8:1')).toBe(false);
+    it('blocks IPv4-compatible addresses entirely, even over a public IPv4 (deprecated form)', () => {
+      for (const ip of ['::8.8.8.8', '::808:808', '::192.168.0.1', '::c0a8:1', '0:0:0:0:0:0:808:808', '::7f00:1']) {
+        expect(classifyAddress(ip), ip).toEqual({ public: false, reason: 'ipv4Compatible-deprecated' });
+      }
+      // :: and ::1 keep their own names.
+      expect(classifyAddress('::').reason).toBe('unspecified');
+      expect(classifyAddress('::1').reason).toBe('loopback');
+    });
+
+    it('6to4 addresses carrying an ISATAP identifier need BOTH embedded IPv4 addresses to be public', () => {
+      expect(isPublicAddress('2002:0808:0808:0:0:5efe:7f00:1'), 'public 6to4, loopback ISATAP').toBe(false);
+      expect(isPublicAddress('2002:0808:0808:0:200:5efe:a00:1'), 'public 6to4, private ISATAP').toBe(false);
+      expect(isPublicAddress('2002:0808:0808::1'), 'public 6to4, plain host').toBe(true);
+      expect(isPublicAddress('2002:0808:0808:0:0:5efe:808:808'), 'both public').toBe(true);
     });
 
     it('unwraps the NAT64 well-known prefix 64:ff9b::/96', () => {
@@ -262,7 +271,7 @@ describe('isPublicAddress', () => {
       expect(classifyAddress('64:ff9b::a00:1').reason).toBe('nat64-embedded-private');
       expect(classifyAddress('::ffff:127.0.0.1').reason).toBe('ipv4Mapped-embedded-loopback');
       expect(classifyAddress('2002:7f00:1::').reason).toBe('6to4-embedded-loopback');
-      expect(classifyAddress('::7f00:1').reason).toBe('ipv4Compatible-embedded-loopback');
+      expect(classifyAddress('::7f00:1').reason).toBe('ipv4Compatible-deprecated');
     });
 
     it('reports public addresses as public', () => {
@@ -334,7 +343,8 @@ describe('isPublicAddress properties', () => {
       const octets = ip.split('.').map(Number);
       expect(isPublicAddress(ip)).toBe(true);
       for (const [name, encoded] of Object.entries(encodings(octets))) {
-        expect(isPublicAddress(encoded), `${name} ${encoded}`).toBe(true);
+        // The deprecated IPv4-compatible form is never public, even over a public IPv4 address.
+        expect(isPublicAddress(encoded), `${name} ${encoded}`).toBe(name !== 'compatible');
       }
     }
     for (const ip of PUBLIC_V6) expect(isPublicAddress(ip), ip).toBe(true);
@@ -346,7 +356,8 @@ describe('isPublicAddress properties', () => {
         const expected = isPublicAddress(octets.join('.'));
         const e = encodings(octets);
         expect(isPublicAddress(e.mapped)).toBe(expected);
-        expect(isPublicAddress(e.compatible)).toBe(expected);
+        // Compatible form is deprecated and never public, whatever it wraps.
+        expect(isPublicAddress(e.compatible)).toBe(false);
         expect(isPublicAddress(e.mappedDotted)).toBe(expected);
         expect(isPublicAddress(e.nat64)).toBe(expected);
         expect(isPublicAddress(e.sixToFour)).toBe(expected);

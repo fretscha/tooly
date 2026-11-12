@@ -1,15 +1,27 @@
 /**
  * SSRF guard for outbound connections to user-supplied hosts. Nothing in this milestone uses it yet.
  *
+ * Primary API, which leaves no room for a careless override:
+ *
  * ```ts
- * const resolver = new dns.promises.Resolver();
- * tls.connect({ port, ...guardedConnectOptions(host, resolveAllWith(resolver)) });
+ * const resolveAll = resolveAllWith(new dns.promises.Resolver());
+ * const socket = guardedTlsConnect({ host, port }, resolveAll); // or guardedNetConnect({ host, port }, resolveAll)
  * ```
  *
- * Always go through `guardedConnectOptions`. Node's `net`, `tls` and `http(s)` never call a `lookup` function when
- * `host` is already an IP literal, so a bare `lookup` option lets `host: '127.0.0.1'` straight through.
- * `guardedConnectOptions` classifies a literal itself (throwing BlockedAddressError) and only hands back a hostname
- * together with the guarded lookup.
+ * Lower-level building block, for `http(s).request` and similar:
+ *
+ * ```ts
+ * http.request({ port, path, ...guardedConnectOptions(host, resolveAll) }); // spread LAST
+ * ```
+ *
+ * Node's `net`, `tls` and `http(s)` never call a `lookup` function when the host is already an IP literal, so a bare
+ * `lookup` option lets `host: '127.0.0.1'` straight through. That is why every entry point here classifies a literal
+ * itself (throwing BlockedAddressError) before it hands anything to Node. `http.request` also prefers `hostname` over
+ * `host`, so `guardedConnectOptions` sets both to the same vetted value.
+ *
+ * Rules for `guardedConnectOptions`: (1) spread it LAST, so nothing after it can overwrite `host`, `hostname` or
+ * `lookup`; (2) never set `host`, `hostname`, `lookup`, `socketPath`, `path` (for `net`), `createConnection`, an `agent`
+ * with its own lookup, or `localAddress` alongside it without going through the guard.
  *
  * Guarantees, when used this way:
  * 1. An IP-literal host is dialled only if it is public; the canonical spelling is returned so nothing re-parses it.
@@ -17,7 +29,8 @@
  * 3. The socket connects to one of the exact addresses that were vetted; Node never resolves the name a second time.
  */
 import type { LookupAddress, LookupOptions } from 'node:dns';
-import { isIP, type LookupFunction } from 'node:net';
+import { connect as netConnect, isIP, type LookupFunction, type Socket } from 'node:net';
+import { connect as tlsConnect, type ConnectionOptions, type TLSSocket } from 'node:tls';
 import ipaddr from 'ipaddr.js';
 import { classifyAddress } from './addresses.ts';
 
@@ -25,6 +38,7 @@ export type ResolveAll = (hostname: string) => Promise<string[]>;
 
 const MAX_HOSTNAME_LENGTH = 253;
 const DEFAULT_TIMEOUT_MS = 5000;
+const MAX_TIMEOUT_MS = 60_000;
 
 export interface GuardOptions {
   /** How long resolveAll may take before the lookup fails with ETIMEOUT. Default 5000. */
@@ -50,9 +64,15 @@ export class BlockedAddressError extends Error {
   }
 }
 
+/** Fixed-text lookup failure. Resolver error text and fields are deliberately dropped: they can name internal servers. */
+function lookupFailure(code: 'ENOTFOUND' | 'ETIMEOUT', hostname: string): NodeJS.ErrnoException {
+  const shown = hostname.slice(0, MAX_HOSTNAME_LENGTH);
+  const what = code === 'ETIMEOUT' ? 'timed out resolving' : 'could not resolve';
+  return Object.assign(new Error(`Host "${shown}": ${what}`), { code, hostname: shown });
+}
+
 function notFound(hostname: string): NodeJS.ErrnoException {
-  // Resolver error text is deliberately dropped: it can name internal resolvers.
-  return Object.assign(new Error(`Host "${hostname}" could not be resolved`), { code: 'ENOTFOUND', hostname });
+  return lookupFailure('ENOTFOUND', hostname);
 }
 
 function requestedFamily(options: LookupOptions): 4 | 6 | 0 {
@@ -61,16 +81,11 @@ function requestedFamily(options: LookupOptions): 4 | 6 | 0 {
   return 0;
 }
 
-function withTimeout<T>(work: Promise<T>, timeoutMs: number, hostname: string): Promise<T> {
+function withTimeout<T>(work: Promise<T>, timeoutMs: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
-      reject(
-        Object.assign(new Error(`Resolving host "${hostname.slice(0, MAX_HOSTNAME_LENGTH)}" timed out`), {
-          code: 'ETIMEOUT',
-          hostname,
-        }),
-      );
+      reject(Object.assign(new Error('guard timeout'), { code: 'ETIMEOUT' }));
     }, timeoutMs);
     // A pending lookup must not keep the process alive.
     timer.unref();
@@ -92,10 +107,13 @@ async function vet(
     answers = [hostname];
   } else {
     try {
-      answers = await withTimeout(resolveAll(hostname), timeoutMs, hostname);
+      answers = await withTimeout(resolveAll(hostname), timeoutMs);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException | null)?.code === 'ETIMEOUT') throw error;
-      throw notFound(hostname);
+      // Our own timer and a resolver's own timeout both become the same sanitised ETIMEOUT; every other resolver
+      // failure is ENOTFOUND. Nothing of the original error is forwarded.
+      throw (error as NodeJS.ErrnoException | null)?.code === 'ETIMEOUT'
+        ? lookupFailure('ETIMEOUT', hostname)
+        : notFound(hostname);
     }
   }
   if (!Array.isArray(answers) || answers.length === 0) throw notFound(hostname);
@@ -117,7 +135,8 @@ async function vet(
 
 /**
  * WARNING: on its own this does NOT protect against IP-literal hosts. Node never calls `lookup` for them, so callers
- * must use `guardedConnectOptions` or call `assertPublicLiteral(host)` first (undici-style `connect.lookup` included).
+ * must use `guardedNetConnect` / `guardedTlsConnect` / `guardedConnectOptions`, or call `assertPublicLiteral(host)`
+ * first (undici-style `connect.lookup` included).
  *
  * Builds a `lookup` function for net / tls / http(s) / undici. The returned addresses are the vetted ones, in canonical
  * form, so the socket connects to an IP we checked: with no second resolution there is no window for a DNS-rebinding
@@ -125,6 +144,9 @@ async function vet(
  */
 export function createGuardedLookup(resolveAll: ResolveAll, options: GuardOptions = {}): LookupFunction {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS) {
+    throw new TypeError(`timeoutMs must be an integer between 1 and ${String(MAX_TIMEOUT_MS)}`);
+  }
   // Node's own callers use both (hostname, callback) and (hostname, options, callback), and options may be a family number.
   return (hostname, ...rest: unknown[]) => {
     const callback = rest.find((arg) => typeof arg === 'function') as LookupCallback;
@@ -166,20 +188,88 @@ export function assertPublicLiteral(host: string): void {
   if (!verdict.public) throw new BlockedAddressError({ address: host, hostname: host, reason: verdict.reason });
 }
 
+export interface GuardedConnectOptions {
+  readonly host: string;
+  readonly hostname: string;
+  readonly lookup: LookupFunction;
+}
+
 /**
- * The one entry point for connect options: vets an IP-literal host here (Node bypasses `lookup` for literals) and
- * pairs any hostname with the guarded lookup. Spread the result into `net.connect` / `tls.connect` / `http.request`.
+ * Lower-level building block for `http(s).request`: vets an IP-literal host here (Node bypasses `lookup` for literals,
+ * and URL.hostname brackets IPv6, so one pair of brackets around an IPv6 literal is stripped first) and pairs any
+ * hostname with the guarded lookup. `host` and `hostname` carry the same vetted value because `http.request` prefers
+ * `hostname`. The result is frozen, but spreading copies it: spread it LAST and never set `host`, `hostname`, `lookup`,
+ * `socketPath`, `path` (for `net`), `createConnection`, an `agent` with its own lookup, or `localAddress` next to it.
  */
 export function guardedConnectOptions(
-  host: string,
+  rawHost: string,
   resolveAll: ResolveAll,
   options: GuardOptions = {},
-): { host: string; lookup: LookupFunction } {
-  if (typeof host !== 'string' || host === '') throw new TypeError('host must be a non-empty string');
+): GuardedConnectOptions {
+  if (typeof rawHost !== 'string' || rawHost === '') throw new TypeError('host must be a non-empty string');
+  const bracketed = /^\[(.*)\]$/.exec(rawHost)?.[1];
+  const host = bracketed !== undefined && isIP(bracketed) === 6 ? bracketed : rawHost;
   assertPublicLiteral(host);
   // Hand back the canonical spelling so no consumer re-interprets the caller's text (octal, zone ids, ...).
   const canonical = isIP(host) === 0 ? host : ipaddr.parse(host).toString();
-  return { host: canonical, lookup: createGuardedLookup(resolveAll, options) };
+  return Object.freeze({ host: canonical, hostname: canonical, lookup: createGuardedLookup(resolveAll, options) });
+}
+
+function validPort(port: unknown): number {
+  if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw new TypeError('port must be an integer between 1 and 65535');
+  }
+  return port;
+}
+
+export interface GuardedNetOptions extends GuardOptions {
+  /** Socket idle timeout in milliseconds. */
+  timeout?: number;
+}
+
+export interface GuardedTlsOptions extends GuardedNetOptions {
+  rejectUnauthorized?: boolean;
+  ALPNProtocols?: string[];
+  minVersion?: ConnectionOptions['minVersion'];
+}
+
+/** `net.connect` that cannot be pointed at a non-public address. Only the listed options are accepted. */
+export function guardedNetConnect(
+  target: { host: string; port: number },
+  resolveAll: ResolveAll,
+  options: GuardedNetOptions = {},
+): Socket {
+  const port = validPort(target.port);
+  const guard = guardedConnectOptions(target.host, resolveAll, { timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS });
+  return netConnect({
+    port,
+    host: guard.host,
+    lookup: guard.lookup,
+    ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
+  });
+}
+
+/** `tls.connect` that cannot be pointed at a non-public address. Only the listed options are accepted. */
+export function guardedTlsConnect(
+  target: { host: string; port: number; servername?: string },
+  resolveAll: ResolveAll,
+  options: GuardedTlsOptions = {},
+): TLSSocket {
+  const port = validPort(target.port);
+  const guard = guardedConnectOptions(target.host, resolveAll, { timeoutMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS });
+  const literal = isIP(guard.host) !== 0;
+  // An IP literal carries no SNI (RFC 6066 forbids it); a hostname is its own SNI unless the caller names another one.
+  const servername = target.servername ?? (literal ? undefined : guard.host);
+  return tlsConnect({
+    port,
+    host: guard.host,
+    lookup: guard.lookup,
+    ...(servername === undefined ? {} : { servername }),
+    ...(options.timeout === undefined ? {} : { timeout: options.timeout }),
+    ...(options.rejectUnauthorized === undefined ? {} : { rejectUnauthorized: options.rejectUnauthorized }),
+    ...(options.ALPNProtocols === undefined ? {} : { ALPNProtocols: options.ALPNProtocols }),
+    ...(options.minVersion === undefined ? {} : { minVersion: options.minVersion }),
+  });
 }
 
 interface FamilyResolver {
