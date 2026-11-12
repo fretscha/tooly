@@ -18,7 +18,10 @@ ${commonFlagsText()}`;
 }
 
 function commonFlagsText(): string {
-  return `Common flags:
+  return `Output: a result with a single text value prints it raw; a single list of strings prints one item per line;
+anything else prints as JSON. Binary output needs --out unless stdout is redirected.
+
+Common flags:
   --json <object>     Whole input as a JSON object (bytes as Base64); explicit --<field> flags override its keys
   --out <path>        Write the result to a file instead of stdout (needed for binary output on a terminal)
   --json-output       Always print the result as JSON (bytes as Base64, bigint as decimal strings)
@@ -31,6 +34,8 @@ Values:
   --<field> @@text    The literal text "@text"; use --<field> '' for an empty value
   Arrays take comma-separated values or a repeated flag; objects take a JSON string.
   Binary fields accept only - and @path.
+  A value starting with a dash works as --<field> -5 or --<field>=-5; use --<field>=<value> when it looks like a
+  flag of this command. A lone -- ends the flags.
 
 Exit codes: 0 ok, 2 usage or validation error, 3 tool error, 1 anything else.`;
 }

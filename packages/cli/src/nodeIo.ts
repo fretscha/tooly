@@ -1,4 +1,5 @@
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { InputTooLargeError, MAX_INPUT_BYTES, type CliIo } from './io.ts';
 
 async function readStdin(limit: number): Promise<Uint8Array> {
@@ -13,11 +14,20 @@ async function readStdin(limit: number): Promise<Uint8Array> {
   return Buffer.concat(chunks);
 }
 
+/** Streams with a running total: a FIFO or /dev/zero reports size 0, so stat alone cannot bound the read. */
 async function readLimited(path: string, limit: number): Promise<Uint8Array> {
-  if ((await stat(path)).size > limit) throw new InputTooLargeError(limit);
-  const data = await readFile(path);
-  if (data.length > limit) throw new InputTooLargeError(limit);
-  return data;
+  const chunks: Buffer[] = [];
+  let total = 0;
+  const stream = createReadStream(path);
+  for await (const chunk of stream as AsyncIterable<Buffer>) {
+    total += chunk.length;
+    if (total > limit) {
+      stream.destroy();
+      throw new InputTooLargeError(limit);
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
 }
 
 export function createNodeIo(limit: number = MAX_INPUT_BYTES): CliIo {

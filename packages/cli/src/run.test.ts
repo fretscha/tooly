@@ -37,7 +37,7 @@ const fixtureTool = defineTool({
     defineMode({
       id: 'boom',
       title: 'Throws',
-      input: v.object({}),
+      input: v.object({ label: v.optional(v.string()) }),
       output: v.object({}),
       runsOn: 'browser',
       example: {},
@@ -81,6 +81,24 @@ const fixtureTool = defineTool({
       runsOn: 'browser',
       example: { a: 'a', b: 'b' },
       run: ({ a, b }) => ({ text: `${a}|${b}` }),
+    }),
+    defineMode({
+      id: 'lines',
+      title: 'A list of strings',
+      input: v.object({ count: v.optional(v.pipe(v.number(), v.minValue(-10), v.maxValue(10)), 0) }),
+      output: v.object({ ids: v.array(v.string()) }),
+      runsOn: 'browser',
+      example: {},
+      run: ({ count }) => ({ ids: count < 0 ? [] : ['a', 'b'] }),
+    }),
+    defineMode({
+      id: 'lone-number',
+      title: 'A lone number',
+      input: v.object({}),
+      output: v.object({ n: v.number() }),
+      runsOn: 'browser',
+      example: {},
+      run: () => ({ n: 7 }),
     }),
     defineMode({
       id: 'quiet',
@@ -657,5 +675,157 @@ describe('every registered field is reachable as a flag', () => {
         expect(reserved.has(name), `${tool.slug}/${mode.id}.${name}`).toBe(false);
       }
     }
+  });
+});
+
+describe('validation messages never echo input values', () => {
+  it('prints no received value for non-secret fields', async () => {
+    const enumField = await run(['codec', 'encode', '--codec', 'rot13', '--text', 'SECRETVAL']);
+    expect(enumField.code).toBe(2);
+    expect(enumField.err).not.toContain('rot13');
+    expect(enumField.err).not.toContain('SECRETVAL');
+    expect(enumField.err).toContain('  --codec: expected one of base64, base64url');
+    const wrongType = await run(['codec', 'encode', '--codec', 'base64', '--json', '{"text":5}']);
+    expect(wrongType.err).toContain('  --text: expected a string');
+    expect(wrongType.err).not.toMatch(/\b5\b/);
+    const bound = await run(['fx', 'lines', '--count', '99']);
+    expect(bound.err).toContain('  --count: ');
+    expect(bound.err).not.toContain('99');
+    const missing = await run(['codec', 'encode']);
+    expect(missing.err).toContain('  --text: is required');
+  });
+
+  it('keeps the schema author static message for custom checks', async () => {
+    const r = await run(['file-base64', 'encode', '--data', '@/big'], {
+      files: { '/big': new Uint8Array(1_048_577) },
+    });
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('The file must not be larger than 1,048,576 bytes');
+  });
+
+  it('still prints nothing of a secret value', async () => {
+    const r = await run(['fx', 'vault', '--token', 'hunter2hunter2']);
+    expect(r.err).not.toContain('hunter2');
+    expect(r.err).toContain('--token');
+  });
+
+  const SENTINEL = 'SENTINEL-VALUE-1234';
+  for (const { tool, mode } of realRegistry.apiModes()) {
+    const entries = (mode.input as unknown as { entries: Record<string, unknown> }).entries;
+    for (const field of Object.keys(entries)) {
+      it(`${tool.slug} ${mode.id}.${field}: a sentinel never reaches stderr`, async () => {
+        const example = mode.example as Record<string, unknown>;
+        const json = JSON.stringify({ ...(toJsonForm(example) as Record<string, unknown>), [field]: SENTINEL });
+        const viaJson = await run([tool.slug, mode.id, '--json', json], { registry: realRegistry });
+        expect(viaJson.err).not.toContain(SENTINEL);
+        const viaFlag = await run(
+          [tool.slug, mode.id, '--json', JSON.stringify(toJsonForm(example)), `--${field}`, SENTINEL],
+          {
+            registry: realRegistry,
+          },
+        );
+        expect(viaFlag.err).not.toContain(SENTINEL);
+      });
+    }
+  }
+
+  function toJsonForm(value: unknown): unknown {
+    if (value instanceof Uint8Array) return Buffer.from(value).toString('base64');
+    if (Array.isArray(value)) return value.map(toJsonForm);
+    if (typeof value === 'object' && value !== null) {
+      return Object.fromEntries(Object.entries(value).map(([k, item]) => [k, toJsonForm(item)]));
+    }
+    return value;
+  }
+});
+
+describe('values that start with a dash', () => {
+  it('takes a dash-led token as the value unless it is a known flag', async () => {
+    expect(JSON.parse((await run(['fx', 'echo', '--n', '-5'])).out)).toMatchObject({ n: -5 });
+    expect(await run(['codec', 'encode', '--codec', 'base64', '--text', '-x'])).toMatchObject({ out: 'LXg=\n' });
+    expect(await run(['codec', 'encode', '--codec', 'base64', '--text=-x'])).toMatchObject({ out: 'LXg=\n' });
+    expect(await run(['codec', 'encode', '--codec', 'base64', '--text=--x'])).toMatchObject({ out: 'LS14\n' });
+    expect(await run(['codec', 'encode', '--codec', 'base64', '--text', '--x'])).toMatchObject({ out: 'LS14\n' });
+  });
+
+  it('works for the global value options too', async () => {
+    const r = await run(['fx', 'echo', '--n', '1', '--out', '-o.json']);
+    expect(r.code).toBe(0);
+    expect(r.files['-o.json']).toBeDefined();
+  });
+
+  it('refuses a known flag as a value and suggests the = form', async () => {
+    const r = await run(['codec', 'encode', '--codec', 'base64', '--text', '--help']);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('--text');
+    expect(r.err).toContain('--text=<value>');
+    expect(r.out).toBe('');
+  });
+
+  it('treats -- as the end of options and rejects what follows', async () => {
+    const r = await run(['codec', 'encode', '--codec', 'base64', '--', '--text', 'x']);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain('unexpected argument');
+    expect(r.err).not.toContain('--text x');
+    expect((await run(['codec', 'encode', '--codec', 'base64', '--text', 'x', '--'])).code).toBe(0);
+  });
+
+  it('documents both forms in --help', async () => {
+    expect((await run(['codec', 'encode', '--help'])).out).toContain('--<field>=<value>');
+  });
+});
+
+describe('output shapes', () => {
+  it('prints a lone string field raw whatever its name', async () => {
+    const r = await run(['fx', 'vault', '--token', 'x'.repeat(100)]);
+    expect(r.out).toBe(`${'x'.repeat(100)}\n`);
+  });
+
+  it('prints a lone array of strings one element per line', async () => {
+    expect((await run(['fx', 'lines'])).out).toBe('a\nb\n');
+    expect((await run(['fx', 'lines', '--count', '-1'])).out).toBe('');
+    expect((await run(['fx', 'lines', '--json-output'])).out).toBe(`${JSON.stringify({ ids: ['a', 'b'] }, null, 2)}\n`);
+  });
+
+  it('prints any other lone field as JSON', async () => {
+    expect((await run(['fx', 'lone-number'])).out).toBe('{\n  "n": 7\n}\n');
+  });
+
+  it('prints one UUID per line for id generate', async () => {
+    const r = await run(['id', 'generate', '--kind', 'uuid-v7'], { registry: realRegistry });
+    expect(r.out).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}\n$/);
+  });
+
+  it('prints text normally when stdout is a terminal', async () => {
+    expect(await run(['codec', 'encode', '--codec', 'base64', '--text', 'hi'], { tty: true })).toMatchObject({
+      code: 0,
+      out: 'aGk=\n',
+    });
+  });
+});
+
+describe('--debug is the parsed flag, not any argument', () => {
+  it('shows no stack when --debug is only a flag value', async () => {
+    const r = await run(['fx', 'boom', '--label=--debug']);
+    expect(r.code).toBe(1);
+    expect(r.err).toBe('error [internal]: kaboom\n');
+  });
+});
+
+describe('edge cases', () => {
+  it('rejects a bare @ and keeps @@@x as the literal @@x', async () => {
+    const bare = await run(['fx', 'two', '--a', '@', '--b', 'x']);
+    expect(bare.code).toBe(2);
+    expect(await run(['fx', 'two', '--a', '@@@x', '--b', ''])).toMatchObject({ out: '@@x|\n' });
+  });
+
+  it('rejects an inline boolean value that is not a boolean', async () => {
+    expect((await run(['fx', 'echo', '--n', '1', '--flag=maybe'])).code).toBe(2);
+    expect((await run(['fx', 'echo', '--n', '1', '--flag', 'maybe'])).code).toBe(2);
+  });
+
+  it('refuses a registry where a tool slug equals an alias slug', () => {
+    const clash = defineTool({ ...fixtureTool, slug: 'other', aliases: [{ slug: 'codec', mode: 'echo' }] });
+    expect(() => createRegistry([...realRegistry.tools, clash])).toThrow(/collides with a tool slug/);
   });
 });

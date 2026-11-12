@@ -82,7 +82,7 @@ function resolveTarget(argv: string[], { registry, io }: CliContext): Target | n
   throw new UsageError('unknown-tool', `unknown tool "${first}". Run "tooly list" to see the available tools.`);
 }
 
-async function execute(argv: string[], ctx: CliContext): Promise<number> {
+async function execute(argv: string[], ctx: CliContext, state: { debug: boolean }): Promise<number> {
   const { io, deps } = ctx;
   const first = argv[0];
   if (first === undefined || first === 'help' || isHelp(first)) {
@@ -101,6 +101,7 @@ async function execute(argv: string[], ctx: CliContext): Promise<number> {
 
   const fields = describeFields(mode);
   const flags = parseModeArgs(rest, fields);
+  state.debug = flags.debug;
   if (flags.help) {
     io.stdout(
       `${modeHelp(tool, mode, target.alias ? { slug: target.alias.slug, mode: mode.id, params: target.aliasParams } : undefined)}\n`,
@@ -121,8 +122,10 @@ async function execute(argv: string[], ctx: CliContext): Promise<number> {
 
 /** Pure with respect to the process: all I/O goes through `ctx.io`, and the exit code is returned, not applied. */
 export async function runCli(argv: string[], ctx: CliContext): Promise<number> {
+  // Whether --debug was really given as a flag is only known once the mode's flags are parsed.
+  const state = { debug: false };
   try {
-    return await execute(argv, ctx);
+    return await execute(argv, ctx, state);
   } catch (error) {
     if (error instanceof UsageError) {
       ctx.io.stderr([`error [${error.code}]: ${error.message}`, ...error.lines].join('\n') + '\n');
@@ -133,7 +136,7 @@ export async function runCli(argv: string[], ctx: CliContext): Promise<number> {
       return EXIT_TOOL_ERROR;
     }
     const message = error instanceof Error ? error.message : String(error);
-    const stack = argv.includes('--debug') && error instanceof Error && error.stack ? `${error.stack}\n` : '';
+    const stack = state.debug && error instanceof Error && error.stack ? `${error.stack}\n` : '';
     ctx.io.stderr(`error [internal]: ${message}\n${stack}`);
     return EXIT_INTERNAL;
   }

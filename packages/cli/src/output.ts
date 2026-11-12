@@ -56,10 +56,14 @@ export async function emit(mode: ModeDef, output: unknown, options: EmitOptions)
     return;
   }
 
-  const keys = isRecord(output) ? Object.keys(output) : [];
-  if (!options.jsonOutput && isRecord(output) && keys.length === 1 && typeof output['text'] === 'string') {
-    const text = output['text'];
-    await deliver(options, text.endsWith('\n') ? text : `${text}\n`);
+  const entries = isRecord(output) ? Object.values(output) : [];
+  const only = entries.length === 1 ? entries[0] : undefined;
+  if (!options.jsonOutput && typeof only === 'string') {
+    await deliver(options, only.endsWith('\n') ? only : `${only}\n`);
+    return;
+  }
+  if (!options.jsonOutput && Array.isArray(only) && only.every((item) => typeof item === 'string')) {
+    await deliver(options, only.map((item) => `${item}\n`).join(''));
     return;
   }
   await deliver(options, toJson(output));

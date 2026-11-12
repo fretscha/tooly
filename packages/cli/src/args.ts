@@ -96,6 +96,36 @@ export interface ParsedFlags {
   help: boolean;
 }
 
+function isKnownFlag(arg: string, options: Record<string, unknown>): boolean {
+  if (!arg.startsWith('--')) return false;
+  const name = arg.slice(2).split('=')[0] ?? '';
+  return name in options || (name.startsWith('no-') && name.slice(3) in options);
+}
+
+/**
+ * node:util refuses `--count -5` as ambiguous. Negative numbers and dash-led text are ordinary input, so a value
+ * option followed by a token that is not one of this command's flags is rewritten to the `--name=value` form.
+ */
+function bindDashValues(args: string[], options: Record<string, { type: string }>): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] as string;
+    if (arg === '--') {
+      out.push(...args.slice(i));
+      break;
+    }
+    const next = args[i + 1];
+    const takesValue = arg.startsWith('--') && !arg.includes('=') && options[arg.slice(2)]?.type === 'string';
+    if (takesValue && next?.startsWith('-') === true && next !== '-' && next !== '--' && !isKnownFlag(next, options)) {
+      out.push(`${arg}=${next}`);
+      i++;
+    } else {
+      out.push(arg);
+    }
+  }
+  return out;
+}
+
 /**
  * Flags are only known once the mode is resolved, so the option table is built per call. `node:util` does the
  * tokenising; a boolean may be followed by a literal `true`/`false`, which it reports as a stray positional.
@@ -115,12 +145,25 @@ export function parseModeArgs(args: string[], fields: FieldSpec[]): ParsedFlags 
 
   let tokens: Token[];
   try {
-    ({ tokens } = parseArgs({ args, options, allowPositionals: true, allowNegative: true, tokens: true }));
+    ({ tokens } = parseArgs({
+      args: bindDashValues(args, options),
+      options,
+      allowPositionals: true,
+      allowNegative: true,
+      tokens: true,
+    }));
   } catch (error) {
     // Node's first line names the flag; later lines are advice for scripts, not for this CLI.
     const message =
       error instanceof Error ? (error.message.split('\n')[0] ?? 'invalid arguments') : 'invalid arguments';
-    throw new UsageError('usage', message, []);
+    const ambiguous = /^Option '(--[^']+)' argument is ambiguous/.exec(message);
+    const flag = ambiguous?.[1];
+    throw new UsageError(
+      'usage',
+      flag === undefined
+        ? message
+        : `${flag} needs a value but is followed by another flag; write ${flag}=<value> to pass a value that looks like a flag`,
+    );
   }
 
   const parsed: ParsedFlags = { values: new Map(), jsonOutput: false, debug: false, help: false };

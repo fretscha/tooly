@@ -142,17 +142,51 @@ export async function buildInput(
 }
 
 const MAX_ISSUES = 20;
-const RECEIVED_SUFFIX = / but received .*$/s;
 
-/** Valibot messages quote the rejected value; for secret fields that quote must not reach the terminal or a log. */
+const SCHEMA_NOUNS: Record<string, string> = {
+  string: 'a string',
+  number: 'a number',
+  boolean: 'a boolean',
+  array: 'a list',
+  object: 'an object',
+  bigint: 'an integer',
+};
+
+type Issue = v.BaseIssue<unknown>;
+
+/** A custom check's own message is the schema author's static text, unless it is valibot's default, which quotes the input. */
+function authorMessage(issue: Issue): string | undefined {
+  if (issue.message.startsWith('Invalid input')) return undefined;
+  const input = issue.input;
+  const shown = typeof input === 'string' || typeof input === 'number' ? String(input) : '';
+  return shown !== '' && issue.message.includes(shown) ? undefined : issue.message;
+}
+
+/**
+ * Built from structured issue data only. Valibot's own messages end in `but received <value>`, and `--json` payloads
+ * can carry credentials in fields with innocuous names, so no value may reach stderr (logs, CI output).
+ */
+function describeIssue(issue: Issue, field: FieldSpec | undefined): string {
+  if (issue.kind === 'schema' && issue.input === undefined) return 'is required';
+  if (issue.type === 'picklist' && field?.allowed) return `expected one of ${field.allowed.join(', ')}`;
+  if (issue.kind === 'schema') {
+    return `expected ${SCHEMA_NOUNS[issue.type] ?? issue.expected ?? 'a different value'}`;
+  }
+  if (issue.kind === 'validation' && issue.expected !== null) {
+    if (issue.type.endsWith('length') || issue.type === 'length') return `expected length ${issue.expected}`;
+    if (issue.type.endsWith('value') || issue.type === 'value') return `expected value ${issue.expected}`;
+    return `expected ${issue.expected}`;
+  }
+  return authorMessage(issue) ?? 'invalid value';
+}
+
 export function validate(mode: ModeDef, fields: FieldSpec[], input: Record<string, unknown>): unknown {
   const result = v.safeParse(mode.input, input);
   if (result.success) return result.output;
-  const secret = new Set(fields.filter((f) => f.secret).map((f) => f.name));
+  const byName = new Map(fields.map((f) => [f.name, f]));
   const lines = result.issues.slice(0, MAX_ISSUES).map((issue) => {
     const path = v.getDotPath(issue);
-    const top = path?.split('.')[0] ?? '';
-    const message = secret.has(top) ? issue.message.replace(RECEIVED_SUFFIX, '') : issue.message;
+    const message = describeIssue(issue, byName.get(path?.split('.')[0] ?? ''));
     return path === null ? `  input: ${message}` : `  --${path}: ${message}`;
   });
   const more = result.issues.length - lines.length;
