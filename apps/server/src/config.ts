@@ -38,6 +38,7 @@ const BASE_PATH_SEGMENT = /^[A-Za-z0-9._~-]+$/;
 const DECIMAL = /^[0-9]+$/;
 const MAX_CUSTOM_LINKS = 20;
 const MAX_LABEL_LENGTH = 40;
+const MAX_URL_LENGTH = 2048;
 
 // Resolved from this file so the default does not depend on the process working directory.
 const SERVER_PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -164,8 +165,15 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
   };
   const disabled = list('TOOLS_DISABLED');
   const enabled = list('TOOLS_ENABLED');
-  if (disabled) checkTools('TOOLS_DISABLED', disabled);
-  if (enabled) checkTools('TOOLS_ENABLED', enabled);
+  // An explicitly set but empty list would silently disable every tool (or none): treat it as a typo.
+  for (const [name, slugs] of [
+    ['TOOLS_DISABLED', disabled],
+    ['TOOLS_ENABLED', enabled],
+  ] as const) {
+    if (!slugs) continue;
+    if (slugs.length === 0) problems.push(`${name}: must list at least one tool slug when set`);
+    checkTools(name, slugs);
+  }
   if (disabled && enabled) problems.push('TOOLS_ENABLED: cannot be combined with TOOLS_DISABLED');
   const toolsDisabled = enabled ? knownTools.filter((t) => !enabled.includes(t)) : (disabled ?? []);
 
@@ -239,7 +247,9 @@ function parseCustomLinks(raw: string | undefined, problems: string[]): Array<{ 
       return;
     }
     if (typeof url !== 'string' || !isHttpUrl(url)) {
-      problems.push(`CUSTOM_LINKS: entry ${String(i + 1)} url must be an absolute http: or https: URL`);
+      problems.push(
+        `CUSTOM_LINKS: entry ${String(i + 1)} url must be an absolute http: or https: URL of at most ${String(MAX_URL_LENGTH)} characters without credentials`,
+      );
       return;
     }
     links.push({ label, url });
@@ -249,8 +259,10 @@ function parseCustomLinks(raw: string | undefined, problems: string[]): Array<{ 
 
 function isHttpUrl(value: string): boolean {
   try {
-    const { protocol } = new URL(value);
-    return protocol === 'http:' || protocol === 'https:';
+    if (value.length > MAX_URL_LENGTH) return false;
+    const { protocol, username, password } = new URL(value);
+    // Userinfo in a link rendered to every visitor would leak credentials.
+    return (protocol === 'http:' || protocol === 'https:') && username === '' && password === '';
   } catch {
     return false;
   }

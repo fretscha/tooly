@@ -41,7 +41,11 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' 
   logger.info({ config: redactConfig(config) }, 'server started');
 }) as Server;
 
+let shuttingDown = false;
+
 function shutdown(signal: string): void {
+  if (shuttingDown) return;
+  shuttingDown = true;
   logger.info({ signal }, 'shutting down');
   setTimeout(() => {
     logger.error('forced exit after shutdown timeout');

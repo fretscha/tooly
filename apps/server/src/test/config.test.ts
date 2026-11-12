@@ -102,6 +102,25 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ CUSTOM_LINKS: many }, tools)).toThrow(/CUSTOM_LINKS/);
   });
 
+  it('rejects explicitly set but empty tool lists', () => {
+    for (const name of ['TOOLS_ENABLED', 'TOOLS_DISABLED']) {
+      for (const value of [',', '  ', ' , ,']) {
+        expect(() => loadConfig({ [name]: value }, tools), `${name}=${JSON.stringify(value)}`).toThrow(
+          new RegExp(name),
+        );
+      }
+    }
+  });
+
+  it('rejects CUSTOM_LINKS URLs with credentials or over 2048 characters', () => {
+    const links = (url: string) => JSON.stringify([{ label: 'x', url }]);
+    expect(() => loadConfig({ CUSTOM_LINKS: links('https://user:pass@example.com/') }, tools)).toThrow(/CUSTOM_LINKS/);
+    expect(() => loadConfig({ CUSTOM_LINKS: links('https://user@example.com/') }, tools)).toThrow(/CUSTOM_LINKS/);
+    expect(() => loadConfig({ CUSTOM_LINKS: links(`https://example.com/${'a'.repeat(2048)}`) }, tools)).toThrow(
+      /CUSTOM_LINKS/,
+    );
+  });
+
   it('validates DEFAULT_LOCALE and LOG_LEVEL', () => {
     expect(loadConfig({ DEFAULT_LOCALE: 'de' }, tools).defaultLocale).toBe('de');
     expect(() => loadConfig({ DEFAULT_LOCALE: 'fr' }, tools)).toThrow(/DEFAULT_LOCALE/);

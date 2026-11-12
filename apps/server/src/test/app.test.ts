@@ -1,3 +1,4 @@
+import { HTTPException } from 'hono/http-exception';
 import { Writable } from 'node:stream';
 import { registry, createFixedDeps } from '@tooly/tools';
 import { describe, expect, it } from 'vitest';
@@ -116,5 +117,35 @@ describe('createApp', () => {
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ requestId: id, method: 'GET', path: '/healthz', status: 200 });
     expect(typeof entries[0]?.durationMs).toBe('number');
+  });
+
+  it('sets x-request-id on raw Response returns', async () => {
+    const { app } = build({}, (base) => base.get('/raw', () => new Response('raw')));
+    const res = await app.request('/raw');
+    expect(res.headers.get('x-request-id')).toMatch(/^[0-9a-f-]{36}$/);
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff');
+  });
+
+  it('maps HTTPException to a generic problem with its status, logged at warn', async () => {
+    const { app, lines } = build({}, (base) => {
+      base.get('/big', () => {
+        throw new HTTPException(413, { message: 'SENTINEL-HTTPEX' });
+      });
+      base.get('/bad', () => {
+        throw new HTTPException(400, { message: 'SENTINEL-HTTPEX' });
+      });
+    });
+    const big = await app.request('/big');
+    const bigText = await big.text();
+    expect(big.status).toBe(413);
+    expect(big.headers.get('content-type')).toContain('application/problem+json');
+    expect(JSON.parse(bigText)).toMatchObject({ type: 'urn:tooly:problem:payload-too-large', status: 413 });
+    expect(bigText).not.toContain('SENTINEL');
+    const bad = await app.request('/bad');
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { type: string }).type).toBe('urn:tooly:problem:validation');
+    const warns = lines.map((l) => JSON.parse(l) as { level: number; msg: string }).filter((e) => e.msg !== 'request');
+    expect(warns.length).toBeGreaterThan(0);
+    expect(warns.every((e) => e.level === 40)).toBe(true);
   });
 });
