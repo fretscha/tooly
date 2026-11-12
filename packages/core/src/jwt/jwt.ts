@@ -2,8 +2,6 @@ import { CompactSign, compactVerify, importJWK, importPKCS8, importSPKI, type JW
 import { base64ToUint8Array } from 'uint8array-extras';
 import { ToolError } from '../errors.ts';
 
-export type JwtAlg = 'HS256' | 'HS384' | 'HS512' | 'RS256' | 'RS384' | 'RS512' | 'ES256' | 'ES384' | 'PS256' | 'EdDSA';
-
 export interface VerifyResult {
   signatureValid: boolean;
   expired: boolean;
@@ -11,7 +9,7 @@ export interface VerifyResult {
   reason?: string;
 }
 
-const JWT_ALGS: readonly string[] = [
+export const JWT_ALGS = [
   'HS256',
   'HS384',
   'HS512',
@@ -22,14 +20,15 @@ const JWT_ALGS: readonly string[] = [
   'ES384',
   'PS256',
   'EdDSA',
-];
+] as const;
+export type JwtAlg = (typeof JWT_ALGS)[number];
 
 const encoder = new TextEncoder();
 const strictDecoder = new TextDecoder('utf-8', { fatal: true });
 const BASE64URL = /^[A-Za-z0-9_-]*$/;
 
 function isJwtAlg(alg: unknown): alg is JwtAlg {
-  return typeof alg === 'string' && JWT_ALGS.includes(alg);
+  return typeof alg === 'string' && (JWT_ALGS as readonly string[]).includes(alg);
 }
 
 function isHmac(alg: JwtAlg): boolean {
@@ -119,19 +118,57 @@ function classifyVerifyKey(key: string): VerifyKey {
   return { kind: 'secret', secret: encoder.encode(key) };
 }
 
-async function toVerifyKey(key: VerifyKey, alg: JwtAlg): Promise<CryptoKey | Uint8Array> {
+type KeyMaterial = CryptoKey | Uint8Array;
+
+// The key must be judged without looking at the token: otherwise an attacker-chosen alg would decide whether an
+// unusable key is an error or a quiet "invalid". Trial imports with one representative alg per key type do that.
+const PEM_PROBES: readonly JwtAlg[] = ['RS256', 'ES256', 'ES384', 'EdDSA'];
+const JWK_PROBES: Record<string, readonly JwtAlg[]> = {
+  RSA: ['RS256'],
+  EC: ['ES256', 'ES384'],
+  OKP: ['EdDSA'],
+  oct: ['HS256'],
+};
+
+async function importFor(key: VerifyKey, alg: JwtAlg): Promise<KeyMaterial | undefined> {
   try {
     switch (key.kind) {
       case 'secret':
         return key.secret;
       case 'pem':
         return await importSPKI(key.pem, alg);
-      case 'jwk':
-        return await importJWK(key.jwk, alg);
+      case 'jwk': {
+        // Our own alg check is authoritative; a stray "alg" member must not change the outcome.
+        const jwk = { ...key.jwk };
+        delete jwk.alg;
+        return await importJWK(jwk, alg);
+      }
     }
-  } catch (cause) {
-    throw new ToolError('invalid-key', `The key could not be imported for ${alg}.`, { field: 'key', cause });
+  } catch {
+    return undefined;
   }
+}
+
+function probesFor(key: VerifyKey): readonly JwtAlg[] {
+  if (key.kind === 'pem') {
+    return PEM_PROBES;
+  }
+  if (key.kind === 'jwk') {
+    // hasOwn: a kty such as "constructor" must not resolve to an Object.prototype member.
+    const kty: string = key.jwk.kty ?? '';
+    return Object.hasOwn(JWK_PROBES, kty) ? (JWK_PROBES[kty] ?? []) : [];
+  }
+  return ['HS256'];
+}
+
+async function assertUsableKey(key: VerifyKey): Promise<void> {
+  const probes = probesFor(key);
+  for (const alg of probes) {
+    if (await importFor(key, alg)) {
+      return;
+    }
+  }
+  throw new ToolError('invalid-key', 'The key is not a usable public key, JWK or shared secret.', { field: 'key' });
 }
 
 function numericClaim(payload: Record<string, unknown>, name: string): number | undefined {
@@ -139,9 +176,18 @@ function numericClaim(payload: Record<string, unknown>, name: string): number | 
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
 
-function rejected(reason: string): VerifyResult {
-  return { signatureValid: false, expired: false, notYetValid: false, reason };
+function timeStatus(payload: Record<string, unknown>, now: Date): { expired: boolean; notYetValid: boolean } {
+  const nowSeconds = now.getTime() / 1000;
+  const exp = numericClaim(payload, 'exp');
+  const nbf = numericClaim(payload, 'nbf');
+  return { expired: exp !== undefined && nowSeconds >= exp, notYetValid: nbf !== undefined && nowSeconds < nbf };
 }
+
+function isWeakRsaKeyError(error: unknown): boolean {
+  return error instanceof TypeError && /modulusLength/.test(error.message);
+}
+
+const WEAK_KEY = 'RSA keys must be 2048 bits or larger.';
 
 /**
  * Verifies the signature and, independently, reports time-claim status against the injected `now`.
@@ -150,43 +196,40 @@ function rejected(reason: string): VerifyResult {
 export async function verifyJwt(input: { token: string; key: string; now: Date }): Promise<VerifyResult> {
   const token = input.token.trim();
   const { header, payload } = decodeJwt(token);
+  const key = classifyVerifyKey(input.key);
+  await assertUsableKey(key);
+
   const alg = header['alg'];
   if (!isJwtAlg(alg)) {
-    return rejected('The "alg" header is missing, "none" or not a supported algorithm.');
+    return {
+      signatureValid: false,
+      expired: false,
+      notYetValid: false,
+      reason: 'The "alg" header is missing, "none" or not a supported algorithm.',
+    };
   }
-
-  const key = classifyVerifyKey(input.key);
+  const time = timeStatus(payload, input.now);
   const symmetricKey = key.kind === 'secret' || (key.kind === 'jwk' && key.jwk.kty === 'oct');
-  if (symmetricKey !== isHmac(alg)) {
-    return rejected(`The "alg" header (${alg}) is not allowed for this kind of key.`);
+  const verifyKey = symmetricKey === isHmac(alg) ? await importFor(key, alg) : undefined;
+  if (!verifyKey) {
+    return { signatureValid: false, ...time, reason: `The "alg" header (${alg}) cannot be used with this key.` };
   }
 
-  const verifyKey = await toVerifyKey(key, alg);
-  let signatureValid = true;
-  let reason: string | undefined;
   try {
     // compactVerify, unlike jwtVerify, never looks at exp/nbf or the system clock.
     await compactVerify(token, verifyKey, { algorithms: [alg] });
   } catch (cause) {
-    signatureValid = false;
-    reason =
-      cause instanceof Error && cause.name === 'JWSSignatureVerificationFailed'
-        ? 'The signature does not match.'
-        : 'The token could not be verified.';
+    if (isWeakRsaKeyError(cause)) {
+      throw new ToolError('invalid-key', WEAK_KEY, { field: 'key', cause });
+    }
+    const mismatch = cause instanceof Error && cause.name === 'JWSSignatureVerificationFailed';
+    return {
+      signatureValid: false,
+      ...time,
+      reason: mismatch ? 'The signature does not match.' : 'The token could not be verified.',
+    };
   }
-
-  const nowSeconds = input.now.getTime() / 1000;
-  const exp = numericClaim(payload, 'exp');
-  const nbf = numericClaim(payload, 'nbf');
-  const result: VerifyResult = {
-    signatureValid,
-    expired: exp !== undefined && nowSeconds >= exp,
-    notYetValid: nbf !== undefined && nowSeconds < nbf,
-  };
-  if (reason) {
-    result.reason = reason;
-  }
-  return result;
+  return { signatureValid: true, ...time };
 }
 
 async function toSignKey(key: string, alg: JwtAlg): Promise<CryptoKey | Uint8Array> {
@@ -227,6 +270,9 @@ export async function signJwt(input: {
       .sign(signKey);
     return { token };
   } catch (cause) {
+    if (isWeakRsaKeyError(cause)) {
+      throw new ToolError('invalid-key', WEAK_KEY, { field: 'key', cause });
+    }
     throw new ToolError('sign-failed', 'The token could not be signed with the given key, algorithm and header.', {
       cause,
     });

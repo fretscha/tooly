@@ -1,4 +1,4 @@
-import { decodeJwt, signJwt, verifyJwt } from '@tooly/core';
+import { JWT_ALGS, decodeJwt, signJwt, verifyJwt } from '@tooly/core';
 import * as v from 'valibot';
 import { defineMode, defineTool } from '../../contract.ts';
 
@@ -50,7 +50,7 @@ export const jwtTool = defineTool({
       input: v.object({
         payload: record,
         key,
-        alg: v.picklist(['HS256', 'HS384', 'HS512', 'RS256', 'RS384', 'RS512', 'ES256', 'ES384', 'PS256', 'EdDSA']),
+        alg: v.picklist(JWT_ALGS),
         header: v.optional(record),
       }),
       output: v.object({ token: v.string() }),
