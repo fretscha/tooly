@@ -119,6 +119,7 @@ function classifyVerifyKey(key: string): VerifyKey {
 }
 
 type KeyMaterial = CryptoKey | Uint8Array;
+const MIN_RSA_BITS = 2048;
 
 // The key must be judged without looking at the token: otherwise an attacker-chosen alg would decide whether an
 // unusable key is an error or a quiet "invalid". Trial imports with one representative alg per key type do that.
@@ -164,7 +165,9 @@ function probesFor(key: VerifyKey): readonly JwtAlg[] {
 async function assertUsableKey(key: VerifyKey): Promise<void> {
   const probes = probesFor(key);
   for (const alg of probes) {
-    if (await importFor(key, alg)) {
+    const imported = await importFor(key, alg);
+    if (imported) {
+      assertRsaStrength(imported);
       return;
     }
   }
@@ -183,11 +186,16 @@ function timeStatus(payload: Record<string, unknown>, now: Date): { expired: boo
   return { expired: exp !== undefined && nowSeconds >= exp, notYetValid: nbf !== undefined && nowSeconds < nbf };
 }
 
-function isWeakRsaKeyError(error: unknown): boolean {
-  return error instanceof TypeError && /modulusLength/.test(error.message);
+// Checked on the imported key (not the token's alg) so the verdict cannot be steered by token content.
+function assertRsaStrength(key: KeyMaterial): void {
+  if (key instanceof Uint8Array) {
+    return;
+  }
+  const { modulusLength } = key.algorithm as { modulusLength?: number };
+  if (modulusLength !== undefined && modulusLength < MIN_RSA_BITS) {
+    throw new ToolError('invalid-key', 'RSA keys must be 2048 bits or larger.', { field: 'key' });
+  }
 }
-
-const WEAK_KEY = 'RSA keys must be 2048 bits or larger.';
 
 /**
  * Verifies the signature and, independently, reports time-claim status against the injected `now`.
@@ -219,9 +227,6 @@ export async function verifyJwt(input: { token: string; key: string; now: Date }
     // compactVerify, unlike jwtVerify, never looks at exp/nbf or the system clock.
     await compactVerify(token, verifyKey, { algorithms: [alg] });
   } catch (cause) {
-    if (isWeakRsaKeyError(cause)) {
-      throw new ToolError('invalid-key', WEAK_KEY, { field: 'key', cause });
-    }
     const mismatch = cause instanceof Error && cause.name === 'JWSSignatureVerificationFailed';
     return {
       signatureValid: false,
@@ -264,15 +269,13 @@ export async function signJwt(input: {
     throw new ToolError('unsupported-alg', 'The algorithm is not supported.', { field: 'alg' });
   }
   const signKey = await toSignKey(input.key, input.alg);
+  assertRsaStrength(signKey);
   try {
     const token = await new CompactSign(encoder.encode(JSON.stringify(input.payload)))
       .setProtectedHeader({ typ: 'JWT', ...input.header, alg: input.alg })
       .sign(signKey);
     return { token };
   } catch (cause) {
-    if (isWeakRsaKeyError(cause)) {
-      throw new ToolError('invalid-key', WEAK_KEY, { field: 'key', cause });
-    }
     throw new ToolError('sign-failed', 'The token could not be signed with the given key, algorithm and header.', {
       cause,
     });

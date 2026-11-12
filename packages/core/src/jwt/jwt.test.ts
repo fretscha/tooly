@@ -167,9 +167,12 @@ describe('verifyJwt security', () => {
   });
 
   it.each([undefined, '', 5, null, ['HS256']])('rejects a missing or non-string alg (%s)', async (alg) => {
-    const token = `${b64url(alg === undefined ? {} : { alg })}.${b64url({})}.abc`;
+    // exp/nbf are set so that the false flags below prove the time claims are skipped on this path
+    const token = `${b64url(alg === undefined ? {} : { alg })}.${b64url({ exp: 1, nbf: 9_999_999_999 })}.abc`;
     expect(await verifyJwt({ token, key: 'secret', now })).toMatchObject({
       signatureValid: false,
+      expired: false,
+      notYetValid: false,
       reason: expect.stringMatching(/alg/) as string,
     });
   });
@@ -188,19 +191,38 @@ describe('verifyJwt security', () => {
     expect(await verifyJwt({ token: forged, key: trusted.publicPem, now })).toMatchObject({ signatureValid: false });
   });
 
-  it('reports RSA keys below 2048 bits as invalid-key for sign and verify', async () => {
-    const pair = await crypto.subtle.generateKey(
-      { name: 'RSASSA-PKCS1-v1_5', modulusLength: 1024, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
-      true,
-      ['sign', 'verify'],
-    );
-    const weakPrivate = await exportPKCS8(pair.privateKey);
-    const weakPublic = await exportSPKI(pair.publicKey);
-    await expect(signJwt({ payload: {}, key: weakPrivate, alg: 'RS256' })).rejects.toMatchObject({
-      code: 'invalid-key',
+  describe('RSA keys below 2048 bits', () => {
+    async function weakKeys() {
+      const pair = await crypto.subtle.generateKey(
+        { name: 'RSASSA-PKCS1-v1_5', modulusLength: 1024, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+        true,
+        ['sign', 'verify'],
+      );
+      return {
+        privatePem: await exportPKCS8(pair.privateKey),
+        publicPem: await exportSPKI(pair.publicKey),
+        publicJwk: JSON.stringify(await exportJWK(pair.publicKey)),
+      };
+    }
+
+    it('are invalid-key for sign', async () => {
+      const { privatePem } = await weakKeys();
+      await expect(signJwt({ payload: {}, key: privatePem, alg: 'RS256' })).rejects.toMatchObject({
+        code: 'invalid-key',
+      });
     });
-    await expect(verifyJwt({ token: await rs256Token(), key: weakPublic, now })).rejects.toMatchObject({
-      code: 'invalid-key',
+
+    it('are invalid-key for verify whatever the token alg is', async () => {
+      const { publicPem, publicJwk } = await weakKeys();
+      const tokens = [
+        await rs256Token(),
+        (await signJwt({ payload: {}, key: 'k', alg: 'HS256' })).token,
+        (await signJwt({ payload: {}, key: (await keyPair('ES256')).privatePem, alg: 'ES256' })).token,
+      ];
+      for (const token of tokens) {
+        await expect(verifyJwt({ token, key: publicPem, now })).rejects.toMatchObject({ code: 'invalid-key' });
+        await expect(verifyJwt({ token, key: publicJwk, now })).rejects.toMatchObject({ code: 'invalid-key' });
+      }
     });
   });
 
