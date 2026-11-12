@@ -2,7 +2,3 @@ packages:
   - packages/*
   - apps/*
   - tests/*
-minimumReleaseAgeExclude:
-  - prettier@3.10.0
-  - '@hono/node-server@2.1.7'
-  - hono@4.13.18

@@ -7,10 +7,10 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@hono/node-server": "^2.1.7",
+    "@hono/node-server": "2.1.6",
     "@tooly/core": "workspace:*",
     "@tooly/tools": "workspace:*",
-    "hono": "^4.13.18",
+    "hono": "4.13.17",
     "pino": "^10.4.0"
   }
 }
