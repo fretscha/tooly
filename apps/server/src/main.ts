@@ -2,9 +2,11 @@ import type { Server } from 'node:http';
 import { serve } from '@hono/node-server';
 import { registry, createDefaultDeps } from '@tooly/tools';
 import { createNodeDnsResolver } from '@tooly/tools/node';
+import { stat } from 'node:fs/promises';
 import { createApp } from './app.ts';
 import { ConfigError, loadConfig, redactConfig, startupWarnings } from './config.ts';
 import { createLogger } from './logger.ts';
+import { loadAssets, type Asset } from './static/assets.ts';
 import { createWorkerPool } from './worker/pool.ts';
 
 const FORCE_EXIT_MS = 10_000;
@@ -31,7 +33,29 @@ const pool = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: conf
 const deps = createDefaultDeps({
   dns: createNodeDnsResolver({ servers: config.dnsServers, timeoutMs: config.callTimeoutMs }),
 });
-const app = createApp({ config, registry, deps, pool, logger });
+// A missing build is a legitimate API-only deployment; a present but broken one (no index.html, over the size cap)
+// is a deployment mistake and must stop the server.
+async function loadWebBuild(webRoot: string, basePath: string): Promise<Map<string, Asset> | undefined> {
+  try {
+    await stat(webRoot);
+  } catch {
+    logger.warn(`web build not found at ${webRoot}; serving API only`);
+    return undefined;
+  }
+  try {
+    const assets = await loadAssets(webRoot, basePath);
+    let bytes = 0;
+    for (const asset of assets.values()) bytes += asset.body.byteLength;
+    logger.info({ files: assets.size, bytes }, 'web build loaded');
+    return assets;
+  } catch (error) {
+    logger.fatal({ err: error instanceof Error ? { message: error.message } : String(error) }, 'invalid web build');
+    process.exit(1);
+  }
+}
+
+const assets = await loadWebBuild(config.webRoot, config.basePath);
+const app = createApp({ config, registry, deps, pool, logger, ...(assets ? { assets } : {}) });
 
 // No createServer option is passed, so this is a plain http.Server.
 const server = serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' }, () => {

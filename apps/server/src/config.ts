@@ -235,6 +235,7 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
     problems.push('ALLOWED_HOSTS: must list at least one host when set');
   }
 
+  // NOTE(bundling): this default is derived from this file's location (../web/dist); the bundling task must revisit it.
   const webRoot = get('WEB_ROOT') ?? resolve(SERVER_PACKAGE_DIR, '../web/dist');
 
   if (problems.length > 0) throw new ConfigError(problems);

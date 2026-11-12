@@ -6,8 +6,11 @@ import type { Config } from './config.ts';
 import type { Logger } from './logger.ts';
 import { mountApiGroups } from './api/mount.ts';
 import { allowedHosts } from './middleware/allowedHosts.ts';
+import { mutateHeaders } from './middleware/mutableResponse.ts';
 import { securityHeaders } from './middleware/securityHeaders.ts';
 import { problem, type ProblemCode } from './problem.ts';
+import type { Asset } from './static/assets.ts';
+import { mountStatic } from './static/serve.ts';
 import type { WorkerPool } from './worker/pool.ts';
 
 export interface AppDeps {
@@ -20,6 +23,8 @@ export interface AppDeps {
   documentRegistry?: Registry;
   /** Called with the base-path sub-app before the catch-all 404; later tasks and tests add routes here. */
   extend?: (base: Hono) => void;
+  /** The loaded web build (`loadAssets`). Without it only the API is served and other paths answer the JSON 404. */
+  assets?: Map<string, Asset>;
 }
 
 const HTTP_PROBLEMS: Record<number, { code: ProblemCode; detail: string }> = {
@@ -71,7 +76,9 @@ export function createApp(d: AppDeps): Hono {
     const started = performance.now();
     await next();
     // c.header() before next() is only merged for c.json/c.text; handlers returning a raw Response need this.
-    c.res.headers.set('x-request-id', requestId);
+    mutateHeaders(c, (headers) => {
+      headers.set('x-request-id', requestId);
+    });
     logger.info(
       {
         requestId,
@@ -106,7 +113,8 @@ export function createApp(d: AppDeps): Hono {
   const base = new Hono<AppEnv>();
   mountApiGroups(base, d);
   d.extend?.(base as unknown as Hono);
-  base.all('*', (c) => problem(c, 404, 'not-found', 'No such resource.'));
+  if (d.assets) mountStatic(base, { config, registry: d.registry, assets: d.assets });
+  else base.all('*', (c) => problem(c, 404, 'not-found', 'No such resource.'));
   app.route(config.basePath || '/', base);
 
   app.all('*', (c) => problem(c, 404, 'not-found', 'No such resource.'));

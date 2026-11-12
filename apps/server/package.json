@@ -14,12 +14,14 @@
     "@valibot/to-json-schema": "1.8.0",
     "hono": "4.13.17",
     "ipaddr.js": "2.5.0",
+    "mime-types": "3.0.2",
     "pino": "^10.4.0",
     "piscina": "5.3.2",
     "rate-limiter-flexible": "11.4.1",
     "valibot": "^1.5.0"
   },
   "devDependencies": {
+    "@types/mime-types": "3.0.1",
     "ajv": "8.20.0"
   }
 }
