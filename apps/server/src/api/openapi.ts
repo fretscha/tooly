@@ -1,5 +1,5 @@
-import type { ModeDef, Registry, ToolDef } from '@tooly/tools';
-import { toJsonSchema } from '@valibot/to-json-schema';
+import { toolJsonSchema } from '@tooly/tools';
+import type { JsonObject, ModeDef, Registry, SchemaSide, ToolDef } from '@tooly/tools';
 import type * as v from 'valibot';
 
 export interface OpenApiOptions {
@@ -10,7 +10,7 @@ export interface OpenApiOptions {
   disabledTools?: string[];
 }
 
-export type JsonObject = Record<string, unknown>;
+export type { JsonObject };
 
 export interface OpenApiOperation {
   operationId: string;
@@ -35,8 +35,6 @@ export interface OpenApiDocument {
 }
 
 const BINARY = { type: 'string', format: 'binary' } as const;
-const DECIMAL_STRING = { type: 'string', pattern: '^-?[0-9]+$' } as const;
-const BASE64 = { type: 'string', contentEncoding: 'base64' } as const;
 
 const PROBLEM_SCHEMA: JsonObject = {
   type: 'object',
@@ -74,43 +72,7 @@ const PROBLEM_RESPONSES: Array<[string, string]> = [
   ['503', 'The call timed out or the server is busy. See the Retry-After header.'],
 ];
 
-type Schema = Parameters<typeof toJsonSchema>[0];
-type Side = 'input' | 'output';
-
-function isBytesSchema(schema: unknown): boolean {
-  const s = schema as { type?: string; class?: unknown };
-  return s.type === 'instance' && s.class === Uint8Array;
-}
-
-function runConverter(schema: Schema, side: Side): JsonObject {
-  const result: JsonObject = {
-    ...toJsonSchema(schema, {
-      target: 'draft-2020-12',
-      typeMode: side,
-      errorMode: 'throw',
-      // Only Uint8Array instances have a known JSON form; any other instance schema still throws. A bigint can only
-      // leave the API (as a decimal string); a JSON request cannot carry one, so as input it still throws.
-      overrideSchema: ({ valibotSchema }) => {
-        if (isBytesSchema(valibotSchema)) return { ...BASE64 };
-        if (side === 'output' && valibotSchema.type === 'bigint') return { ...DECIMAL_STRING };
-        return undefined;
-      },
-      // A custom predicate cannot be expressed in JSON Schema but only ever narrows the type, so it is kept out of
-      // the schema and its message becomes the description. Any other unconvertible action still throws.
-      overrideAction: ({ valibotAction, jsonSchema }) => {
-        if (valibotAction.type !== 'check') return undefined;
-        const { message } = valibotAction as { message?: unknown };
-        // Without a message the dropped constraint would leave no trace at all, so that is refused.
-        if (typeof message !== 'string') throw new Error('a check without a message cannot be described');
-        return { ...jsonSchema, description: message };
-      },
-    }),
-  };
-  // The document is OpenAPI 3.1, whose default dialect is 2020-12.
-  delete result['$schema'];
-  if ('$defs' in result) throw new Error('definitions ($defs) are not supported: references would not resolve');
-  return result;
-}
+type Side = SchemaSide;
 
 function unwrap(schema: unknown): { entries?: Record<string, unknown> } {
   let current = schema as { wrapped?: unknown; entries?: Record<string, unknown> };
@@ -120,14 +82,14 @@ function unwrap(schema: unknown): { entries?: Record<string, unknown> } {
 
 function convert(schema: v.GenericSchema, side: Side, where: string): JsonObject {
   try {
-    return runConverter(schema, side);
+    return toolJsonSchema(schema, side);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     // Pinpoint the field so a manifest author knows what to change.
     let field = '';
     for (const [name, sub] of Object.entries(unwrap(schema).entries ?? {})) {
       try {
-        runConverter(sub as Schema, side);
+        toolJsonSchema(sub as v.GenericSchema, side);
       } catch {
         field = `, field "${name}"`;
         break;
