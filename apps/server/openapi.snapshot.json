@@ -599,7 +599,8 @@
             "application/octet-stream": {
               "schema": {
                 "type": "string",
-                "format": "binary"
+                "format": "binary",
+                "description": "The file must not be larger than 1,048,576 bytes (1 MiB)."
               }
             },
             "multipart/form-data": {
@@ -608,7 +609,8 @@
                 "properties": {
                   "data": {
                     "type": "string",
-                    "format": "binary"
+                    "format": "binary",
+                    "description": "The file must not be larger than 1,048,576 bytes (1 MiB)."
                   },
                   "mime": {
                     "type": "string",

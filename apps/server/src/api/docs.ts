@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../app.ts';
 import { problem } from '../problem.ts';
@@ -60,15 +60,25 @@ export function docsPageHtml(): string {
 `;
 }
 
+const VENDOR_DIR = fileURLToPath(new URL('../../vendor/scalar/', import.meta.url));
+
 /**
- * The standalone browser build is a single self-contained file. The package's export map hides it, so it is found
- * next to the main entry.
+ * The standalone browser build is one self-contained file, committed under vendor/scalar so that the server does not
+ * install Scalar's whole dependency tree. It is verified against the hash recorded when it was vendored, so a file
+ * that was edited or truncated afterwards stops the server instead of being served.
  */
-export function loadScalarBundle(): Buffer {
-  // NOTE(bundling): this reads a file from node_modules at startup. When the server is bundled for Docker,
-  // @scalar/api-reference/dist/browser/standalone.js must be shipped alongside the bundle.
-  const mainEntry = createRequire(import.meta.url).resolve('@scalar/api-reference');
-  return readFileSync(join(dirname(mainEntry), 'browser/standalone.js'));
+export function loadScalarBundle(directory: string = VENDOR_DIR): Buffer {
+  // NOTE(bundling): this reads apps/server/vendor/scalar/ at startup. When the server is bundled for Docker, that
+  // directory (standalone.js and VENDORED.json) must be shipped alongside the bundle.
+  const bundle = readFileSync(join(directory, 'standalone.js'));
+  const { sha256 } = JSON.parse(readFileSync(join(directory, 'VENDORED.json'), 'utf8')) as { sha256: string };
+  const actual = createHash('sha256').update(bundle).digest('hex');
+  if (actual !== sha256) {
+    throw new Error(
+      `Vendored Scalar bundle (${directory}) has SHA-256 ${actual}, which does not match VENDORED.json (${sha256}).`,
+    );
+  }
+  return bundle;
 }
 
 /** The version shown in the served document; the snapshot is written from the same package.json. */
@@ -139,5 +149,6 @@ export function mountDocs(base: Hono<AppEnv>, options: DocsOptions): void {
     });
   });
   base.all('/api/docs', guard, notAllowed);
+  base.all('/api/docs/', guard, notAllowed);
   base.all('/api/docs/scalar.js', guard, notAllowed);
 }

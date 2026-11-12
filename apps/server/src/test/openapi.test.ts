@@ -108,8 +108,8 @@ describe('buildOpenApi', () => {
         'application/octet-stream',
         'multipart/form-data',
       ]);
-      expect(content['application/octet-stream'].schema).toEqual({ type: 'string', format: 'binary' });
-      expect(content['multipart/form-data'].schema.properties.data).toEqual({ type: 'string', format: 'binary' });
+      expect(content['application/octet-stream'].schema).toMatchObject({ type: 'string', format: 'binary' });
+      expect(content['multipart/form-data'].schema.properties.data).toMatchObject({ type: 'string', format: 'binary' });
       expect(content['multipart/form-data'].schema.properties.mime.type).toBe('string');
       expect(content['application/json'].schema.properties.data).toMatchObject({
         type: 'string',
@@ -175,6 +175,36 @@ describe('buildOpenApi', () => {
         version: 'x',
       }),
     ).toThrow(/input schema of probe\/big, field "n"/);
+  });
+
+  it('refuses to drop a check that has no message, naming the field', () => {
+    const reg = singleMode(
+      defineMode({
+        id: 'silent',
+        title: 'Silent',
+        input: v.object({
+          name: v.pipe(
+            v.string(),
+            v.check((s) => s.length < 5),
+          ),
+        }),
+        output: v.object({}),
+        example: { name: 'a' },
+        runsOn: 'browser',
+        run: () => ({}),
+      }),
+    );
+    expect(() => buildOpenApi(reg, { includeServerModes: true, version: 'x' })).toThrow(
+      /input schema of probe\/silent, field "name"/,
+    );
+  });
+
+  it('repeats the size note on every binary request form', () => {
+    const content = full().paths['/api/v1/file-base64/encode'].post.requestBody.content;
+    const note = 'The file must not be larger than 1,048,576 bytes (1 MiB).';
+    expect(content['application/octet-stream'].schema.description).toBe(note);
+    expect(content['multipart/form-data'].schema.properties.data.description).toBe(note);
+    expect(content['application/json'].schema.properties.data.description).toBe(note);
   });
 
   it('fails loudly, naming tool, mode and field, for constructs that cannot be converted', () => {

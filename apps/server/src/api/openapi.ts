@@ -100,7 +100,9 @@ function runConverter(schema: Schema, side: Side): JsonObject {
       overrideAction: ({ valibotAction, jsonSchema }) => {
         if (valibotAction.type !== 'check') return undefined;
         const { message } = valibotAction as { message?: unknown };
-        return typeof message === 'string' ? { ...jsonSchema, description: message } : jsonSchema;
+        // Without a message the dropped constraint would leave no trace at all, so that is refused.
+        if (typeof message !== 'string') throw new Error('a check without a message cannot be described');
+        return { ...jsonSchema, description: message };
       },
     }),
   };
@@ -163,6 +165,9 @@ function binaryInputRequest(
   const required = ((jsonSchema['required'] as string[] | undefined) ?? []).filter((name) => name !== field);
   const others = Object.fromEntries(Object.entries(properties).filter(([name]) => name !== field));
   const required_ = (name: string) => required.includes(name);
+  // The limits of the file (from a dropped check) apply to every way of sending it, not just the JSON form.
+  const note = (properties[field] as { description?: string } | undefined)?.description;
+  const file = (): JsonObject => ({ ...BINARY, ...(note === undefined ? {} : { description: note }) });
   return {
     parameters: Object.entries(others).map(([name, schema]) => ({
       name,
@@ -173,11 +178,11 @@ function binaryInputRequest(
     requestBody: {
       required: true,
       content: {
-        'application/octet-stream': { schema: { ...BINARY } },
+        'application/octet-stream': { schema: file() },
         'multipart/form-data': {
           schema: {
             type: 'object',
-            properties: { [field]: { ...BINARY }, ...others },
+            properties: { [field]: file(), ...others },
             required: [field, ...required],
           },
         },

@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createFixedDeps, createRegistry, defineMode, defineTool, registry as realRegistry } from '@tooly/tools';
+import * as v from 'valibot';
+import { createApp } from '../app.ts';
+import { loadConfig } from '../config.ts';
+import { createLogger } from '../logger.ts';
+import { loadScalarBundle } from '../api/docs.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createWorkerPool, type WorkerPool } from '../worker/pool.ts';
 import { FIXTURE_REGISTRY_MODULE } from './fixtures/module.ts';
@@ -20,11 +27,8 @@ const EXPECTED_CSP =
 const token = 'docs-test-token';
 const tokenHash = createHash('sha256').update(token).digest('hex');
 
-// The package's export map hides package.json and the browser build; the main entry sits in dist/.
-const bundlePath = join(
-  dirname(createRequire(import.meta.url).resolve('@scalar/api-reference')),
-  'browser/standalone.js',
-);
+const vendorDir = new URL('../../vendor/scalar/', import.meta.url);
+const bundlePath = new URL('standalone.js', vendorDir);
 
 describe('docs page', () => {
   it('is static HTML without any absolute URL, inline script or inline style', async () => {
@@ -85,6 +89,18 @@ describe('docs page', () => {
     expect((await request('/api/docs/scalar.js', { headers: { 'if-none-match': '"other"' } })).status).toBe(200);
   });
 
+  it('answers HEAD with the headers and no body', async () => {
+    const { request } = buildApp(pool);
+    for (const path of ['/api/docs', '/api/docs/scalar.js']) {
+      const get = await request(path);
+      const head = await request(path, { method: 'HEAD' });
+      expect(head.status, path).toBe(200);
+      expect(head.headers.get('content-security-policy'), path).toBe(EXPECTED_CSP);
+      expect(head.headers.get('content-type'), path).toBe(get.headers.get('content-type'));
+      expect(await head.text(), path).toBe('');
+    }
+  });
+
   it('redirects the trailing-slash form to the page', async () => {
     const res = await buildApp(pool).request('/api/docs/');
     expect(res.status).toBe(308);
@@ -94,6 +110,7 @@ describe('docs page', () => {
   it('only accepts GET and HEAD on the docs routes', async () => {
     const { request } = buildApp(pool);
     expect((await request('/api/docs', { method: 'POST' })).status).toBe(405);
+    expect((await request('/api/docs/', { method: 'POST' })).status).toBe(405);
     expect((await request('/api/docs/scalar.js', { method: 'POST' })).status).toBe(405);
     expect((await request('/api/docs/other.js')).status).toBe(404);
   });
@@ -179,8 +196,10 @@ describe('Scalar bundle', () => {
     'www.scalar.com',
     'www.w3.org',
     'x.com',
+    // Sample server URLs in Scalar's own code, never requested by the page.
     'localhost',
     '127.0.0.1',
+    // A throwaway base so that `new URL()` can parse relative references; never requested.
     'scratch',
   ]);
 
@@ -191,16 +210,36 @@ describe('Scalar bundle', () => {
   });
 
   it('still understands the options the page relies on', () => {
-    for (const option of [
-      'telemetry',
-      'withDefaultFonts',
-      'proxyUrl',
-      'persistAuth',
-      'showDeveloperTools',
-      'agent',
-      'mcp',
-    ]) {
-      expect(bundle, option).toContain(`${option}:`);
+    // Distinctive schema definitions rather than bare names: option names also occur in translation strings. MCP
+    // and the agent are matched by the shape of their option objects; if a Scalar upgrade changes them, the
+    // browser check in the task report is the fallback.
+    const markers: Record<string, RegExp> = {
+      telemetry: /telemetry:\w+\(\{default:!0/,
+      withDefaultFonts: /withDefaultFonts:\w+\(\{default:!0/,
+      hideClientButton: /hideClientButton:\w+\(\{default:!1/,
+      persistAuth: /persistAuth:\w+\(\{default:!1/,
+      proxyUrl: /proxyUrl:\w+\(/,
+      showDeveloperTools: /showDeveloperTools:\w+\(/,
+      agent: /agent:\w+\(\w+\(\{key:/,
+      mcp: /mcp:\w+\(\w+\(\{name:/,
+    };
+    for (const [option, marker] of Object.entries(markers)) expect(bundle, option).toMatch(marker);
+  });
+
+  it('is the vendored file, verified against VENDORED.json at load', () => {
+    const record = JSON.parse(readFileSync(new URL('VENDORED.json', vendorDir), 'utf8')) as { sha256: string };
+    expect(createHash('sha256').update(bundle).digest('hex')).toBe(record.sha256);
+    expect(loadScalarBundle().equals(Buffer.from(bundle))).toBe(true);
+  });
+
+  it('refuses a tampered copy', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'scalar-tamper-'));
+    try {
+      cpSync(new URL('.', vendorDir), dir, { recursive: true });
+      writeFileSync(join(dir, 'standalone.js'), `${bundle}\n// tampered`);
+      expect(() => loadScalarBundle(dir)).toThrow(/does not match VENDORED\.json/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });
@@ -250,5 +289,65 @@ describe('served OpenAPI document', () => {
     expect(Object.keys(doc.paths).some((p) => p.includes('/fixture/'))).toBe(false);
     expect(Object.keys(doc.paths)).not.toContain('/api/v1/dns-lookup/lookup');
     expect(Object.keys(doc.paths)).toContain('/api/v1/codec/encode');
+  });
+});
+
+describe('document and mounted routes', () => {
+  const build = (r: typeof realRegistry, env: Record<string, string>) => {
+    const config = loadConfig(
+      { API_ENABLED: 'true', API_AUTH: 'none', RATE_LIMIT_PER_MIN: '100000', ...env },
+      r.tools.map((t) => t.slug),
+    );
+    return createApp({
+      config,
+      registry: r,
+      deps: createFixedDeps(),
+      pool,
+      logger: createLogger({ level: 'silent' }),
+    });
+  };
+
+  it('fails at construction for a mode whose input cannot be expressed', () => {
+    const bad = createRegistry([
+      defineTool({
+        slug: 'probe',
+        name: 'Probe',
+        description: 'x',
+        category: 'validate',
+        keywords: [],
+        aliases: [],
+        modes: [
+          defineMode({
+            id: 'bad',
+            title: 'Bad',
+            input: v.object({ weird: v.custom<string>(() => true) }),
+            output: v.object({}),
+            example: { weird: 'a' },
+            runsOn: 'browser',
+            run: () => ({}),
+          }),
+        ],
+      }),
+    ]);
+    expect(() => build(bad, {})).toThrow(/probe\/bad.*weird/);
+  });
+
+  it('documents exactly the routes that are mounted', async () => {
+    const app = build(realRegistry, { SERVER_TOOLS: 'false', TOOLS_DISABLED: 'jwt' });
+    const doc = (await (await app.request('/api/v1/openapi.json')).json()) as { paths: Record<string, unknown> };
+    const documented = new Set(Object.keys(doc.paths));
+    const everything = realRegistry.apiModes().map(({ tool, mode }) => `/api/v1/${tool.slug}/${mode.id}`);
+    const reachable = new Set<string>();
+    for (const path of everything) {
+      const res = await app.request(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
+      if (res.status !== 404) reachable.add(path);
+    }
+    expect(documented).toEqual(reachable);
+    expect(documented.size).toBeGreaterThan(0);
+    expect(documented.size).toBeLessThan(everything.length);
   });
 });
