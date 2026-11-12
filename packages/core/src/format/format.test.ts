@@ -257,6 +257,10 @@ describe('negative zero', () => {
   });
 });
 
+// Loose on purpose: a wall-clock bound only has to tell "rejected before expanding" (milliseconds) from "expanded
+// ~100 MB of digits" (tens of seconds or an out-of-memory crash). A tight bound failed under a parallel `pnpm test`.
+const WORK_BOUND_MS = 15_000;
+
 describe('alias expansion size', () => {
   it('rejects 99 aliases of one large string', () => {
     const lines = [`a: &a ${'x'.repeat(10_000)}`, ...Array.from({ length: 99 }, (_, i) => `b${String(i)}: *a`)];
@@ -275,7 +279,7 @@ describe('alias expansion size', () => {
       expect(() => convert('yaml', to, text, 0)).toThrow(
         expect.objectContaining({ code: 'invalid-yaml', message: expect.stringMatching(/alias expansion/i) as string }),
       );
-      expect(performance.now() - started).toBeLessThan(1500);
+      expect(performance.now() - started).toBeLessThan(WORK_BOUND_MS);
     }
   });
 
@@ -291,11 +295,11 @@ describe('alias expansion size', () => {
       expect(() => convert('yaml', to, text, 0)).toThrow(
         expect.objectContaining({ code: 'invalid-yaml', message: expect.stringMatching(/alias expansion/i) as string }),
       );
-      expect(performance.now() - started).toBeLessThan(1500);
+      expect(performance.now() - started).toBeLessThan(WORK_BOUND_MS);
     }
     const started = performance.now();
     expect(validateFormat('yaml', text).valid).toBe(false);
-    expect(performance.now() - started).toBeLessThan(1500);
+    expect(performance.now() - started).toBeLessThan(WORK_BOUND_MS);
   });
 
   it('still converts one 100,000-digit integer key without aliases, keeping every digit', () => {
