@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import type { MiddlewareHandler } from 'hono';
-import { RateLimiterMemory } from 'rate-limiter-flexible';
+import { RateLimiterMemory, type RateLimiterRes } from 'rate-limiter-flexible';
 import { problem } from '../problem.ts';
 import { retryAfterSeconds } from './rateLimit.ts';
 
@@ -8,10 +8,6 @@ import { retryAfterSeconds } from './rateLimit.ts';
 const BEARER = /^bearer ([\x21-\x7e]{1,512})$/i;
 const FAILURES_PER_MINUTE = 10;
 const CALLER_ID_LENGTH = 16;
-
-export interface TokenAuthOptions {
-  maxFailuresPerMinute?: number;
-}
 
 function unauthorized(c: Parameters<MiddlewareHandler>[0]): Response {
   c.header('WWW-Authenticate', 'Bearer realm="tooly"');
@@ -23,16 +19,19 @@ function unauthorized(c: Parameters<MiddlewareHandler>[0]): Response {
  * Bearer-token check against SHA-256 digests. Failures from one client key are counted separately and, past the
  * limit, blocked even when the token is correct, so guessing cannot be done at the pace of the general rate limit.
  */
-export function tokenAuth(hashes: string[], options: TokenAuthOptions = {}): MiddlewareHandler {
-  const maxFailures = options.maxFailuresPerMinute ?? FAILURES_PER_MINUTE;
-  const failures = new RateLimiterMemory({ points: maxFailures, duration: 60 });
+export function tokenAuth(hashes: string[]): MiddlewareHandler {
+  const failures = new RateLimiterMemory({ points: FAILURES_PER_MINUTE, duration: 60 });
   const configured = hashes.map((hash) => Buffer.from(hash, 'hex'));
 
   return async (c, next) => {
     const key = (c.get('clientKey') as string | undefined) ?? 'unknown';
-    const spent = await failures.get(key);
-    if (spent && spent.consumedPoints >= maxFailures) {
-      c.header('Retry-After', retryAfterSeconds(spent));
+    // A point is taken before the token is checked and handed back on success, so concurrent bad requests cannot
+    // all slip past a check-then-count gap.
+    try {
+      await failures.consume(key);
+    } catch (rejection) {
+      if (rejection instanceof Error) throw rejection;
+      c.header('Retry-After', retryAfterSeconds(rejection as RateLimiterRes));
       return problem(c, 429, 'rate-limited', 'Too many failed authentication attempts; slow down.');
     }
 
@@ -47,14 +46,8 @@ export function tokenAuth(hashes: string[], options: TokenAuthOptions = {}): Mid
       });
     }
 
-    if (matched === -1) {
-      try {
-        await failures.consume(key);
-      } catch {
-        // Quota already spent by a concurrent failure: the request is refused either way.
-      }
-      return unauthorized(c);
-    }
+    if (matched === -1) return unauthorized(c);
+    await failures.reward(key, 1);
     // Opaque and derived from the hash, so the caller id is safe to use as a limiter key and in logs.
     c.set('callerId', (hashes[matched] ?? '').slice(0, CALLER_ID_LENGTH));
     await next();

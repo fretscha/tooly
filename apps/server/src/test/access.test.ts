@@ -1,10 +1,17 @@
 import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
 import type { DnsResolver } from '@tooly/core';
 import { createFixedDeps } from '@tooly/tools';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { loadConfig } from '../config.ts';
+import { Hono } from 'hono';
+import type { AppEnv } from '../app.ts';
+import { tokenAuth } from '../middleware/auth.ts';
 import { createWorkerPool, type WorkerPool } from '../worker/pool.ts';
 import { FIXTURE_REGISTRY_MODULE } from './fixtures/module.ts';
 import { buildApp } from './helpers.ts';
@@ -248,6 +255,37 @@ describe('failed-auth throttling', () => {
     expect((await app.post('/api/v1/codec/encode', ok, auth, '192.0.2.99')).status).toBe(200);
   });
 
+  it('lets exactly 10 of 30 concurrent bad requests through to a 401 and answers the rest 429', async () => {
+    const app = appWith({ apiEnabled: true, tokens: [T], perMinute: 1000 });
+    const results = await Promise.all(
+      Array.from({ length: 30 }, () => app.post('/api/v1/codec/encode', ok, { authorization: 'Bearer wrong' })),
+    );
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(10);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(20);
+  });
+
+  it('lifts the block once the window has passed', async () => {
+    vi.useFakeTimers();
+    try {
+      const guarded = new Hono<AppEnv>();
+      guarded.use(async (c, next) => {
+        c.set('clientKey', '192.0.2.1');
+        await next();
+      });
+      guarded.use(tokenAuth([sha256(T)]));
+      guarded.post('/', (c) => c.text('ok'));
+      const call = (token: string) =>
+        guarded.request('/', { method: 'POST', headers: { authorization: `Bearer ${token}` } });
+      for (let i = 0; i < 10; i++) expect((await call('wrong')).status).toBe(401);
+      expect((await call(T)).status).toBe(429);
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect((await call(T)).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('does not count successful requests', async () => {
     const app = appWith({ apiEnabled: true, tokens: [T], perMinute: 1000 });
     for (let i = 0; i < 30; i++) {
@@ -358,43 +396,70 @@ describe('rate limiting', () => {
 });
 
 describe('per-client heavy concurrency cap', () => {
-  // Two spinning calls hold two threads: a bigger pool leaves room for the other client's call.
-  let roomyPool: WorkerPool;
+  // The shipped defaults: the pool the server really starts with and the cap loadConfig really defaults to.
+  const defaults = loadConfig({}, []);
+  let defaultPool: WorkerPool;
+  let dir: string;
   beforeAll(() => {
-    roomyPool = createWorkerPool({ registryModule: FIXTURE_REGISTRY_MODULE, maxThreads: 4 });
+    defaultPool = createWorkerPool({ registryModule: FIXTURE_REGISTRY_MODULE, maxThreads: defaults.workerThreads });
   });
   afterAll(async () => {
-    await roomyPool.close();
+    await defaultPool.close();
+  });
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'tooly-hold-'));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
   });
 
-  it('rejects the third concurrent heavy call from one client at once and leaves other clients alone', async () => {
-    const app = appWith({
-      apiEnabled: true,
-      apiAuth: 'none',
-      maxHeavy: 2,
-      timeoutMs: 400,
-      perMinute: 1000,
-      pool: roomyPool,
+  const hold = (app: ReturnType<typeof appWith>, id: string, headers: Record<string, string>, socket?: string) =>
+    app.post(
+      '/api/v1/fixture/hold',
+      { marker: join(dir, `${id}.started`), release: join(dir, 'release') },
+      headers,
+      socket,
+    );
+  const started = (id: string) =>
+    vi.waitFor(() => {
+      expect(existsSync(join(dir, `${id}.started`))).toBe(true);
     });
-    const spin = () => app.post('/api/v1/fixture/spin', {}, {}, '192.0.2.10');
-    const started = Date.now();
-    const pending = [spin(), spin()];
-    // Let the first two register before the third arrives.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const third = await spin();
-    expect(Date.now() - started).toBeLessThan(300);
+  const release = () => {
+    writeFileSync(join(dir, 'release'), '');
+  };
+
+  it('rejects the third concurrent heavy call from one client at once and leaves other clients alone, at default sizes', async () => {
+    expect(defaults.maxHeavyPerClient).toBe(2);
+    expect(defaults.workerThreads).toBe(4);
+    const app = appWith({ apiEnabled: true, apiAuth: 'none', perMinute: 1000, pool: defaultPool });
+    const first = hold(app, 'a', {}, '192.0.2.10');
+    const second = hold(app, 'b', {}, '192.0.2.10');
+    // Both are inside worker threads, so both slots are certainly taken.
+    await started('a');
+    await started('b');
+    let settledBeforeThird = 0;
+    void first.then(() => {
+      settledBeforeThird++;
+    });
+    void second.then(() => {
+      settledBeforeThird++;
+    });
+
+    const third = await app.post('/api/v1/fixture/spin', {}, {}, '192.0.2.10');
+    expect(settledBeforeThird).toBe(0);
     expect(third.status).toBe(429);
     expect(third.headers.get('retry-after')).toBe('1');
     expect((await problemOf(third)).type).toBe('urn:tooly:problem:rate-limited');
 
+    // The other client's heavy call is served while the first client holds two of the pool's threads.
     const other = await app.post('/api/v1/fixture/echo-heavy', { n: 1 }, {}, '192.0.2.11');
     expect(other.status).toBe(200);
 
-    const settled = await Promise.all(pending);
-    for (const res of settled) {
-      expect(res.status).toBe(503);
-      expect((await problemOf(res)).type).toBe('urn:tooly:problem:timeout');
-    }
+    release();
+    expect((await first).status).toBe(200);
+    expect((await second).status).toBe(200);
+    // Slots are free again.
+    expect((await app.post('/api/v1/fixture/echo-heavy', { n: 1 }, {}, '192.0.2.10')).status).toBe(200);
   });
 
   it('does not apply to inline (non-heavy) modes', async () => {
@@ -418,17 +483,17 @@ describe('per-client heavy concurrency cap', () => {
       apiEnabled: true,
       tokens: [T, 'other-token'],
       maxHeavy: 1,
-      timeoutMs: 400,
       perMinute: 1000,
-      pool: roomyPool,
+      pool: defaultPool,
     });
     const other = { authorization: 'Bearer other-token' };
-    const first = app.post('/api/v1/fixture/spin', {}, auth);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect((await app.post('/api/v1/fixture/spin', {}, auth)).status).toBe(429);
+    const first = hold(app, 'a', auth);
+    await started('a');
+    expect((await app.post('/api/v1/fixture/echo-heavy', { n: 1 }, auth)).status).toBe(429);
     // Same IP, different token: its own allowance.
     expect((await app.post('/api/v1/fixture/echo-heavy', { n: 1 }, other)).status).toBe(200);
-    expect((await first).status).toBe(503);
+    release();
+    expect((await first).status).toBe(200);
   });
 });
 
@@ -537,6 +602,14 @@ describe('internal route origin checks', () => {
     expect(none.status).toBe(415);
   });
 
+  it('answers 405 with Allow: POST for other methods instead of 415', async () => {
+    for (const method of ['GET', 'PUT', 'DELETE']) {
+      const res = await app.request('/internal/tools/dns-lookup/lookup', { method });
+      expect(res.status, method).toBe(405);
+      expect(res.headers.get('allow')).toBe('POST');
+    }
+  });
+
   it('accepts application/json with parameters', async () => {
     const res = await call({ 'content-type': 'application/json; charset=utf-8' });
     expect(res.status).toBe(200);
@@ -576,5 +649,19 @@ describe('internal route origin checks', () => {
     // Untrusted: forwarded headers are client-controlled and must not make a foreign origin match.
     expect((await call({ ...forwarded, origin: 'https://tools.example.org' })).status).toBe(403);
     expect((await call({ ...forwarded, origin: 'http://localhost' })).status).toBe(200);
+  });
+
+  it('uses the right-most single X-Forwarded-Proto/Host value with several trusted proxies', async () => {
+    const trusted = appWith({ serverTools: true, trustProxy: 2, perMinute: 1000 });
+    const via = (headers: Record<string, string>) =>
+      trusted.post('/internal/tools/dns-lookup/lookup', dns, { origin: 'https://tools.example.org', ...headers });
+    // Proxies overwrite these two headers, so one value is the normal case even behind two proxies.
+    expect((await via({ 'x-forwarded-proto': 'https', 'x-forwarded-host': 'tools.example.org' })).status).toBe(200);
+    // If a proxy appended instead, only the right-most value counts; the left one is client-controlled.
+    const appended = { 'x-forwarded-proto': 'http, https', 'x-forwarded-host': 'evil.example, tools.example.org' };
+    expect((await via(appended)).status).toBe(200);
+    expect(
+      (await via({ 'x-forwarded-proto': 'https', 'x-forwarded-host': 'tools.example.org, evil.example' })).status,
+    ).toBe(403);
   });
 });

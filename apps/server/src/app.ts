@@ -5,6 +5,7 @@ import { HTTPException } from 'hono/http-exception';
 import type { Config } from './config.ts';
 import type { Logger } from './logger.ts';
 import { mountApiGroups } from './api/mount.ts';
+import { allowedHosts } from './middleware/allowedHosts.ts';
 import { securityHeaders } from './middleware/securityHeaders.ts';
 import { problem, type ProblemCode } from './problem.ts';
 import type { WorkerPool } from './worker/pool.ts';
@@ -97,6 +98,8 @@ export function createApp(d: AppDeps): Hono {
   });
 
   app.get('/healthz', (c) => c.json({ status: 'ok' }));
+  // After /healthz on purpose: the probe is usually addressed by IP or an internal name.
+  app.use(allowedHosts(config.allowedHosts, config.trustProxy));
 
   const base = new Hono<AppEnv>();
   mountApiGroups(base, d);

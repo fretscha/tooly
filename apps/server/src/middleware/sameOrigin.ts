@@ -1,26 +1,11 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { problem } from '../problem.ts';
+import { effectiveHost, effectiveProto } from './forwarded.ts';
 
-const HOST = /^[A-Za-z0-9.:[\]-]{1,255}$/;
-
-function forwardedValue(c: Context, name: string, trustProxy: number): string | undefined {
-  const entries = (c.req.header(name) ?? '').split(',').map((entry) => entry.trim());
-  return entries.length >= trustProxy ? entries[entries.length - trustProxy] : undefined;
-}
-
-/** The origin the browser used to reach us; forwarded headers count only when a proxy we operate sets them. */
+/** The origin the browser used to reach us. */
 function ownOrigin(c: Context, trustProxy: number): string | undefined {
-  const url = new URL(c.req.url);
-  let proto = url.protocol.slice(0, -1);
-  let host = c.req.header('host') ?? url.host;
-  if (trustProxy > 0) {
-    const forwardedProto = forwardedValue(c, 'x-forwarded-proto', trustProxy)?.toLowerCase();
-    const forwardedHost = forwardedValue(c, 'x-forwarded-host', trustProxy);
-    if (forwardedProto === 'http' || forwardedProto === 'https') proto = forwardedProto;
-    if (forwardedHost !== undefined && HOST.test(forwardedHost)) host = forwardedHost;
-  }
   try {
-    return new URL(`${proto}://${host}`).origin;
+    return new URL(`${effectiveProto(c, trustProxy)}://${effectiveHost(c, trustProxy)}`).origin;
   } catch {
     return undefined;
   }
@@ -62,6 +47,8 @@ export function sameOrigin(trustProxy: number): MiddlewareHandler {
  * never approves, so requiring it closes the form-post route even for browsers without Fetch Metadata.
  */
 export const requireJson: MiddlewareHandler = async (c, next) => {
+  // Other methods fall through to the route's own 405 answer instead of a misleading 415.
+  if (c.req.method !== 'POST') return next();
   const type = (c.req.header('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
   if (type !== 'application/json') {
     return problem(c, 415, 'unsupported-media-type', 'The request content type is not supported.');

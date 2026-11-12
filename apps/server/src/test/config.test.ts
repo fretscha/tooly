@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig, redactConfig } from '../config.ts';
+import { ConfigError, loadConfig, redactConfig, startupWarnings } from '../config.ts';
 
 const tools = ['codec', 'jwt'];
 const HASH = 'a'.repeat(64);
@@ -17,6 +17,8 @@ describe('loadConfig', () => {
       callTimeoutMs: 5000,
       rateLimitPerMinute: 60,
       maxHeavyPerClient: 2,
+      workerThreads: 4,
+      allowedHosts: [],
       trustProxy: 0,
       dnsServers: ['1.1.1.1', '9.9.9.9'],
       defaultLocale: 'en',
@@ -65,8 +67,69 @@ describe('loadConfig', () => {
   });
 
   it('parses MAX_HEAVY_PER_CLIENT within 1..64', () => {
-    expect(loadConfig({ MAX_HEAVY_PER_CLIENT: '64' }, tools).maxHeavyPerClient).toBe(64);
+    expect(loadConfig({ WORKER_THREADS: '64', MAX_HEAVY_PER_CLIENT: '63' }, tools).maxHeavyPerClient).toBe(63);
     expect(loadConfig({ MAX_HEAVY_PER_CLIENT: '1' }, tools).maxHeavyPerClient).toBe(1);
+  });
+
+  it('parses WORKER_THREADS within 1..64 with a default of 4', () => {
+    expect(loadConfig({}, tools).workerThreads).toBe(4);
+    expect(loadConfig({ WORKER_THREADS: '64' }, tools).workerThreads).toBe(64);
+    for (const value of ['0', '65', 'x', '2.5']) {
+      expect(() => loadConfig({ WORKER_THREADS: value }, tools), value).toThrow(/WORKER_THREADS/);
+    }
+  });
+
+  it('keeps one caller from occupying the whole worker pool', () => {
+    expect(() => loadConfig({ WORKER_THREADS: '4', MAX_HEAVY_PER_CLIENT: '4' }, tools)).toThrow(
+      /MAX_HEAVY_PER_CLIENT.*WORKER_THREADS.*whole pool/s,
+    );
+    expect(() => loadConfig({ WORKER_THREADS: '2', MAX_HEAVY_PER_CLIENT: '2' }, tools)).toThrow(/MAX_HEAVY_PER_CLIENT/);
+    expect(loadConfig({ WORKER_THREADS: '3', MAX_HEAVY_PER_CLIENT: '2' }, tools).maxHeavyPerClient).toBe(2);
+    // One thread: the only safe cap is 1, and it is the default there.
+    expect(loadConfig({ WORKER_THREADS: '1' }, tools).maxHeavyPerClient).toBe(1);
+    expect(loadConfig({ WORKER_THREADS: '1', MAX_HEAVY_PER_CLIENT: '1' }, tools).maxHeavyPerClient).toBe(1);
+    expect(() => loadConfig({ WORKER_THREADS: '1', MAX_HEAVY_PER_CLIENT: '2' }, tools)).toThrow(/MAX_HEAVY_PER_CLIENT/);
+    // The default cap never exceeds the pool either.
+    expect(loadConfig({ WORKER_THREADS: '2' }, tools).maxHeavyPerClient).toBe(1);
+  });
+
+  it('parses ALLOWED_HOSTS as lower-cased host[:port] values', () => {
+    expect(
+      loadConfig({ ALLOWED_HOSTS: 'Tools.Example.org, localhost:8080,10.0.0.1,[::1]:80, [2001:DB8::1]' }, tools)
+        .allowedHosts,
+    ).toEqual(['tools.example.org', 'localhost:8080', '10.0.0.1', '[::1]:80', '[2001:db8::1]']);
+    for (const value of [
+      'http://example.org',
+      'a b',
+      'example.org:0',
+      'example.org:99999',
+      'exa_mple.org',
+      '-a.org',
+      '::1',
+      'a.org/x',
+      ',',
+    ]) {
+      expect(() => loadConfig({ ALLOWED_HOSTS: value }, tools), value).toThrow(/ALLOWED_HOSTS/);
+    }
+  });
+
+  it('includes allowedHosts, unchanged, in the redacted config', () => {
+    expect(redactConfig(loadConfig({ ALLOWED_HOSTS: 'a.example' }, tools))).toMatchObject({
+      allowedHosts: ['a.example'],
+    });
+  });
+
+  it('warns about risky deployments at startup', () => {
+    expect(startupWarnings(loadConfig({}, tools))).toEqual([]);
+    const proxy = startupWarnings(loadConfig({ API_ENABLED: 'true', API_AUTH: 'none' }, tools));
+    expect(proxy).toEqual([
+      'TRUST_PROXY is 0: if this server runs behind a reverse proxy, all clients share one rate-limit key. Set TRUST_PROXY to the number of proxies in front.',
+    ]);
+    expect(startupWarnings(loadConfig({ API_ENABLED: 'true', API_AUTH: 'none', TRUST_PROXY: '1' }, tools))).toEqual([]);
+    const rebinding = startupWarnings(loadConfig({ SERVER_TOOLS: 'true' }, tools));
+    expect(rebinding).toHaveLength(1);
+    expect(rebinding[0]).toMatch(/ALLOWED_HOSTS.*DNS rebinding/);
+    expect(startupWarnings(loadConfig({ SERVER_TOOLS: 'true', ALLOWED_HOSTS: 'a.example' }, tools))).toEqual([]);
   });
 
   it('requires tokens when the API is enabled with token auth', () => {

@@ -1,4 +1,5 @@
 // Imported by the worker thread as well: keep this file erasable TypeScript (no enums, namespaces or parameter properties).
+import { existsSync, writeFileSync } from 'node:fs';
 import { ToolError } from '@tooly/core';
 import { bytes, createRegistry, defineMode, defineTool, registry as realRegistry } from '@tooly/tools';
 import * as v from 'valibot';
@@ -46,6 +47,23 @@ export const fixtureTool = defineTool({
         for (;;) {
           // busy
         }
+      },
+    }),
+    defineMode({
+      // Signals that it started and then blocks until the test creates the release file: lets a test hold a
+      // worker thread for exactly as long as it needs, with no sleeps or wall-clock assumptions.
+      id: 'hold',
+      title: 'Hold a worker until released',
+      input: v.object({ marker: v.string(), release: v.string() }),
+      output: empty,
+      example: { marker: 'm', release: 'r' },
+      runsOn: 'browser',
+      heavy: true,
+      run: ({ marker, release }) => {
+        writeFileSync(marker, '');
+        const nap = new Int32Array(new SharedArrayBuffer(4));
+        while (!existsSync(release)) Atomics.wait(nap, 0, 0, 5);
+        return {};
       },
     }),
     defineMode({

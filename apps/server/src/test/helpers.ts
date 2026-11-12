@@ -12,7 +12,8 @@ export const OPEN_TEST_ENV: Record<string, string> = {
   API_AUTH: 'none',
   SERVER_TOOLS: 'true',
   RATE_LIMIT_PER_MIN: '100000',
-  MAX_HEAVY_PER_CLIENT: '64',
+  WORKER_THREADS: '64',
+  MAX_HEAVY_PER_CLIENT: '63',
 };
 
 export interface BuildOptions {

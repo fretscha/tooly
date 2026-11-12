@@ -17,6 +17,8 @@ export interface Config {
   callTimeoutMs: number;
   rateLimitPerMinute: number;
   maxHeavyPerClient: number;
+  workerThreads: number;
+  allowedHosts: string[];
   trustProxy: number;
   dnsServers: string[] | 'system';
   webRoot: string;
@@ -46,6 +48,17 @@ const MAX_URL_LENGTH = 2048;
 const SERVER_PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 type Env = Record<string, string | undefined>;
+
+const HOSTNAME_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** host[:port] as a Host header carries it: a DNS name, an IPv4 address or a bracketed IPv6 address. */
+function isAllowedHost(entry: string): boolean {
+  const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(entry);
+  if (bracketed) return isIP(bracketed[1] ?? '') === 6 && validPort(bracketed[2]);
+  const [host = '', port, ...rest] = entry.split(':');
+  if (rest.length > 0 || !validPort(port) || host.length === 0 || host.length > 253) return false;
+  return isIP(host) === 4 || host.split('.').every((label) => HOSTNAME_LABEL.test(label));
+}
 
 function parseDnsServer(entry: string): boolean {
   const bracketed = /^\[([^\]]+)\](?::(\d+))?$/.exec(entry);
@@ -130,7 +143,14 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
   const callTimeoutMs = int('CALL_TIMEOUT_MS', 5000, 100, 60_000);
   const rateLimitPerMinute = int('RATE_LIMIT_PER_MIN', 60, 1, 100_000);
   const trustProxy = int('TRUST_PROXY', 0, 0, 10);
-  const maxHeavyPerClient = int('MAX_HEAVY_PER_CLIENT', 2, 1, 64);
+  const workerThreads = int('WORKER_THREADS', 4, 1, 64);
+  // The default can never fill the pool: with few threads it shrinks so an explicit setting is not needed to boot.
+  const maxHeavyPerClient = int('MAX_HEAVY_PER_CLIENT', Math.min(2, Math.max(1, workerThreads - 1)), 1, 64);
+  if (maxHeavyPerClient >= workerThreads && !(workerThreads === 1 && maxHeavyPerClient === 1)) {
+    problems.push(
+      'MAX_HEAVY_PER_CLIENT: must be lower than WORKER_THREADS (or 1 when WORKER_THREADS is 1); otherwise one caller could occupy the whole pool and starve everyone else',
+    );
+  }
   const defaultLocale = oneOf('DEFAULT_LOCALE', ['en', 'de'] as const, 'en');
   const logLevel = oneOf('LOG_LEVEL', LOG_LEVELS, 'info');
 
@@ -201,6 +221,20 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
     }
   }
 
+  const allowedHosts: string[] = [];
+  for (const [i, entry] of (list('ALLOWED_HOSTS') ?? []).entries()) {
+    const host = entry.toLowerCase();
+    if (isAllowedHost(host)) allowedHosts.push(host);
+    else problems.push(`ALLOWED_HOSTS: entry ${String(i + 1)} must be a hostname or IP address with an optional port`);
+  }
+  if (
+    get('ALLOWED_HOSTS') !== undefined &&
+    allowedHosts.length === 0 &&
+    !problems.some((p) => p.startsWith('ALLOWED_HOSTS'))
+  ) {
+    problems.push('ALLOWED_HOSTS: must list at least one host when set');
+  }
+
   const webRoot = get('WEB_ROOT') ?? resolve(SERVER_PACKAGE_DIR, '../web/dist');
 
   if (problems.length > 0) throw new ConfigError(problems);
@@ -220,6 +254,8 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
     callTimeoutMs,
     rateLimitPerMinute,
     maxHeavyPerClient,
+    workerThreads,
+    allowedHosts,
     trustProxy,
     dnsServers,
     webRoot,
@@ -278,4 +314,20 @@ function isHttpUrl(value: string): boolean {
 export function redactConfig(config: Config): Record<string, unknown> {
   const { apiTokenHashes, ...rest } = config;
   return { ...rest, apiTokenCount: apiTokenHashes.length };
+}
+
+/** Deployment mistakes that are legal configuration but weaken the access controls; logged once at startup. */
+export function startupWarnings(config: Config): string[] {
+  const warnings: string[] = [];
+  if (config.apiEnabled && config.trustProxy === 0) {
+    warnings.push(
+      'TRUST_PROXY is 0: if this server runs behind a reverse proxy, all clients share one rate-limit key. Set TRUST_PROXY to the number of proxies in front.',
+    );
+  }
+  if (config.serverTools && config.allowedHosts.length === 0) {
+    warnings.push(
+      "SERVER_TOOLS is on but ALLOWED_HOSTS is empty: on an intranet deployment a DNS rebinding page could reach the server tools through a visitor's browser. Set ALLOWED_HOSTS to the host names this server is served under.",
+    );
+  }
+  return warnings;
 }

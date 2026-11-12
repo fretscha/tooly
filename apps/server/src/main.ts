@@ -3,7 +3,7 @@ import { serve } from '@hono/node-server';
 import { registry, createDefaultDeps } from '@tooly/tools';
 import { createNodeDnsResolver } from '@tooly/tools/node';
 import { createApp } from './app.ts';
-import { ConfigError, loadConfig, redactConfig } from './config.ts';
+import { ConfigError, loadConfig, redactConfig, startupWarnings } from './config.ts';
 import { createLogger } from './logger.ts';
 import { createWorkerPool } from './worker/pool.ts';
 
@@ -24,8 +24,9 @@ try {
 }
 
 const logger = createLogger({ level: config.logLevel });
+for (const warning of startupWarnings(config)) logger.warn(warning);
 
-const pool = createWorkerPool({ registryModule: '@tooly/tools' });
+const pool = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: config.workerThreads });
 
 const deps = createDefaultDeps({
   dns: createNodeDnsResolver({ servers: config.dnsServers, timeoutMs: config.callTimeoutMs }),
