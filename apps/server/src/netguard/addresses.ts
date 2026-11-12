@@ -1,0 +1,81 @@
+import ipaddr from 'ipaddr.js';
+
+export interface AddressClassification {
+  public: boolean;
+  /** The matched range (`loopback`, `private`, `nat64-embedded-private`, ...), `unicast` when public, `invalid` for junk. */
+  reason: string;
+}
+
+const INVALID: AddressClassification = { public: false, reason: 'invalid' };
+const PUBLIC: AddressClassification = { public: true, reason: 'unicast' };
+
+// ipaddr.js 2.5.0 already reports every IPv4 range we block (0/8, 100.64/10, 192.0.0/24, 192.0.2/24, 198.18/15,
+// 198.51.100/24, 203.0.113/24, 240/4, broadcast, ...) as non-unicast, and the IPv6 table covers unspecified, loopback,
+// link-local, unique-local, multicast, documentation, discard, ORCHID, site-local and Teredo. Allow-listing on
+// `unicast` also blocks anything the library adds later. These CIDRs are the gaps in its range names.
+const NAT64_WELL_KNOWN = ipaddr.IPv6.parseCIDR('64:ff9b::/96');
+// Deprecated IPv4-compatible addresses: the library only recognises the dotted spelling (as IPv4-mapped), so the
+// hex spelling `::7f00:1` would otherwise look like plain unicast.
+const IPV4_COMPATIBLE = ipaddr.IPv6.parseCIDR('::/96');
+
+function embedded(wrapper: string, octets: number[]): AddressClassification {
+  const inner = classifyIPv4(new ipaddr.IPv4(octets));
+  // A wrapper is exactly as dangerous as the address inside it: the OS or a NAT64 gateway forwards to that IPv4 host.
+  return inner.public
+    ? { public: true, reason: wrapper }
+    : { public: false, reason: `${wrapper}-embedded-${inner.reason}` };
+}
+
+function classifyIPv4(addr: ipaddr.IPv4): AddressClassification {
+  const range = addr.range();
+  return range === 'unicast' ? PUBLIC : { public: false, reason: range };
+}
+
+function classifyIPv6(addr: ipaddr.IPv6): AddressClassification {
+  const range = addr.range();
+  const bytes = addr.toByteArray();
+  switch (range) {
+    case 'unicast':
+      if (addr.match(IPV4_COMPATIBLE)) return embedded('ipv4Compatible', bytes.slice(12, 16));
+      return PUBLIC;
+    case 'ipv4Mapped':
+      return embedded('ipv4Mapped', bytes.slice(12, 16));
+    case 'rfc6052':
+      // 64:ff9b::/96 embeds an IPv4 address; the local-use 64:ff9b:1::/48 prefix is operator-defined, so it never is public.
+      return addr.match(NAT64_WELL_KNOWN)
+        ? embedded('nat64', bytes.slice(12, 16))
+        : { public: false, reason: 'nat64-local-use' };
+    case '6to4':
+      return embedded('6to4', bytes.slice(2, 6));
+    default:
+      // Teredo (obfuscated client address, never a legitimate target) and every other special range.
+      return { public: false, reason: range };
+  }
+}
+
+/**
+ * Decides whether a textual IP literal may be dialled on behalf of a user. Allow-list semantics: only text that parses
+ * as a canonical IP literal and lands in global unicast space (after unwrapping embedded IPv4) is public.
+ */
+export function classifyAddress(ip: string): AddressClassification {
+  if (typeof ip !== 'string' || ip === '') return INVALID;
+  try {
+    if (ip.includes(':')) {
+      // ipaddr.js accepts zone ids ("fe80::1%eth0"); a zone only matters for link-local, which is never public anyway,
+      // but the string would not be a plain address, so refuse it everywhere.
+      if (ip.includes('%') || !ipaddr.IPv6.isValid(ip)) return INVALID;
+      return classifyIPv6(ipaddr.IPv6.parse(ip));
+    }
+    // ipaddr.js also parses "127.1", "0x7f.0.0.1", "017700000001" and "2130706433" (inet_aton forms). Those are
+    // ambiguous between libraries and resolvers, so only strict dotted decimal is accepted.
+    if (!ipaddr.IPv4.isValidFourPartDecimal(ip)) return INVALID;
+    return classifyIPv4(ipaddr.IPv4.parse(ip));
+  } catch {
+    // Unreachable after the isValid checks, but a parser exception must never turn into "public".
+    return INVALID;
+  }
+}
+
+export function isPublicAddress(ip: string): boolean {
+  return classifyAddress(ip).public;
+}

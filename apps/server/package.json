@@ -12,6 +12,7 @@
     "@tooly/core": "workspace:*",
     "@tooly/tools": "workspace:*",
     "hono": "4.13.17",
+    "ipaddr.js": "2.5.0",
     "pino": "^10.4.0",
     "piscina": "5.3.2",
     "rate-limiter-flexible": "11.4.1",
