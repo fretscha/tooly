@@ -1,6 +1,7 @@
 import type { ToolDef } from './contract.ts';
 import { createRegistry } from './registry.ts';
 import { codecTool } from './tools/codec/tool.ts';
+import { fileBase64Tool } from './tools/file-base64/tool.ts';
 import { formatTool } from './tools/format/tool.ts';
 import { idTool } from './tools/id/tool.ts';
 import { jwtTool } from './tools/jwt/tool.ts';
@@ -10,6 +11,6 @@ export * from './deps.ts';
 export * from './registry.ts';
 
 // One line per tool: add the imported manifest here.
-const tools: ToolDef[] = [codecTool, formatTool, idTool, jwtTool];
+const tools: ToolDef[] = [codecTool, fileBase64Tool, formatTool, idTool, jwtTool];
 
 export const registry = createRegistry(tools);

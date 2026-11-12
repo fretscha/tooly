@@ -1,5 +1,5 @@
 import { decode as decodeEntities, escape as escapeEntities } from 'he';
-import { base64ToUint8Array, uint8ArrayToBase64 } from 'uint8array-extras';
+import { decodeBase64 as decodeBase64Bytes, encodeBase64 } from '../base64.ts';
 import { ToolError } from '../errors.ts';
 
 export type CodecId = 'base64' | 'base64url' | 'url' | 'html-entities' | 'binary' | 'unicode-escape';
@@ -28,21 +28,8 @@ function fromBytes(bytes: Uint8Array): string {
   }
 }
 
-const BASE64_ALPHABET = { base64: /^[A-Za-z0-9+/]*={0,2}$/, base64url: /^[A-Za-z0-9_-]*={0,2}$/ };
-
 function decodeBase64(codec: 'base64' | 'base64url', text: string): string {
-  // uint8array-extras is lenient (it accepts both alphabets mixed), so enforce the chosen one first.
-  const cleaned = text.replace(/\s+/g, '');
-  if (!BASE64_ALPHABET[codec].test(cleaned)) {
-    throw new ToolError('invalid-base64', `The input is not valid ${codec}.`);
-  }
-  let bytes: Uint8Array;
-  try {
-    bytes = base64ToUint8Array(cleaned);
-  } catch (cause) {
-    throw new ToolError('invalid-base64', `The input is not valid ${codec}.`, { cause });
-  }
-  return fromBytes(bytes);
+  return fromBytes(decodeBase64Bytes(text, codec, codec));
 }
 
 // encodeURIComponent leaves !'()* unescaped; RFC 3986 reserves them.
@@ -105,9 +92,9 @@ function decodeUnicodeEscape(text: string): string {
 export function encodeText(codec: CodecId, text: string): string {
   switch (codec) {
     case 'base64':
-      return uint8ArrayToBase64(toBytes(text));
+      return encodeBase64(toBytes(text));
     case 'base64url':
-      return uint8ArrayToBase64(toBytes(text), { urlSafe: true });
+      return encodeBase64(toBytes(text), { urlSafe: true });
     case 'url':
       return encodeUrl(text);
     case 'html-entities':
