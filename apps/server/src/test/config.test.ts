@@ -16,6 +16,7 @@ describe('loadConfig', () => {
       maxOutputBytes: 8388608,
       callTimeoutMs: 5000,
       rateLimitPerMinute: 60,
+      maxHeavyPerClient: 2,
       trustProxy: 0,
       dnsServers: ['1.1.1.1', '9.9.9.9'],
       defaultLocale: 'en',
@@ -56,9 +57,16 @@ describe('loadConfig', () => {
       ['CALL_TIMEOUT_MS', '99'],
       ['RATE_LIMIT_PER_MIN', '0'],
       ['TRUST_PROXY', '11'],
+      ['MAX_HEAVY_PER_CLIENT', '0'],
+      ['MAX_HEAVY_PER_CLIENT', '65'],
     ] as const) {
       expect(() => loadConfig({ [name]: value }, tools), `${name}=${value}`).toThrow(new RegExp(name));
     }
+  });
+
+  it('parses MAX_HEAVY_PER_CLIENT within 1..64', () => {
+    expect(loadConfig({ MAX_HEAVY_PER_CLIENT: '64' }, tools).maxHeavyPerClient).toBe(64);
+    expect(loadConfig({ MAX_HEAVY_PER_CLIENT: '1' }, tools).maxHeavyPerClient).toBe(1);
   });
 
   it('requires tokens when the API is enabled with token auth', () => {

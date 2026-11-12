@@ -16,6 +16,7 @@ export interface Config {
   maxOutputBytes: number;
   callTimeoutMs: number;
   rateLimitPerMinute: number;
+  maxHeavyPerClient: number;
   trustProxy: number;
   dnsServers: string[] | 'system';
   webRoot: string;
@@ -129,6 +130,7 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
   const callTimeoutMs = int('CALL_TIMEOUT_MS', 5000, 100, 60_000);
   const rateLimitPerMinute = int('RATE_LIMIT_PER_MIN', 60, 1, 100_000);
   const trustProxy = int('TRUST_PROXY', 0, 0, 10);
+  const maxHeavyPerClient = int('MAX_HEAVY_PER_CLIENT', 2, 1, 64);
   const defaultLocale = oneOf('DEFAULT_LOCALE', ['en', 'de'] as const, 'en');
   const logLevel = oneOf('LOG_LEVEL', LOG_LEVELS, 'info');
 
@@ -217,6 +219,7 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
     maxOutputBytes,
     callTimeoutMs,
     rateLimitPerMinute,
+    maxHeavyPerClient,
     trustProxy,
     dnsServers,
     webRoot,

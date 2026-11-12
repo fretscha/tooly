@@ -17,8 +17,9 @@ function build(env: Record<string, string> = {}, extend?: AppDeps['extend']) {
       cb();
     },
   });
+  // Open API so the 404 and extension tests below reach the unknown-tool path instead of the disabled-API answer.
   const config = loadConfig(
-    env,
+    { API_ENABLED: 'true', API_AUTH: 'none', ...env },
     registry.tools.map((t) => t.slug),
   );
   const app = createApp({

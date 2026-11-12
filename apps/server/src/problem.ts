@@ -5,6 +5,7 @@ export type ProblemCode =
   | 'validation'
   | 'tool-error'
   | 'unauthorized'
+  | 'forbidden'
   | 'rate-limited'
   | 'payload-too-large'
   | 'timeout'
@@ -19,6 +20,7 @@ const TITLES: Record<ProblemCode, string> = {
   validation: 'Invalid input',
   'tool-error': 'Tool error',
   unauthorized: 'Unauthorized',
+  forbidden: 'Forbidden',
   'rate-limited': 'Too many requests',
   'payload-too-large': 'Payload too large',
   timeout: 'Timeout',

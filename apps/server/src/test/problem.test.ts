@@ -25,6 +25,7 @@ describe('problem', () => {
       validation: 'Invalid input',
       'tool-error': 'Tool error',
       unauthorized: 'Unauthorized',
+      forbidden: 'Forbidden',
       'rate-limited': 'Too many requests',
       'payload-too-large': 'Payload too large',
       timeout: 'Timeout',

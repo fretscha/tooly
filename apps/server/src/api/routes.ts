@@ -12,6 +12,7 @@ type Outcome = 'ok' | 'validation' | 'tool-error' | 'timeout' | 'busy' | 'intern
 
 const RETRY_AFTER_SECONDS = '5';
 const BUSY_RETRY_AFTER_SECONDS = '2';
+const HEAVY_RETRY_AFTER_SECONDS = '1';
 // A tool's own message can quote its input; cap it so a response never echoes a large body.
 const MAX_DETAIL_LENGTH = 300;
 
@@ -22,8 +23,21 @@ function toolError(c: Context, code: string, message: string, field?: string): R
   });
 }
 
+export interface RouteOptions {
+  /** Tools whose calls answer 404 "disabled" (distinct from an unknown tool's "not-found"). */
+  disabledTools?: ReadonlySet<string>;
+  /** Called for heavy modes before any work; returns a release function, or undefined to refuse the call. */
+  acquireHeavy?: (c: Context<AppEnv>) => (() => void) | undefined;
+}
+
 /** One parameterised route for every mode; the Map lookup is the only thing that decides what is callable. */
-export function mountToolRoutes(app: Hono<AppEnv>, prefix: string, targets: Target[], d: AppDeps): void {
+export function mountToolRoutes(
+  app: Hono<AppEnv>,
+  prefix: string,
+  targets: Target[],
+  d: AppDeps,
+  options: RouteOptions = {},
+): void {
   const byTool = new Map<string, Map<string, Target>>();
   for (const target of targets) {
     const modes = byTool.get(target.tool.slug) ?? new Map<string, Target>();
@@ -34,11 +48,24 @@ export function mountToolRoutes(app: Hono<AppEnv>, prefix: string, targets: Targ
 
   app.post(path, async (c) => {
     c.header('Cache-Control', 'no-cache');
-    const target = byTool.get(c.req.param('tool') ?? '')?.get(c.req.param('mode') ?? '');
+    const toolSlug = c.req.param('tool') ?? '';
+    if (options.disabledTools?.has(toolSlug)) {
+      return problem(c, 404, 'disabled', 'This tool is disabled on this server.');
+    }
+    const target = byTool.get(toolSlug)?.get(c.req.param('mode') ?? '');
     if (!target) return problem(c, 404, 'not-found', 'No such resource.');
     const { tool, mode } = target;
     // Set up front so error responses for a secret mode are not cached either.
     if (mode.secret) c.header('Cache-Control', 'no-store');
+
+    let release: (() => void) | undefined;
+    if (mode.heavy && options.acquireHeavy) {
+      release = options.acquireHeavy(c);
+      if (!release) {
+        c.header('Retry-After', HEAVY_RETRY_AFTER_SECONDS);
+        return problem(c, 429, 'rate-limited', 'Too many concurrent heavy calls; wait for one to finish.');
+      }
+    }
 
     const started = performance.now();
     let outcome: Outcome = 'ok';
@@ -82,6 +109,8 @@ export function mountToolRoutes(app: Hono<AppEnv>, prefix: string, targets: Targ
       outcome = 'internal';
       throw error;
     } finally {
+      // Every exit path frees the slot, or a failing call would lock its caller out of heavy modes.
+      release?.();
       // Identifiers and timings only: anything derived from the input or output could leak user data.
       d.logger.info(
         {
