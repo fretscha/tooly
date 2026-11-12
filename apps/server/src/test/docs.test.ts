@@ -232,12 +232,28 @@ describe('Scalar bundle', () => {
     expect(loadScalarBundle().equals(Buffer.from(bundle))).toBe(true);
   });
 
+  it('ships the upstream MIT licence and records where it came from', () => {
+    const licence = readFileSync(new URL('LICENSE', vendorDir), 'utf8');
+    expect(licence).toContain('Permission is hereby granted');
+    expect(licence).toMatch(/^Copyright/m);
+    const record = JSON.parse(readFileSync(new URL('VENDORED.json', vendorDir), 'utf8')) as Record<string, string>;
+    expect(record['sourceCommit']).toMatch(/^[0-9a-f]{40}$/);
+    expect(['gitHead', 'provenance']).toContain(record['sourceCommitFrom']);
+    expect(record['licenseSource']).toBe(
+      `https://raw.githubusercontent.com/scalar/scalar/${record['sourceCommit'] ?? ''}/LICENSE`,
+    );
+    const notices = readFileSync(new URL('THIRD_PARTY_NOTICES.md', vendorDir), 'utf8');
+    expect(notices).toContain('Yuxi (Evan) You and Vue contributors');
+    expect(notices).toContain('focus-trap');
+  });
+
   it('refuses a tampered copy', () => {
     const dir = mkdtempSync(join(tmpdir(), 'scalar-tamper-'));
     try {
       cpSync(new URL('.', vendorDir), dir, { recursive: true });
       writeFileSync(join(dir, 'standalone.js'), `${bundle}\n// tampered`);
       expect(() => loadScalarBundle(dir)).toThrow(/does not match VENDORED\.json/);
+      expect(() => loadScalarBundle(dir)).not.toThrow(dir);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

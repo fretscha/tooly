@@ -74,9 +74,7 @@ export function loadScalarBundle(directory: string = VENDOR_DIR): Buffer {
   const { sha256 } = JSON.parse(readFileSync(join(directory, 'VENDORED.json'), 'utf8')) as { sha256: string };
   const actual = createHash('sha256').update(bundle).digest('hex');
   if (actual !== sha256) {
-    throw new Error(
-      `Vendored Scalar bundle (${directory}) has SHA-256 ${actual}, which does not match VENDORED.json (${sha256}).`,
-    );
+    throw new Error(`Vendored standalone.js has SHA-256 ${actual}, which does not match VENDORED.json (${sha256}).`);
   }
   return bundle;
 }

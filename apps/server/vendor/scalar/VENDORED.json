@@ -4,5 +4,8 @@
   "file": "dist/browser/standalone.js",
   "sha256": "954b54c4e9e38abe6db9bbd504acd76aae3be473117a1b63a87b34a0298c629b",
   "tarballIntegrity": "sha512-K2F8JeKdN1IfkwtihIWPhEHedW+WG3vDJs00iLnx2p7L2E2ZYX8yaMLPrKOFRf2HFqM19cF6Zseu2PJJLHxR/A==",
-  "publishedAt": "2026-11-10T14:55:07.067Z"
+  "publishedAt": "2026-11-10T14:55:07.067Z",
+  "licenseSource": "https://raw.githubusercontent.com/scalar/scalar/b9552d12d54b29e11fedf021680a37d29d0f5253/LICENSE",
+  "sourceCommit": "b9552d12d54b29e11fedf021680a37d29d0f5253",
+  "sourceCommitFrom": "provenance"
 }
