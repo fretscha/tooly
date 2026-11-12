@@ -9,7 +9,25 @@ tailwindcss v4.3.3 | MIT License | https://tailwindcss.com
 ```
 
 ```text
+_____ _________    __    ___    ____
+/ ___// ____/   |  / /   /   |  / __ \
+\__ \/ /   / /| | / /   / /| | / /_/ /
+___/ / /___/ ___ |/ /___/ ___ |/ _, _/
+/____/\____/_/  |_/_____/_/  |_/_/ |_|
+@scalar/api-reference 1.78.0
+Website: https://scalar.com
+GitHub:  https://github.com/scalar/scalar
+License: https://github.com/scalar/scalar/blob/main/LICENSE
+```
+
+```text
 @vue/shared v3.5.44
+(c) 2018-present Yuxi (Evan) You and Vue contributors
+@license MIT
+```
+
+```text
+@vue/reactivity v3.5.44
 (c) 2018-present Yuxi (Evan) You and Vue contributors
 @license MIT
 ```
@@ -30,6 +48,11 @@ tailwindcss v4.3.3 | MIT License | https://tailwindcss.com
 vue v3.5.44
 (c) 2018-present Yuxi (Evan) You and Vue contributors
 @license MIT
+```
+
+```text
+tabbable 6.5.0
+@license MIT, https://github.com/focus-trap/tabbable/blob/master/LICENSE
 ```
 
 ```text
