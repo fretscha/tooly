@@ -32,7 +32,7 @@ shown.
 | `ALLOWED_HOSTS` | comma-separated `host` or `host:port` | empty (not enforced) | Accept requests only for these Host values (exact match, lower-case). Others get 421. `/healthz` is exempt. Set it whenever `SERVER_TOOLS` is on (see "DNS rebinding"). |
 | `TRUST_PROXY` | integer 0-10 | `0` | Number of reverse proxies in front of the server. See "Behind a reverse proxy". |
 | `DNS_SERVERS` | `system` or comma-separated IPs, each with an optional port | `1.1.1.1,9.9.9.9` | Resolvers used by the DNS lookup tool. `system` uses the machine's resolver configuration. The CLI reads the same variable. |
-| `WEB_ROOT` | directory | `apps/web/dist` next to the server package | The built web app to serve. If the directory does not exist the server logs a warning and serves the API only; if it exists but is not a valid build (no `index.html`, or over the size cap) the server stops. |
+| `WEB_ROOT` | directory | `apps/web/dist` next to the server package (`/app/web` in the container image) | The built web app to serve. If the directory does not exist the server logs a warning and serves the API only; if it exists but is not a valid build (no `index.html`, or over the size cap) the server stops. |
 | `LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` | Verbosity of the JSON log on stdout. |
 
 The reference table is checked against `apps/server/src/config.ts` by a test
