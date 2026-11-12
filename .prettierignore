@@ -3,3 +3,4 @@ pnpm-lock.yaml
 docs
 apps/server/openapi.snapshot.json
 apps/server/vendor
+apps/web/src/paraglide
