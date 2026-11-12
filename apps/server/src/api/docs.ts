@@ -51,6 +51,7 @@ export function docsPageHtml(): string {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Tooly API</title>
+    <link rel="icon" href="data:," />
   </head>
   <body>
     <script id="api-reference" type="application/json" data-url="v1/openapi.json" data-configuration="${configuration}"></script>

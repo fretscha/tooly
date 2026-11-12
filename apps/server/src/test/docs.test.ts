@@ -47,6 +47,13 @@ describe('docs page', () => {
     expect(html).toContain('data-url="v1/openapi.json"');
   });
 
+  // Found by the end-to-end suite: without an icon link the browser asks for /favicon.ico, which 404s and logs a
+  // console error on every visit. An empty data: icon needs no request and no file, and CSP allows img-src data:.
+  it('declares an empty icon so browsers do not request /favicon.ico', async () => {
+    const html = await (await buildApp(pool).request('/api/docs')).text();
+    expect(html).toContain('<link rel="icon" href="data:," />');
+  });
+
   it('switches off everything in Scalar that would call out', async () => {
     const html = await (await buildApp(pool).request('/api/docs')).text();
     const raw = /data-configuration="([^"]*)"/.exec(html)?.[1] ?? '';
