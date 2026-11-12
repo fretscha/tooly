@@ -1,9 +1,30 @@
-node_modules
-dist
-.astro
-.git
-.superpowers
-playwright-report
-test-results
-coverage
-.env*
+# Deny by default: the build context contains only what the image build reads. A new file that the build needs must be
+# allowed explicitly, so secrets (.env*), .git, .superpowers, caches and tarballs can never end up in a layer.
+*
+
+!LICENSE
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+
+# Every workspace manifest, so `pnpm fetch` and the frozen install see the same workspace as the lockfile.
+!packages/*/package.json
+!tests/*/package.json
+!apps/*/package.json
+
+# Sources the build compiles.
+!packages/core/
+!packages/tools/
+!apps/server/
+!apps/web/
+!scripts/lib/thirdPartyLicenses.ts
+
+# Build output, dependencies and local state inside the allowed directories.
+**/node_modules
+**/dist
+**/.astro
+**/coverage
+**/*.test.ts
+**/test/
+**/.env*

@@ -1,0 +1,97 @@
+# syntax=docker/dockerfile:1
+#
+# Plain Dockerfile syntax: it builds with Docker BuildKit and with podman/buildah.
+#
+# Base images are pinned by digest (the multi-arch image index, so amd64 and arm64 both resolve). To refresh:
+#   podman pull docker.io/library/node:24-bookworm-slim && podman image inspect --format '{{.Digest}}' <that image>
+#   podman manifest inspect <image>@<digest>   # must show mediaType ...image.index... with amd64 and arm64 entries
+# and do the same for the distroless tag. Review the new digests before committing them.
+
+ARG NODE_IMAGE=docker.io/library/node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
+# TODO(pin): the registry for this image (gcr.io) was unreachable while this file was written, so its multi-arch
+# index digest could not be resolved. Append @sha256:<index digest> before releasing.
+ARG RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian12:nonroot
+
+# ---------------------------------------------------------------------------------------------------------------
+FROM ${NODE_IMAGE} AS build
+
+# Exact version, checked against the `packageManager` field below so the two cannot drift apart. npm verifies the
+# registry's integrity metadata; nothing is piped into a shell.
+ARG PNPM_VERSION=11.25.0
+RUN npm install --global --ignore-scripts "pnpm@${PNPM_VERSION}"
+
+WORKDIR /src
+ENV CI=true \
+    ASTRO_TELEMETRY_DISABLED=1
+
+# 1. Dependencies: only the lockfile and workspace settings, so this layer is reused until a dependency changes.
+#    The release-age gate and the build-script denials are pnpm defaults and stay in force; no flag relaxes them.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN test "$(pnpm --version)" = "$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" \
+    || { echo "PNPM_VERSION does not match the packageManager field in package.json" >&2; exit 1; }
+RUN pnpm fetch
+
+# 2. Workspace manifests, then an offline install against the fetched store.
+COPY packages/core/package.json packages/core/
+COPY packages/tools/package.json packages/tools/
+COPY packages/cli/package.json packages/cli/
+COPY apps/server/package.json apps/server/
+COPY apps/web/package.json apps/web/
+COPY tests/e2e/package.json tests/e2e/
+RUN pnpm install --frozen-lockfile --offline --filter @tooly/server... --filter @tooly/web...
+
+# 3. Sources and build. The web build keeps the placeholder base path; the server rewrites it at startup.
+COPY tsconfig.base.json ./
+COPY packages/core packages/core
+COPY packages/tools packages/tools
+COPY apps/server apps/server
+COPY apps/web apps/web
+COPY scripts/lib/thirdPartyLicenses.ts scripts/lib/
+RUN pnpm --filter @tooly/web build && pnpm --filter @tooly/server build
+
+# 4. Assemble exactly what the runtime needs under /rootfs, root-owned and not writable by anyone else.
+#    piscina stays outside the bundle (see apps/server/tsdown.config.ts); it has no dependencies of its own, which is
+#    asserted so a future release that adds some fails the build here rather than the container at runtime.
+COPY LICENSE ./
+RUN set -eu; \
+    node -e "const p=require('./apps/server/node_modules/piscina/package.json'); if (p.dependencies && Object.keys(p.dependencies).length) { console.error('piscina now has dependencies: ' + Object.keys(p.dependencies)); process.exit(1); }"; \
+    mkdir -p /rootfs/app/node_modules /rootfs/app/vendor; \
+    cp -r apps/server/dist /rootfs/app/dist; \
+    cp apps/server/package.json /rootfs/app/package.json; \
+    cp -r apps/server/vendor/scalar /rootfs/app/vendor/scalar; \
+    mkdir /rootfs/app/node_modules/piscina; \
+    cp -r apps/server/node_modules/piscina/package.json apps/server/node_modules/piscina/LICENSE \
+      apps/server/node_modules/piscina/dist /rootfs/app/node_modules/piscina/; \
+    find /rootfs/app/node_modules/piscina -name '*.map' -o -name '*.d.ts' | xargs rm -f; \
+    cp -r apps/web/dist /rootfs/app/web; \
+    cp LICENSE /rootfs/app/LICENSE; \
+    pnpm --filter @tooly/server licenses list --prod --json \
+      | node scripts/lib/thirdPartyLicenses.ts typescript '@napi-rs/*' > /rootfs/app/THIRD_PARTY_LICENSES.txt; \
+    chown -R 0:0 /rootfs; \
+    chmod -R u=rwX,go=rX /rootfs
+
+# ---------------------------------------------------------------------------------------------------------------
+FROM ${RUNTIME_IMAGE}
+
+ARG SOURCE_URL=""
+LABEL org.opencontainers.image.title="tooly" \
+      org.opencontainers.image.description="Developer utilities that run in the browser, with an optional server API" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.source="${SOURCE_URL}"
+
+COPY --from=build /rootfs/app /app
+WORKDIR /app
+
+# WEB_ROOT is explicit because the default is computed relative to a source checkout.
+ENV NODE_ENV=production \
+    PORT=8080 \
+    HOST=0.0.0.0 \
+    WEB_ROOT=/app/web
+
+# Numeric so that Kubernetes `runAsNonRoot` can verify it without resolving a name.
+USER 65532:65532
+EXPOSE 8080
+
+# No HEALTHCHECK: the image has no shell or curl. Probe GET /healthz from the orchestrator (see docs/docker.md).
+# The distroless entrypoint is `node`, so only the script is named here.
+CMD ["dist/main.js"]

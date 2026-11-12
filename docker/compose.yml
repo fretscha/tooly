@@ -1,0 +1,51 @@
+# Run from the repository root:  docker compose -f docker/compose.yml up --build
+services:
+  tooly:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: tooly:dev
+    restart: unless-stopped
+
+    # The image already runs as this unprivileged user; stating it keeps the setting visible and enforced even if
+    # the image is replaced.
+    user: '65532:65532'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+    # Loopback only: the server has no TLS. Put a reverse proxy in front for anything beyond this machine, and
+    # change the left-hand side only when you mean to expose it.
+    ports:
+      - '127.0.0.1:8080:8080'
+
+    mem_limit: 512m
+    pids_limit: 128
+
+    environment:
+      # Secure defaults, spelled out. Turn a feature on deliberately.
+      API_ENABLED: 'false'
+      SERVER_TOOLS: 'false'
+      # Behind a reverse proxy: serve under a sub-path and trust its X-Forwarded-For (number of proxies in front).
+      # BASE_PATH: /tools
+      # TRUST_PROXY: '1'
+      # ALLOWED_HOSTS: tools.example.com
+      # Resolver for the DNS lookup tool when SERVER_TOOLS is on:
+      # DNS_SERVERS: 1.1.1.1,9.9.9.9
+
+    # API_TOKENS holds SHA-256 hashes of bearer tokens; keep it in a file that is not committed, never in this file:
+    # env_file: ./tooly.env
+
+    # The image has no shell and no curl, so the check runs the image's own node binary. It needs no writable path.
+    # The script contains no spaces on purpose: some compose providers split exec-form arguments on whitespace.
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
