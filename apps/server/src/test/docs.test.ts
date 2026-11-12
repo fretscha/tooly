@@ -267,6 +267,12 @@ describe('Scalar bundle', () => {
   });
 });
 
+describe('pinned Scalar hash', () => {
+  it('refuses a bundle that does not match an explicitly supplied hash, whatever VENDORED.json says', () => {
+    expect(() => loadScalarBundle(undefined, '0'.repeat(64))).toThrow(/does not match VENDORED\.json/);
+  });
+});
+
 describe('route gating', () => {
   it('serves the OpenAPI document without a token, but the tool routes still need one', async () => {
     const { request, post } = buildApp(pool, { API_AUTH: 'token', API_TOKENS: tokenHash });

@@ -1,8 +1,14 @@
+import license from 'rollup-plugin-license';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'tsdown';
+import { renderLicenseFile } from './src/build/licenses.ts';
 
 // piscina cannot be inlined: it starts its own bootstrap file (node_modules/piscina/dist/worker.js) in each thread,
 // and that bootstrap must share one module instance with the worker script for `workerData` to be populated.
+const scalarSha256 = (JSON.parse(readFileSync('vendor/scalar/VENDORED.json', 'utf8')) as { sha256: string }).sha256;
 const RUNTIME_EXTERNAL = 'piscina';
+const piscinaVersion = (JSON.parse(readFileSync('node_modules/piscina/package.json', 'utf8')) as { version: string })
+  .version;
 
 export default defineConfig({
   // The worker is a separate entry because piscina starts it by file name in a new thread.
@@ -11,6 +17,8 @@ export default defineConfig({
   platform: 'node',
   target: 'node24',
   clean: true,
+  // The expected hash of the vendored Scalar bundle travels inside the code, not next to the file it protects.
+  define: { __SCALAR_SHA256__: JSON.stringify(scalarSha256) },
   // Everything else is inlined, so the image needs only piscina in node_modules (no package manager, no .ts sources).
   // The licences of the inlined packages are collected separately; see docker/Dockerfile.
   deps: {
@@ -24,4 +32,34 @@ export default defineConfig({
   },
   // The image runs `node dist/main.js` and the pool loads dist/worker.js; the default would emit .mjs.
   fixedExtension: false,
+  plugins: [
+    // Derived from the modules the bundler actually inlined (workspace packages' dependencies included), so the
+    // licence file cannot drift from dist/. piscina and the vendored Scalar bundle are shipped but not bundled.
+    license({
+      thirdParty: {
+        output: {
+          file: 'dist/THIRD_PARTY_LICENSES.txt',
+          template: (dependencies) =>
+            renderLicenseFile(
+              dependencies.map((d) => ({
+                name: d.name ?? 'unknown',
+                version: d.version ?? 'unknown',
+                license: d.license,
+                licenseText: d.licenseText,
+              })),
+              [
+                {
+                  title: `piscina (${piscinaVersion}) - copied into the image, not bundled`,
+                  text: readFileSync('node_modules/piscina/LICENSE', 'utf8'),
+                },
+                {
+                  title: 'Scalar API Reference (vendor/scalar/standalone.js)',
+                  text: 'Shipped unmodified under vendor/scalar/. Its licence and notices are in vendor/scalar/LICENSE and vendor/scalar/THIRD_PARTY_NOTICES.md.',
+                },
+              ],
+            ),
+        },
+      },
+    }),
+  ],
 });

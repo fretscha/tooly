@@ -1,7 +1,8 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { Agent, get } from 'node:http';
-import { existsSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -10,37 +11,61 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const run = promisify(execFile);
 const SERVER_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WEB_DIST = join(SERVER_DIR, '..', 'web', 'dist');
-const PORT = 4321;
-const BASE = `http://127.0.0.1:${String(PORT)}`;
 const TOKEN = 'built-server-test-token';
 
-let child: ChildProcess;
+let child: ChildProcess | undefined;
+let base = '';
 let output = '';
 let exit: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
 
-async function waitForHealthy(): Promise<void> {
-  const deadline = Date.now() + 15_000;
-  while (Date.now() < deadline) {
-    try {
-      if ((await fetch(`${BASE}/healthz`)).ok) return;
-    } catch {
-      // Not listening yet.
+/** PORT must be at least 1 for the server, so ask the OS for a free one first. */
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const probe = createServer();
+    probe.once('error', reject);
+    probe.listen(0, '127.0.0.1', () => {
+      const address = probe.address();
+      probe.close(() => {
+        if (address && typeof address === 'object') resolve(address.port);
+        else reject(new Error('could not determine a free port'));
+      });
+    });
+  });
+}
+
+/**
+ * Ready means: this child printed its own "server started" line for this port and is still running. Racing the child's
+ * exit makes a crash (or a foreign process holding the port, which makes the child die with EADDRINUSE) fail at once
+ * with the child's output instead of after a timeout, and a stranger answering on the port cannot satisfy the wait.
+ */
+async function waitForStart(port: number): Promise<void> {
+  const marker = `"port":${String(port)},"host":"127.0.0.1"`;
+  const started = (async () => {
+    const deadline = Date.now() + 15_000;
+    while (Date.now() < deadline) {
+      if (output.includes('"msg":"server started"') && output.includes(marker)) return;
+      await new Promise((r) => setTimeout(r, 50));
     }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  throw new Error(`built server did not become healthy within 15 s; output so far:\n${output}`);
+    throw new Error(`built server did not log "server started" within 15 s; output:\n${output}`);
+  })();
+  const died = exit.then(({ code, signal }) => {
+    throw new Error(`built server exited early (code ${String(code)}, signal ${String(signal)}); output:\n${output}`);
+  });
+  await Promise.race([started, died]);
 }
 
 // The bundle is what ships in the image, so the test builds it and runs it with a bare `node`, exactly like the
 // container does: this is the only place that proves dist/worker.js loads and the vendor path resolves when bundled.
 beforeAll(async () => {
   await run('pnpm', ['exec', 'tsdown'], { cwd: SERVER_DIR });
-  child = spawn('node', [join(SERVER_DIR, 'dist', 'main.js')], {
+  const port = await freePort();
+  base = `http://127.0.0.1:${String(port)}`;
+  const proc = spawn('node', [join(SERVER_DIR, 'dist', 'main.js')], {
     cwd: tmpCwd(),
     env: {
       PATH: process.env['PATH'] ?? '',
       HOST: '127.0.0.1',
-      PORT: String(PORT),
+      PORT: String(port),
       NODE_ENV: 'production',
       API_ENABLED: 'true',
       API_TOKENS: createHash('sha256').update(TOKEN).digest('hex'),
@@ -49,17 +74,18 @@ beforeAll(async () => {
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  child = proc;
   const collect = (d: Buffer): void => {
     output += d.toString();
   };
-  child.stdout?.on('data', collect);
-  child.stderr?.on('data', collect);
+  proc.stdout.on('data', collect);
+  proc.stderr.on('data', collect);
   exit = new Promise((resolve) => {
-    child.on('exit', (code, signal) => {
+    proc.on('exit', (code, signal) => {
       resolve({ code, signal });
     });
   });
-  await waitForHealthy();
+  await waitForStart(port);
 }, 60_000);
 
 function tmpCwd(): string {
@@ -68,7 +94,7 @@ function tmpCwd(): string {
 }
 
 afterAll(() => {
-  if (child.exitCode === null) child.kill('SIGKILL');
+  if (child && child.exitCode === null) child.kill('SIGKILL');
 });
 
 describe('built server (dist/main.js)', () => {
@@ -77,13 +103,18 @@ describe('built server (dist/main.js)', () => {
     expect(existsSync(join(SERVER_DIR, 'dist', 'worker.js'))).toBe(true);
   });
 
+  it('is running before any request is made', () => {
+    expect(child?.exitCode).toBeNull();
+    expect(child?.pid).toBeGreaterThan(0);
+  });
+
   it('answers /healthz', async () => {
-    const res = await fetch(`${BASE}/healthz`);
+    const res = await fetch(`${base}/healthz`);
     expect(res.status).toBe(200);
   });
 
   it('runs a heavy mode in the worker pool', async () => {
-    const res = await fetch(`${BASE}/api/v1/codec/encode`, {
+    const res = await fetch(`${base}/api/v1/codec/encode`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${TOKEN}` },
       body: JSON.stringify({ codec: 'base64', text: 'hi' }),
@@ -92,10 +123,17 @@ describe('built server (dist/main.js)', () => {
     expect(await res.json()).toEqual({ text: 'aGk=' });
   });
 
+  it('carries the expected Scalar hash inside the bundle instead of reading it from beside the file', () => {
+    const record = JSON.parse(readFileSync(join(SERVER_DIR, 'vendor', 'scalar', 'VENDORED.json'), 'utf8')) as {
+      sha256: string;
+    };
+    expect(readFileSync(join(SERVER_DIR, 'dist', 'main.js'), 'utf8')).toContain(record.sha256);
+  });
+
   it('serves the docs page and the verified Scalar bundle', async () => {
-    const page = await fetch(`${BASE}/api/docs`);
+    const page = await fetch(`${base}/api/docs`);
     expect(page.status).toBe(200);
-    const script = await fetch(`${BASE}/api/docs/scalar.js`);
+    const script = await fetch(`${base}/api/docs/scalar.js`);
     expect(script.status).toBe(200);
     expect((await script.arrayBuffer()).byteLength).toBeGreaterThan(100_000);
   });
@@ -104,16 +142,55 @@ describe('built server (dist/main.js)', () => {
     // An idle keep-alive socket would hold server.close() open if shutdown did not close idle connections.
     const keepAlive = new Agent({ keepAlive: true });
     await new Promise<void>((resolve, reject) => {
-      get(`${BASE}/healthz`, { agent: keepAlive }, (res) => {
+      get(`${base}/healthz`, { agent: keepAlive }, (res) => {
         res.resume();
         res.on('end', resolve);
       }).on('error', reject);
     });
     const started = Date.now();
-    child.kill('SIGTERM');
+    child?.kill('SIGTERM');
     const { code, signal } = await exit;
     expect({ code, signal }).toEqual({ code: 0, signal: null });
     expect(Date.now() - started).toBeLessThan(3000);
     expect(output).toContain('shutting down');
+  });
+});
+
+describe('licence file generated by the build', () => {
+  it('has a section for every third-party package that was inlined into dist/', () => {
+    const dist = join(SERVER_DIR, 'dist');
+    const bundled = new Set<string>();
+    for (const file of readdirSync(dist).filter((f) => f.endsWith('.js'))) {
+      const code = readFileSync(join(dist, file), 'utf8');
+      for (const m of code.matchAll(/node_modules\/\.pnpm\/[^/]+\/node_modules\/((?:@[^/]+\/)?[^/]+)/g)) {
+        if (m[1] && !m[1].startsWith('@tooly/')) bundled.add(m[1]);
+      }
+    }
+    const licences = readFileSync(join(dist, 'THIRD_PARTY_LICENSES.txt'), 'utf8');
+    // The ten packages that arrive through @tooly/core and @tooly/tools must be among them.
+    for (const name of [
+      'he',
+      'jose',
+      'lossless-json',
+      'nanoid',
+      'punycode',
+      'tr46',
+      'uint8array-extras',
+      'ulid',
+      'uuid',
+      'yaml',
+    ]) {
+      expect(bundled, `${name} is inlined`).toContain(name);
+    }
+    const missing = [...bundled].filter(
+      (name) => !new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}@\\S+ \\(`, 'm').test(licences),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('also covers piscina and the vendored Scalar bundle', () => {
+    const licences = readFileSync(join(SERVER_DIR, 'dist', 'THIRD_PARTY_LICENSES.txt'), 'utf8');
+    expect(licences).toMatch(/^piscina \(/m);
+    expect(licences).toContain('vendor/scalar/LICENSE');
   });
 });

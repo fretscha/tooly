@@ -63,17 +63,27 @@ export function docsPageHtml(): string {
 
 const VENDOR_DIR = join(SERVER_PACKAGE_DIR, 'vendor', 'scalar');
 
+// Set by tsdown (`define`) from vendor/scalar/VENDORED.json when the server is bundled; undefined when running from
+// source, where the file next to the bundle is the only record.
+declare const __SCALAR_SHA256__: string | undefined;
+const PINNED_SCALAR_SHA256 = typeof __SCALAR_SHA256__ === 'string' ? __SCALAR_SHA256__ : undefined;
+
 /**
  * The standalone browser build is one self-contained file, committed under vendor/scalar so that the server does not
- * install Scalar's whole dependency tree. It is verified against the hash recorded when it was vendored, so a file
- * that was edited or truncated afterwards stops the server instead of being served.
+ * install Scalar's whole dependency tree. In the bundled server its expected SHA-256 is compiled into dist/, so it
+ * does not sit beside the file it protects: this catches a file that was corrupted, truncated or swapped in the image
+ * afterwards. It does not defend against an attacker who can rewrite dist/main.js itself, or against a malicious
+ * bundle that was vendored in the first place (that is what `pnpm vendor:scalar` verifies).
  */
-export function loadScalarBundle(directory: string = VENDOR_DIR): Buffer {
+export function loadScalarBundle(directory: string = VENDOR_DIR, expectedSha256?: string): Buffer {
   const bundle = readFileSync(join(directory, 'standalone.js'));
-  const { sha256 } = JSON.parse(readFileSync(join(directory, 'VENDORED.json'), 'utf8')) as { sha256: string };
+  const expected =
+    expectedSha256 ??
+    PINNED_SCALAR_SHA256 ??
+    (JSON.parse(readFileSync(join(directory, 'VENDORED.json'), 'utf8')) as { sha256: string }).sha256;
   const actual = createHash('sha256').update(bundle).digest('hex');
-  if (actual !== sha256) {
-    throw new Error(`Vendored standalone.js has SHA-256 ${actual}, which does not match VENDORED.json (${sha256}).`);
+  if (actual !== expected) {
+    throw new Error(`Vendored standalone.js has SHA-256 ${actual}, which does not match VENDORED.json (${expected}).`);
   }
   return bundle;
 }
