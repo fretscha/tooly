@@ -1,0 +1,16 @@
+{
+  "name": "@tooly/tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@tooly/core": "workspace:*",
+    "valibot": "^1.5.0"
+  }
+}
