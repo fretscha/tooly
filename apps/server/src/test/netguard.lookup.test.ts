@@ -1,6 +1,14 @@
 import { createServer, connect, type AddressInfo, type LookupFunction } from 'node:net';
+import { connect as tlsConnect } from 'node:tls';
 import { describe, expect, it, vi } from 'vitest';
-import { BlockedAddressError, createGuardedLookup, resolveAllWith, type ResolveAll } from '../netguard/lookup.ts';
+import {
+  assertPublicLiteral,
+  BlockedAddressError,
+  createGuardedLookup,
+  guardedConnectOptions,
+  resolveAllWith,
+  type ResolveAll,
+} from '../netguard/lookup.ts';
 
 type Callback = (
   err: NodeJS.ErrnoException | null,
@@ -59,6 +67,15 @@ describe('createGuardedLookup', () => {
       address: '93.184.216.34',
       family: 4,
     });
+  });
+
+  it("blocks the brief's mixed public + loopback pair", async () => {
+    await expect(
+      lookup(
+        guard(() => Promise.resolve(['93.184.216.34', '127.0.0.1'])),
+        'mixed.test',
+      ),
+    ).rejects.toBeInstanceOf(BlockedAddressError);
   });
 
   it('blocks when ANY answer is non-public (rebinding setup), reporting the first offender', async () => {
@@ -138,7 +155,7 @@ describe('createGuardedLookup', () => {
     expect(outcome.calls).toBe(1);
   });
 
-  it('checks IP literals directly and never passes them to resolveAll', async () => {
+  it('classifies IP literals itself when called directly (Node does NOT call lookup for literal hosts)', async () => {
     const resolveAll = vi.fn<ResolveAll>((h) => Promise.resolve([h]));
     const g = guard(resolveAll);
     await expect(lookup(g, '169.254.169.254')).rejects.toBeInstanceOf(BlockedAddressError);
@@ -162,6 +179,7 @@ describe('createGuardedLookup', () => {
     expect(resolveAll).toHaveBeenCalledTimes(2);
   });
 
+  // hints and order are deliberately ignored: ordering is the resolver's, and nothing here touches getaddrinfo.
   describe('options shapes', () => {
     const answers = ['93.184.216.34', '2606:4700:4700::1111', '8.8.8.8'];
     const g = guard(() => Promise.resolve([...answers]));
@@ -391,5 +409,208 @@ describe('integration with net.connect', () => {
         }),
       );
     }
+  });
+});
+
+describe('createGuardedLookup hardening', () => {
+  it('turns a non-array resolveAll result into ENOTFOUND, not a TypeError', async () => {
+    for (const bad of [undefined, null, '8.8.8.8', 42, { length: 1, 0: '8.8.8.8' }]) {
+      const g = guard((() => Promise.resolve(bad)) as unknown as ResolveAll);
+      expect((await run(g, 'bad.test', {})).err, typeof bad).toMatchObject({
+        code: 'ENOTFOUND',
+      });
+    }
+  });
+
+  it('treats non-string entries as blocked with reason invalid', async () => {
+    const g = guard((() => Promise.resolve(['8.8.8.8', 42])) as unknown as ResolveAll);
+    const { err } = await run(g, 'odd.test', {});
+    expect(err).toBeInstanceOf(BlockedAddressError);
+    expect(err).toMatchObject({ reason: 'invalid' });
+  });
+
+  it('truncates a very long hostname in the error message to 253 characters', async () => {
+    const host = `${'a'.repeat(400)}.test`;
+    const { err } = await run(
+      guard(() => Promise.resolve(['127.0.0.1'])),
+      host,
+      {},
+    );
+    expect(err).toBeInstanceOf(BlockedAddressError);
+    expect(err?.message).toContain('a'.repeat(253));
+    expect(err?.message).not.toContain('a'.repeat(254));
+  });
+
+  describe('timeout', () => {
+    it('fails with ETIMEOUT when resolveAll never settles, once', async () => {
+      vi.useFakeTimers();
+      try {
+        const g = createGuardedLookup(() => new Promise<string[]>(() => undefined), { timeoutMs: 1000 });
+        const callback = vi.fn();
+        (g as unknown as (...a: unknown[]) => void)('slow.test', {}, callback);
+        await vi.advanceTimersByTimeAsync(999);
+        expect(callback).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(5);
+        expect(callback).toHaveBeenCalledTimes(1);
+        expect(callback.mock.calls[0]?.[0]).toMatchObject({ code: 'ETIMEOUT' });
+        await vi.advanceTimersByTimeAsync(10_000);
+        expect(callback).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('defaults to 5000 ms', async () => {
+      vi.useFakeTimers();
+      try {
+        const g = createGuardedLookup(() => new Promise<string[]>(() => undefined));
+        const callback = vi.fn();
+        (g as unknown as (...a: unknown[]) => void)('slow.test', {}, callback);
+        await vi.advanceTimersByTimeAsync(4999);
+        expect(callback).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(2);
+        expect(callback.mock.calls[0]?.[0]).toMatchObject({ code: 'ETIMEOUT' });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('clears the timer once the lookup settles', async () => {
+      vi.useFakeTimers();
+      try {
+        const g = createGuardedLookup(() => Promise.resolve(['8.8.8.8']), { timeoutMs: 1000 });
+        const callback = vi.fn();
+        (g as unknown as (...a: unknown[]) => void)('fast.test', {}, callback);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(callback).toHaveBeenCalledTimes(1);
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+});
+
+describe('assertPublicLiteral', () => {
+  it('throws BlockedAddressError for non-public literals in every spelling Node treats as a literal', () => {
+    for (const host of ['127.0.0.1', '::1', '::ffff:127.0.0.1', '169.254.169.254', 'fe80::1%eth0', '10.0.0.1', '::']) {
+      expect(() => {
+        assertPublicLiteral(host);
+      }, host).toThrow(BlockedAddressError);
+    }
+  });
+
+  it('is a no-op for public literals and for non-literals', () => {
+    for (const host of ['8.8.8.8', '2606:4700:4700::1111', 'example.com', 'localhost', '127.1']) {
+      expect(() => {
+        assertPublicLiteral(host);
+      }, host).not.toThrow();
+    }
+  });
+});
+
+describe('guardedConnectOptions', () => {
+  it('throws synchronously for a non-public IP literal, naming the reason', () => {
+    expect(() => guardedConnectOptions('127.0.0.1', () => Promise.resolve([]))).toThrow(BlockedAddressError);
+    try {
+      guardedConnectOptions('::ffff:127.0.0.1', () => Promise.resolve([]));
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toMatchObject({ code: 'EBLOCKED', reason: 'ipv4Mapped-embedded-loopback' });
+    }
+  });
+
+  it('returns the canonical form of a public literal and a lookup', () => {
+    const options = guardedConnectOptions('2606:4700:4700:0:0:0:0:1111', () => Promise.resolve([]));
+    expect(options.host).toBe('2606:4700:4700::1111');
+    expect(typeof options.lookup).toBe('function');
+    expect(guardedConnectOptions('8.8.8.8', () => Promise.resolve([])).host).toBe('8.8.8.8');
+  });
+
+  it('returns a hostname unchanged, with a lookup that vets it', async () => {
+    const options = guardedConnectOptions('example.com', () => Promise.resolve(['93.184.216.34']));
+    expect(options.host).toBe('example.com');
+    await expect(lookup(options.lookup, 'example.com')).resolves.toMatchObject({ address: '93.184.216.34' });
+  });
+
+  it('rejects empty and non-string hosts', () => {
+    expect(() => guardedConnectOptions('', () => Promise.resolve([]))).toThrow(TypeError);
+    expect(() => guardedConnectOptions(undefined as unknown as string, () => Promise.resolve([]))).toThrow(TypeError);
+  });
+
+  it('passes timeoutMs through to the lookup', async () => {
+    vi.useFakeTimers();
+    try {
+      const { lookup: fn } = guardedConnectOptions('slow.test', () => new Promise<string[]>(() => undefined), {
+        timeoutMs: 50,
+      });
+      const callback = vi.fn();
+      (fn as unknown as (...a: unknown[]) => void)('slow.test', {}, callback);
+      await vi.advanceTimersByTimeAsync(60);
+      expect(callback.mock.calls[0]?.[0]).toMatchObject({ code: 'ETIMEOUT' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('integration: literal hosts bypass lookup, guardedConnectOptions closes that gap', () => {
+  async function withListener(body: (port: number, seen: string[]) => Promise<void>) {
+    const seen: string[] = [];
+    const server = createServer((socket) => {
+      seen.push('connection');
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    try {
+      await body((server.address() as AddressInfo).port, seen);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(seen).toEqual([]);
+    } finally {
+      await new Promise<void>((resolve) =>
+        server.close(() => {
+          resolve();
+        }),
+      );
+    }
+  }
+
+  const noResolve: ResolveAll = () => Promise.resolve([]);
+
+  it('net.connect with loopback literals never gets as far as a socket', async () => {
+    await withListener((port) => {
+      for (const host of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) {
+        expect(() => connect({ port, ...guardedConnectOptions(host, noResolve) }), host).toThrow(BlockedAddressError);
+      }
+      return Promise.resolve();
+    });
+  });
+
+  it('tls.connect with loopback literals never gets as far as a socket', async () => {
+    await withListener((port) => {
+      for (const host of ['127.0.0.1', '::1', '::ffff:127.0.0.1']) {
+        expect(() => tlsConnect({ port, ...guardedConnectOptions(host, noResolve) }), host).toThrow(
+          BlockedAddressError,
+        );
+      }
+      return Promise.resolve();
+    });
+  });
+
+  it('a hostname resolving to 127.0.0.1 fails with EBLOCKED via the lookup (net and tls)', async () => {
+    await withListener(async (port) => {
+      const options = (): ReturnType<typeof guardedConnectOptions> & { port: number } => ({
+        port,
+        ...guardedConnectOptions('rebind.test', () => Promise.resolve(['127.0.0.1'])),
+      });
+      const failures = await Promise.all([
+        new Promise<Error>((resolve) => connect(options()).once('error', resolve)),
+        new Promise<Error>((resolve) => tlsConnect(options()).once('error', resolve)),
+      ]);
+      for (const error of failures) {
+        expect(error).toBeInstanceOf(BlockedAddressError);
+        expect(error).toMatchObject({ code: 'EBLOCKED' });
+      }
+    });
   });
 });

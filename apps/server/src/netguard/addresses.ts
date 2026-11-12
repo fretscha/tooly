@@ -1,8 +1,13 @@
+import { isIP } from 'node:net';
 import ipaddr from 'ipaddr.js';
 
 export interface AddressClassification {
   public: boolean;
-  /** The matched range (`loopback`, `private`, `nat64-embedded-private`, ...), `unicast` when public, `invalid` for junk. */
+  /**
+   * Why the verdict fell this way. Blocked: the matched range (`loopback`, `private`, `nat64-embedded-private`, ...),
+   * `not-global-unicast` or `invalid` for junk. Public: `unicast`, or the wrapper name (`nat64`, `6to4`, `ipv4Mapped`,
+   * `ipv4Compatible`, `isatap`) when the address is public because the IPv4 address inside it is.
+   */
   reason: string;
 }
 
@@ -17,6 +22,10 @@ const NAT64_WELL_KNOWN = ipaddr.IPv6.parseCIDR('64:ff9b::/96');
 // Deprecated IPv4-compatible addresses: the library only recognises the dotted spelling (as IPv4-mapped), so the
 // hex spelling `::7f00:1` would otherwise look like plain unicast.
 const IPV4_COMPATIBLE = ipaddr.IPv6.parseCIDR('::/96');
+
+// RFC 4291: only 2000::/3 is global unicast. Everything outside it that the library's range table does not name
+// (NAT64 network-specific prefixes, fe00::, 100::1:0:0:0:0, ::1:7f00:1, ...) is refused instead of trusted by omission.
+const GLOBAL_UNICAST = ipaddr.IPv6.parseCIDR('2000::/3');
 
 function embedded(wrapper: string, octets: number[]): AddressClassification {
   const inner = classifyIPv4(new ipaddr.IPv4(octets));
@@ -37,10 +46,16 @@ function classifyIPv6(addr: ipaddr.IPv6): AddressClassification {
   switch (range) {
     case 'unicast':
       if (addr.match(IPV4_COMPATIBLE)) return embedded('ipv4Compatible', bytes.slice(12, 16));
+      if (!addr.match(GLOBAL_UNICAST)) return { public: false, reason: 'not-global-unicast' };
+      // ISATAP interface identifier (RFC 5214): 0000:5efe or 0200:5efe followed by the IPv4 address a host tunnels to.
+      if ((addr.parts[4] === 0 || addr.parts[4] === 0x200) && addr.parts[5] === 0x5efe) {
+        return embedded('isatap', bytes.slice(12, 16));
+      }
       return PUBLIC;
     case 'ipv4Mapped':
       return embedded('ipv4Mapped', bytes.slice(12, 16));
     case 'rfc6052':
+      // A NAT64 gateway forwards 64:ff9b::/96 to the embedded IPv4 host, so it is exactly as public as that host.
       // 64:ff9b::/96 embeds an IPv4 address; the local-use 64:ff9b:1::/48 prefix is operator-defined, so it never is public.
       return addr.match(NAT64_WELL_KNOWN)
         ? embedded('nat64', bytes.slice(12, 16))
@@ -58,7 +73,9 @@ function classifyIPv6(addr: ipaddr.IPv6): AddressClassification {
  * as a canonical IP literal and lands in global unicast space (after unwrapping embedded IPv4) is public.
  */
 export function classifyAddress(ip: string): AddressClassification {
-  if (typeof ip !== 'string' || ip === '') return INVALID;
+  // Node's own inet_pton is the strict gate: ipaddr.js parseInt()s dotted tails, so "::ffff:0177.0.0.1" would parse
+  // as 177.0.0.1 although inet_aton-style readers see 127.0.0.1. Whatever Node rejects is never classified.
+  if (typeof ip !== 'string' || ip === '' || isIP(ip) === 0) return INVALID;
   try {
     if (ip.includes(':')) {
       // ipaddr.js accepts zone ids ("fe80::1%eth0"); a zone only matters for link-local, which is never public anyway,

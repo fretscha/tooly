@@ -172,6 +172,33 @@ describe('isPublicAddress', () => {
     });
   });
 
+  describe('only global unicast 2000::/3 is public (after unwrapping non-global wrappers)', () => {
+    // [address, expected verdict, expected reason]
+    const table: Array<[string, boolean, string]> = [
+      ['2600::5efe:7f00:1', false, 'isatap-embedded-loopback'],
+      ['2600:0:0:0:0200:5efe:a9fe:a9fe', false, 'isatap-embedded-linkLocal'],
+      ['2600:0:0:0:0:5efe:808:808', true, 'isatap'],
+      ['2600:0:0:0:200:5efe:808:808', true, 'isatap'],
+      ['64:ff9b:0:1::7f00:1', false, 'not-global-unicast'],
+      ['64:ff9b:7f00:1::', false, 'not-global-unicast'],
+      ['64:ff9b:2::7f00:1', false, 'not-global-unicast'],
+      ['fe00::', false, 'not-global-unicast'],
+      ['100::1:0:0:0:0', false, 'not-global-unicast'],
+      ['::1:7f00:1', false, 'not-global-unicast'],
+      ['1::7f00:1', false, 'not-global-unicast'],
+      ['4000::1', false, 'not-global-unicast'],
+      ['3fff::1', false, 'reserved'],
+      // NAT64 well-known prefix keeps inheriting the embedded address: a gateway forwards to that IPv4 host.
+      ['64:ff9b::808:808', true, 'nat64'],
+      ['2606:4700:4700::1111', true, 'unicast'],
+    ];
+    for (const [ip, verdict, reason] of table) {
+      it(`${ip} is ${verdict ? 'public' : 'blocked'} (${reason})`, () => {
+        expect(classifyAddress(ip)).toEqual({ public: verdict, reason });
+      });
+    }
+  });
+
   describe('input hygiene', () => {
     const rejected: Record<string, string> = {
       'short IPv4': '127.1',
@@ -197,6 +224,13 @@ describe('isPublicAddress', () => {
       'out-of-range octet': '256.1.1.1',
       hostname: 'example.com',
       'too many groups': '1:2:3:4:5:6:7:8:9',
+      // ipaddr.js parseInt()s a dotted tail, so these used to parse; Node's own isIP() rejects them all.
+      'mapped with octal-looking octet': '::ffff:0177.0.0.1',
+      'compatible with octal-looking octet': '::0177.0.0.1',
+      'NAT64 with octal-looking octet': '64:ff9b::0177.0.0.1',
+      'mapped with hex octet': '::ffff:0x08.8.8.8',
+      'mapped with leading zero': '::ffff:08.8.8.8',
+      'mapped with over-padded octet': '::ffff:00127.0.0.1',
     };
     for (const [name, ip] of Object.entries(rejected)) {
       it(`rejects ${name}`, () => {
@@ -255,6 +289,7 @@ function encodings(octets: number[]) {
   const lo = hex16(c * 256 + d);
   return {
     mapped: `::ffff:${hi}:${lo}`,
+    compatible: `::${hi}:${lo}`,
     mappedDotted: `::ffff:${octets.join('.')}`,
     nat64: `64:ff9b::${hi}:${lo}`,
     sixToFour: `2002:${hi}:${lo}::`,
@@ -311,6 +346,7 @@ describe('isPublicAddress properties', () => {
         const expected = isPublicAddress(octets.join('.'));
         const e = encodings(octets);
         expect(isPublicAddress(e.mapped)).toBe(expected);
+        expect(isPublicAddress(e.compatible)).toBe(expected);
         expect(isPublicAddress(e.mappedDotted)).toBe(expected);
         expect(isPublicAddress(e.nat64)).toBe(expected);
         expect(isPublicAddress(e.sixToFour)).toBe(expected);
