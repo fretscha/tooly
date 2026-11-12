@@ -1,4 +1,5 @@
 import { expect, test } from '../fixtures.ts';
+import { httpErrorLog } from '../support/logs.ts';
 
 test.describe('plain static host, no server', () => {
   test('the home page loads without the DNS tool', async ({ page, site }) => {
@@ -52,9 +53,9 @@ test.describe('plain static host, no server', () => {
     expect(all.filter((entry) => entry.method !== 'GET').map((entry) => `${entry.method} ${entry.url}`)).toEqual([]);
   });
 
-  test('an unknown path gets the 404 page', async ({ page, site, relax }) => {
+  test('an unknown path gets the 404 page', async ({ page, site, relax, baseURL }) => {
     relax.consoleError(
-      /Failed to load resource: the server responded with a status of 404/,
+      httpErrorLog(404, new URL(site.path('/no-such-page'), baseURL).href),
       'the browser logs the intentional 404 of the page under test',
     );
     const response = await page.goto(site.path('/no-such-page'));

@@ -71,10 +71,12 @@ export const drivers: Record<string, Driver> = {
       return page.getByRole('region', { name: 'Decoded file' });
     }
     const data = example['data'];
+    // An example that is not bytes would upload an empty file and still "work"; refuse it instead.
+    if (!(data instanceof Uint8Array)) throw new Error('the file-base64 encode example must be a Uint8Array');
     await page.locator('#tool-root input[type="file"]').setInputFiles({
       name: 'example.bin',
       mimeType: text(example['mime']),
-      buffer: Buffer.from(data instanceof Uint8Array ? data : []),
+      buffer: Buffer.from(data),
     });
     if (example['dataUri'] === true) await page.getByRole('checkbox', { name: /^Output a data URI/ }).check();
     return page.getByLabel('Output', { exact: true });

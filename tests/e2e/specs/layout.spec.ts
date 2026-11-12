@@ -1,6 +1,7 @@
 import { registry } from '@tooly/tools';
 import { expect, pasteValue, test, type Page } from '../fixtures.ts';
 import { outputText } from '../drivers.ts';
+import { httpErrorLog } from '../support/logs.ts';
 
 test.use({ viewport: { width: 375, height: 700 } });
 
@@ -59,12 +60,14 @@ test.describe('narrow screens: no sideways scrolling', () => {
     });
   }
 
-  test('the not-found page', async ({ page, site, relax }) => {
+  test('the not-found page', async ({ page, site, relax, baseURL }) => {
     relax.consoleError(
-      /Failed to load resource: the server responded with a status of 404/,
+      httpErrorLog(
+        404,
+        new URL(site.path('/a-very-long-and-unknown-page-name-that-does-not-exist-anywhere'), baseURL).href,
+      ),
       'the browser logs the intentional 404 of the page under test',
     );
-    test.skip(site.kind === 'static', 'the static project has no layout spec');
     await page.goto(site.path('/a-very-long-and-unknown-page-name-that-does-not-exist-anywhere'));
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expectNoHorizontalScroll(page);

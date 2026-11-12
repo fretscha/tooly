@@ -1,15 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { REPO_ROOT, STATIC_DIST } from './env.ts';
+import { REPO_ROOT, staticDist } from './env.ts';
 
 /** Builds apps/web for a plain static host (BASE_PATH=/) into STATIC_DIST, never into the shared apps/web/dist. */
-rmSync(STATIC_DIST, { recursive: true, force: true });
+const outDir = staticDist();
+rmSync(outDir, { recursive: true, force: true });
 const webDir = join(REPO_ROOT, 'apps', 'web');
 const env = { ...process.env, BASE_PATH: '/', ASTRO_TELEMETRY_DISABLED: '1' };
 for (const [command, args] of [
   ['pnpm', ['run', 'paraglide']],
-  ['pnpm', ['exec', 'astro', 'build', '--outDir', STATIC_DIST]],
+  ['pnpm', ['exec', 'astro', 'build', '--outDir', outDir]],
 ] as const) {
   const result = spawnSync(command, args, { cwd: webDir, env, stdio: 'inherit' });
   if (result.status !== 0) {
@@ -17,5 +18,5 @@ for (const [command, args] of [
     process.exit(result.status ?? 1);
   }
 }
-const check = spawnSync('node', ['scripts/check-build.ts', STATIC_DIST, '--base='], { cwd: webDir, stdio: 'inherit' });
+const check = spawnSync('node', ['scripts/check-build.ts', outDir, '--base='], { cwd: webDir, stdio: 'inherit' });
 if (check.status !== 0) process.exit(check.status ?? 1);

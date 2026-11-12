@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
-import { HOST, PORTS, STATIC_DIST } from './env.ts';
+import { HOST, PORTS, staticDist } from './env.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -13,7 +13,7 @@ const TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-const root = resolve(process.argv[2] ?? STATIC_DIST);
+const root = resolve(process.argv[2] ?? staticDist());
 
 /** Maps a URL path to a file the way GitHub Pages or Netlify do: "/" is index.html, "/x" is x.html. No redirects. */
 function candidates(pathname: string): string[] {

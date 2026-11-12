@@ -15,7 +15,7 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "test": "vitest run",
     "build": "pnpm -r --if-present build",
-    "e2e": "pnpm --filter @tooly/e2e --if-present test",
+    "e2e": "pnpm build && pnpm --filter @tooly/e2e test",
     "openapi:write": "node scripts/write-openapi.ts",
     "vendor:scalar": "node scripts/vendor-scalar.ts"
   },

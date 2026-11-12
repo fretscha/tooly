@@ -1,4 +1,5 @@
 import { expect, test } from '../fixtures.ts';
+import { httpErrorLog } from '../support/logs.ts';
 
 test.skip(({ site }) => site.kind !== 'subpath', 'the base path only exists in the subpath project');
 
@@ -57,9 +58,9 @@ test.describe('served under /tools', () => {
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
   });
 
-  test('the 404 page keeps its links under the base path', async ({ page, site, relax }) => {
+  test('the 404 page keeps its links under the base path', async ({ page, site, relax, baseURL }) => {
     relax.consoleError(
-      /Failed to load resource: the server responded with a status of 404/,
+      httpErrorLog(404, new URL(site.path('/no-such-tool'), baseURL).href),
       'the browser logs the intentional 404 of the page under test',
     );
     const response = await page.goto(site.path('/no-such-tool'));

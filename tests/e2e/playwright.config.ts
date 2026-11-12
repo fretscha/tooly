@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import type { SiteOptions } from './fixtures.ts';
-import { HOST, PORTS, REPO_ROOT, SUBPATH_BASE, WEB_DIST } from './support/env.ts';
+import { HOST, PORTS, REPO_ROOT, SUBPATH_BASE, WEB_DIST, ensureStaticDist } from './support/env.ts';
 
 // Fail fast, before any server starts: the two tooly servers serve the existing build and never build it themselves.
 if (!existsSync(join(WEB_DIST, 'index.html'))) {
@@ -13,8 +13,12 @@ if (!existsSync(join(WEB_DIST, 'index.html'))) {
  * Every setting the server reads is listed so that a value left in the developer's shell (PORT, BASE_PATH, API_TOKENS,
  * ...) cannot leak into a test server: the server treats an empty value as "not set".
  */
+// Skipped for `playwright test --list`, which starts nothing and runs no teardown.
+if (!process.argv.includes('--list')) ensureStaticDist();
+
 const SERVER_VARIABLES = [
   'PORT',
+  'HOST',
   'BASE_PATH',
   'WEB_ROOT',
   'SERVER_TOOLS',
@@ -51,6 +55,7 @@ const toolyServer = (port: number, settings: Record<string, string>) => ({
   timeout: 30_000,
   env: serverEnv({
     PORT: String(port),
+    HOST,
     WEB_ROOT: WEB_DIST,
     RATE_LIMIT_PER_MIN: '100000',
     LOG_LEVEL: 'warn',
@@ -71,7 +76,8 @@ export default defineConfig<SiteOptions>({
   testDir: '.',
   outputDir: 'test-results',
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report' }]],
-  retries: process.env['CI'] ? 1 : 0,
+  // Never retry: a test that needs a second attempt is a flaky test and has to be fixed.
+  retries: 0,
   // Two workers keep the two servers and their worker-thread pools from starving each other (the performance
   // guards measure responsiveness).
   workers: 2,
@@ -80,7 +86,7 @@ export default defineConfig<SiteOptions>({
   globalTeardown: './global-teardown.ts',
   expect: { timeout: 10_000 },
   use: {
-    trace: 'on-first-retry',
+    trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     ...(executablePath ? { launchOptions: { executablePath } } : {}),
   },
@@ -107,7 +113,7 @@ export default defineConfig<SiteOptions>({
     },
     {
       name: 'static',
-      testMatch: ['**/specs/aliases.spec.ts', '**/specs/static.spec.ts'],
+      testMatch: ['**/specs/aliases.spec.ts', '**/specs/static.spec.ts', '**/specs/fixture.spec.ts'],
       use: {
         ...devices['Desktop Chrome'],
         baseURL: `http://${HOST}:${String(PORTS.static)}`,

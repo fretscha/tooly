@@ -1,3 +1,4 @@
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,20 @@ export const WEB_DIST = join(REPO_ROOT, 'apps', 'web', 'dist');
 export const SERVER_ENTRY = join(REPO_ROOT, 'apps', 'server', 'src', 'main.ts');
 
 /**
- * The static-host build lives outside the repository so a failed run cannot leave files in the working tree.
- * Always rebuilt: it takes seconds and a stale copy could hide a regression.
+ * The static-host build lives in a fresh temporary directory outside the repository, so a failed run cannot leave
+ * files in the working tree and two runs cannot share a stale build. The path travels in the environment: Playwright
+ * loads the config in the main process and in every worker, and the build, the server and the teardown inherit it.
  */
-export const STATIC_DIST = join(tmpdir(), 'tooly-e2e-static-dist');
+export function ensureStaticDist(): string {
+  const existing = process.env['E2E_STATIC_DIST'];
+  if (existing) return existing;
+  const created = mkdtempSync(join(tmpdir(), 'tooly-e2e-static-'));
+  process.env['E2E_STATIC_DIST'] = created;
+  return created;
+}
+
+export function staticDist(): string {
+  const path = process.env['E2E_STATIC_DIST'];
+  if (!path) throw new Error('[e2e] E2E_STATIC_DIST is not set; the static host directory is created by the config');
+  return path;
+}

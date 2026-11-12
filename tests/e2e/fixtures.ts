@@ -1,4 +1,7 @@
 import { expect, test as base, type Page } from '@playwright/test';
+import { attachMonitor, type Monitor, type RecordedRequest, type Relax } from './support/monitor.ts';
+
+export type { RecordedRequest, Relax };
 
 export type SiteKind = 'root' | 'subpath' | 'static';
 
@@ -7,22 +10,6 @@ export interface SiteOptions {
   /** "" or "/tools". */
   basePath: string;
   siteKind: SiteKind;
-}
-
-export interface RecordedRequest {
-  method: string;
-  url: string;
-  origin: string;
-  pathname: string;
-  resourceType: string;
-}
-
-interface CspViolation {
-  documentURI: string;
-  blockedURI: string;
-  violatedDirective: string;
-  effectiveDirective: string;
-  sourceFile: string;
 }
 
 export interface Site {
@@ -39,30 +26,6 @@ export interface Site {
   gotoHome(locale?: 'de'): Promise<void>;
 }
 
-/**
- * Every default check can be relaxed for one test, but only by calling one of these with a reason that says why the
- * product is expected to behave differently there. The reason is kept in the test annotations.
- */
-export interface Relax {
-  crossOriginRequests(reason: string): void;
-  requestsOutsideBase(reason: string): void;
-  consoleError(pattern: RegExp, reason: string): void;
-  /** Tolerates violations of one blocked resource (for example "eval"); any other violation still fails the test. */
-  cspViolation(blockedURI: string, reason: string): void;
-}
-
-interface Monitor {
-  requests: RecordedRequest[];
-  relax: Relax;
-}
-
-declare global {
-  interface Window {
-    __cspViolations?: CspViolation[];
-    __toolyReportCsp?: (violation: CspViolation) => void;
-  }
-}
-
 export const test = base.extend<
   SiteOptions & { monitor: Monitor; requests: () => RecordedRequest[]; relax: Relax; site: Site }
 >({
@@ -70,102 +33,16 @@ export const test = base.extend<
   siteKind: ['root', { option: true }],
 
   // Runs for every test of every spec (auto): CSP violations, console errors, uncaught page errors and the
-  // same-origin / inside-the-base-path rule for every request are all failures unless a test relaxed them.
+  // same-origin / inside-the-base-path / GET-only rule for every request are all failures unless a test relaxed them.
   monitor: [
     async ({ context, baseURL, basePath }, use, testInfo) => {
-      const origin = new URL(baseURL ?? 'http://127.0.0.1').origin;
-      const violations: CspViolation[] = [];
-      const consoleErrors: string[] = [];
-      const pageErrors: string[] = [];
-      const requests: RecordedRequest[] = [];
-      const allowedConsole: RegExp[] = [];
-      const allowedViolations: string[] = [];
-      // An object, not two lets: TypeScript cannot see assignments made inside the relax callbacks.
-      const allowed = { crossOrigin: false, outsideBase: false };
-
-      const relax: Relax = {
-        crossOriginRequests(reason) {
-          allowed.crossOrigin = true;
-          testInfo.annotations.push({ type: 'relaxed: cross-origin requests', description: reason });
-        },
-        requestsOutsideBase(reason) {
-          allowed.outsideBase = true;
-          testInfo.annotations.push({ type: 'relaxed: requests outside the base path', description: reason });
-        },
-        cspViolation(blockedURI, reason) {
-          allowedViolations.push(blockedURI);
-          testInfo.annotations.push({ type: 'relaxed: CSP violation', description: `${blockedURI}: ${reason}` });
-        },
-        consoleError(pattern, reason) {
-          allowedConsole.push(pattern);
-          testInfo.annotations.push({ type: 'relaxed: console error', description: `${String(pattern)}: ${reason}` });
-        },
-      };
-
-      // The binding survives navigations; window.__cspViolations is the per-document copy.
-      await context.exposeBinding('__toolyReportCsp', (_source, violation: CspViolation) => {
-        violations.push(violation);
+      const monitor = await attachMonitor(context, {
+        baseURL: baseURL ?? 'http://127.0.0.1',
+        basePath,
+        onRelax: (kind, reason) => testInfo.annotations.push({ type: `relaxed: ${kind}`, description: reason }),
       });
-      await context.addInitScript(() => {
-        window.__cspViolations = [];
-        window.addEventListener('securitypolicyviolation', (event) => {
-          const violation = {
-            documentURI: event.documentURI,
-            blockedURI: event.blockedURI,
-            violatedDirective: event.violatedDirective,
-            effectiveDirective: event.effectiveDirective,
-            sourceFile: event.sourceFile,
-          };
-          window.__cspViolations?.push(violation);
-          window.__toolyReportCsp?.(violation);
-        });
-      });
-
-      context.on('console', (message) => {
-        if (message.type() === 'error') consoleErrors.push(`${message.text()} (${message.location().url})`);
-      });
-      context.on('weberror', (webError) => {
-        pageErrors.push(webError.error().message);
-      });
-      context.on('request', (request) => {
-        const url = new URL(request.url());
-        requests.push({
-          method: request.method(),
-          url: request.url(),
-          origin: url.origin,
-          pathname: url.pathname,
-          resourceType: request.resourceType(),
-        });
-      });
-
-      await use({ requests, relax });
-
-      expect(
-        violations.filter((violation) => !allowedViolations.includes(violation.blockedURI)),
-        'Content-Security-Policy violations',
-      ).toEqual([]);
-      expect(pageErrors, 'uncaught page errors').toEqual([]);
-      expect(
-        consoleErrors.filter((text) => !allowedConsole.some((pattern) => pattern.test(text))),
-        'console errors',
-      ).toEqual([]);
-
-      // data: and blob: URLs never touch the network.
-      const network = requests.filter((request) => /^https?:$/.test(new URL(request.url).protocol));
-      if (!allowed.crossOrigin) {
-        expect(
-          network.filter((request) => request.origin !== origin).map((request) => request.url),
-          `requests to origins other than ${origin}`,
-        ).toEqual([]);
-      }
-      if (basePath !== '' && !allowed.outsideBase) {
-        expect(
-          network
-            .filter((request) => request.pathname !== basePath && !request.pathname.startsWith(`${basePath}/`))
-            .map((request) => request.url),
-          `requests outside ${basePath}/`,
-        ).toEqual([]);
-      }
+      await use(monitor);
+      expect(monitor.problems(), 'the page broke a default rule').toEqual([]);
     },
     { auto: true },
   ],

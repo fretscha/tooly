@@ -15,11 +15,10 @@ test.describe('HTTP API (API_ENABLED, API_AUTH=none)', () => {
     expect(Object.keys(document.paths ?? {}).some((path) => path.endsWith('/codec/encode'))).toBe(true);
   });
 
-  // The Scalar bundle vendored for /api/docs contains zod 4's JIT probe, `try { Function('') } catch {}`. The docs
-  // policy has no 'unsafe-eval', so every load reports one script-src violation for "eval" (zod then falls back to
-  // its non-eval path and nothing breaks). Removing the violation means either allowing 'unsafe-eval' on the docs
-  // page or patching the vendored bundle; both are decisions for the maintainers, so the strict test below stays
-  // fixme and the test after it pins everything else, including that this is the ONLY violation.
+  // Why one violation is expected: the Scalar bundle vendored for /api/docs contains zod 4's feature probe
+  // `try { Function('') } catch {}` (JIT detection). The docs policy has no 'unsafe-eval' and the vendored bundle is
+  // not patched, so every load reports exactly one script-src violation for "eval"; the probe is caught and zod falls
+  // back to its non-eval path, so nothing breaks. The test pins that this is the ONLY violation.
   async function openDocsAndSendEncodeRequest(page: Page): Promise<void> {
     const response = await page.goto('/api/docs');
     const policy = response?.headers()['content-security-policy'] ?? '';
@@ -42,17 +41,12 @@ test.describe('HTTP API (API_ENABLED, API_AUTH=none)', () => {
     await expect(page.getByTestId('response-body-raw')).toContainText('aMOpbGxvIPCfkYs=');
   }
 
-  test('/api/docs renders and sends a test request without any CSP violation', async ({ page }) => {
-    test.fixme(true, "Scalar's bundled zod probes eval and the docs CSP forbids it; see the comment above");
-    await openDocsAndSendEncodeRequest(page);
-    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
-  });
-
   test('/api/docs renders; its test request stays on this origin; the only violation is the eval probe', async ({
     page,
     requests,
     relax,
   }) => {
+    relax.nonGetRequests('the docs page sends the example request as a POST to /api/v1/codec/encode');
     relax.cspViolation('eval', "zod's `Function('')` feature probe inside the vendored Scalar bundle");
     await openDocsAndSendEncodeRequest(page);
 

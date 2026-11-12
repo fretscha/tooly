@@ -30,7 +30,8 @@ test.describe('every registry tool', () => {
     });
 
     for (const mode of tool.modes) {
-      test(`${tool.slug}/${mode.id}: the example produces output`, async ({ page, site }) => {
+      test(`${tool.slug}/${mode.id}: the example produces output`, async ({ page, site, relax }) => {
+        if (mode.runsOn === 'server') relax.nonGetRequests('server-side modes are POSTed to /internal/tools/...');
         test.skip(mode.runsOn === 'server' && !serverToolsOn(site.kind), 'server-side modes need SERVER_TOOLS');
         const driver = drivers[tool.slug];
         expect(driver, `driver for ${tool.slug}`).toBeDefined();
