@@ -1,5 +1,11 @@
 import { CompactSign, exportJWK, exportPKCS8, exportSPKI, generateKeyPair } from 'jose';
 import { describe, expect, it } from 'vitest';
+import {
+  OVERSIZED_RSA_PRIVATE_JWK,
+  OVERSIZED_RSA_PRIVATE_PEM,
+  OVERSIZED_RSA_PUBLIC_JWK,
+  OVERSIZED_RSA_PUBLIC_PEM,
+} from './fixtures/oversizedRsaKey.ts';
 import { decodeJwt, signJwt, verifyJwt, type JwtAlg } from './jwt.ts';
 
 const now = new Date(1_700_000_000_000);
@@ -227,21 +233,18 @@ describe('verifyJwt security', () => {
   });
 
   describe('RSA keys above 8192 bits', () => {
-    // Real 8200-bit keys: a hand-built key would not import as a private key.
-    it('are invalid-key for sign and verify', { timeout: 60_000 }, async () => {
-      const pair = await crypto.subtle.generateKey(
-        { name: 'RSASSA-PKCS1-v1_5', modulusLength: 8200, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
-        true,
-        ['sign', 'verify'],
-      );
-      const privatePem = await exportPKCS8(pair.privateKey);
-      const publicPem = await exportSPKI(pair.publicKey);
-      await expect(signJwt({ payload: {}, key: privatePem, alg: 'RS256' })).rejects.toMatchObject({
-        code: 'invalid-key',
-      });
-      await expect(verifyJwt({ token: await rs256Token(), key: publicPem, now })).rejects.toMatchObject({
-        code: 'invalid-key',
-      });
+    // A committed 8200-bit test key: generating one at test time takes seconds.
+    it('are invalid-key for sign, as PEM and as JWK', async () => {
+      for (const key of [OVERSIZED_RSA_PRIVATE_PEM, OVERSIZED_RSA_PRIVATE_JWK]) {
+        await expect(signJwt({ payload: {}, key, alg: 'RS256' })).rejects.toMatchObject({ code: 'invalid-key' });
+      }
+    });
+
+    it('are invalid-key for verify, as PEM and as JWK', async () => {
+      const token = await rs256Token();
+      for (const key of [OVERSIZED_RSA_PUBLIC_PEM, OVERSIZED_RSA_PUBLIC_JWK]) {
+        await expect(verifyJwt({ token, key, now })).rejects.toMatchObject({ code: 'invalid-key' });
+      }
     });
   });
 
