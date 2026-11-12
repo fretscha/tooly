@@ -12,3 +12,4 @@ export {
 } from './ids/ids.ts';
 export { JWT_ALGS, decodeJwt, signJwt, verifyJwt, type JwtAlg, type VerifyResult } from './jwt/jwt.ts';
 export { decodeFile, encodeFile } from './filebase64/filebase64.ts';
+export { lookupDns, normalizeDnsName, type DnsLookupError, type DnsLookupResult } from './dns/dns.ts';
