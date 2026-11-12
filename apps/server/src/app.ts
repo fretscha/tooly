@@ -16,6 +16,8 @@ export interface AppDeps {
   deps: Deps;
   pool: WorkerPool;
   logger: Logger;
+  /** The registry the OpenAPI document is generated from. Defaults to `registry`; tests with fixture modes that have no JSON form pass a reduced one. */
+  documentRegistry?: Registry;
   /** Called with the base-path sub-app before the catch-all 404; later tasks and tests add routes here. */
   extend?: (base: Hono) => void;
 }

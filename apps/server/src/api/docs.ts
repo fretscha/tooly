@@ -1,0 +1,143 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import type { Context, Hono, MiddlewareHandler } from 'hono';
+import type { AppEnv } from '../app.ts';
+import { problem } from '../problem.ts';
+import type { OpenApiDocument } from './openapi.ts';
+
+/**
+ * Scalar renders the page into the DOM and injects one <style> element at runtime, hence 'unsafe-inline' for styles
+ * only. Scripts are limited to this origin and there is no eval, so a compromised document cannot run code.
+ */
+export const DOCS_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+const BUNDLE_CACHE_CONTROL = 'public, max-age=3600';
+
+// Everything in Scalar that would contact a third party is switched off here, because the CSP alone is not the
+// policy: a request that CSP blocks would still show up as a console error and as a broken feature.
+const SCALAR_CONFIGURATION = {
+  // Anonymous usage statistics sent to Scalar.
+  telemetry: false,
+  // Fonts would be loaded from fonts.scalar.com; the system font stack is used instead.
+  withDefaultFonts: false,
+  // "Try it" requests would otherwise be relayed through proxy.scalar.com. Empty means: call this server directly.
+  proxyUrl: '',
+  // Scalar's hosted AI agent and MCP generator talk to Scalar's cloud.
+  agent: { disabled: true },
+  mcp: { disabled: true },
+  // Links to Scalar's dashboard and registry.
+  showDeveloperTools: 'never',
+  hideClientButton: true,
+  // A bearer token typed into "try it" must not be written to localStorage.
+  persistAuth: false,
+} as const;
+
+function escapeAttribute(value: string): string {
+  return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
+}
+
+/**
+ * Relative URLs resolve against /api/docs, so the page works under any base path without knowing it. There is no
+ * inline script or style: the options travel in a data attribute that Scalar reads from the element.
+ */
+export function docsPageHtml(): string {
+  const configuration = escapeAttribute(JSON.stringify(SCALAR_CONFIGURATION));
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tooly API</title>
+  </head>
+  <body>
+    <script id="api-reference" type="application/json" data-url="v1/openapi.json" data-configuration="${configuration}"></script>
+    <script src="docs/scalar.js"></script>
+  </body>
+</html>
+`;
+}
+
+/**
+ * The standalone browser build is a single self-contained file. The package's export map hides it, so it is found
+ * next to the main entry.
+ */
+export function loadScalarBundle(): Buffer {
+  // NOTE(bundling): this reads a file from node_modules at startup. When the server is bundled for Docker,
+  // @scalar/api-reference/dist/browser/standalone.js must be shipped alongside the bundle.
+  const mainEntry = createRequire(import.meta.url).resolve('@scalar/api-reference');
+  return readFileSync(join(dirname(mainEntry), 'browser/standalone.js'));
+}
+
+/** The version shown in the served document; the snapshot is written from the same package.json. */
+export function serverVersion(): string {
+  // NOTE(bundling): like the Scalar bundle, this needs apps/server/package.json at its relative location, or a
+  // build-time replacement, once the server is bundled for Docker.
+  const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+    version: string;
+  };
+  return manifest.version;
+}
+
+/** True when an If-None-Match header lists the tag (weak comparison, as RFC 9110 requires for GET). */
+function matchesEtag(header: string | undefined, etag: string): boolean {
+  if (header === undefined) return false;
+  if (header.trim() === '*') return true;
+  return header.split(',').some((candidate) => candidate.trim().replace(/^W\//, '') === etag);
+}
+
+export interface DocsOptions {
+  /** Runs before every docs route: client identification and the IP flood limiter. */
+  guard: MiddlewareHandler<AppEnv>;
+  document: OpenApiDocument & { servers: Array<{ url: string }> };
+}
+
+/**
+ * Registered before the token middleware of /api/v1/*, so these GET routes need no token. Each carries the flood
+ * guard itself. A POST to the same paths does not match here and still meets auth, then a 404.
+ */
+export function mountDocs(base: Hono<AppEnv>, options: DocsOptions): void {
+  const { guard } = options;
+  const documentJson = JSON.stringify(options.document);
+  const page = docsPageHtml();
+  const bundle = loadScalarBundle();
+  const etag = `"${createHash('sha256').update(bundle).digest('base64url')}"`;
+
+  const notAllowed = (c: Context<AppEnv>) => {
+    c.header('Allow', 'GET, HEAD');
+    return problem(c, 405, 'method-not-allowed', 'Use GET.');
+  };
+
+  base.get('/api/v1/openapi.json', guard, (c) =>
+    c.body(documentJson, 200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' }),
+  );
+
+  base.get('/api/docs', guard, (c) =>
+    c.body(page, 200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache',
+      'Content-Security-Policy': DOCS_CSP,
+    }),
+  );
+  // Relative on purpose: the base path is not known here, and "../docs" from /<base>/api/docs/ is the page.
+  base.get('/api/docs/', guard, (c) => {
+    c.header('Location', '../docs');
+    return c.body(null, 308);
+  });
+  base.get('/api/docs/scalar.js', guard, (c) => {
+    const headers = {
+      ETag: etag,
+      'Cache-Control': BUNDLE_CACHE_CONTROL,
+      'Content-Security-Policy': DOCS_CSP,
+    };
+    if (matchesEtag(c.req.header('if-none-match'), etag)) return c.body(null, 304, headers);
+    return c.body(bundle as unknown as Uint8Array<ArrayBuffer>, 200, {
+      ...headers,
+      'Content-Type': 'text/javascript; charset=utf-8',
+    });
+  });
+  base.all('/api/docs', guard, notAllowed);
+  base.all('/api/docs/scalar.js', guard, notAllowed);
+}

@@ -8,6 +8,8 @@ import { createHeavyLimiter } from '../middleware/heavyLimit.ts';
 import { rateLimit } from '../middleware/rateLimit.ts';
 import { requireJson, sameOrigin } from '../middleware/sameOrigin.ts';
 import { problem } from '../problem.ts';
+import { mountDocs, serverVersion } from './docs.ts';
+import { buildOpenApi } from './openapi.ts';
 import { mountToolRoutes } from './routes.ts';
 
 type Target = { tool: ToolDef; mode: ModeDef };
@@ -49,14 +51,28 @@ export function mountApiGroups(base: Hono<AppEnv>, d: AppDeps): void {
   if (config.apiEnabled) {
     const targets = registry.apiModes().filter((t) => enabled(t) && (config.serverTools || t.mode.runsOn !== 'server'));
     const useToken = config.apiAuth === 'token';
+    const floodLimit = rateLimit({
+      perMinute: useToken ? config.rateLimitPerMinute * IP_FLOOD_FACTOR : config.rateLimitPerMinute,
+      key: byClient,
+    });
+    // The document and the docs page are public but registered first, with the same flood limiter, so that they
+    // are throttled per client like everything else yet never reach the token check below.
+    mountDocs(base, {
+      guard: async (c, next) => {
+        await identify(c, () => Promise.resolve());
+        return floodLimit(c, next);
+      },
+      document: {
+        ...buildOpenApi(d.documentRegistry ?? registry, {
+          includeServerModes: config.serverTools,
+          version: serverVersion(),
+          disabledTools: config.toolsDisabled,
+        }),
+        servers: [{ url: config.basePath || '/' }],
+      },
+    });
     base.use(`${API_PREFIX}/*`, identify);
-    base.use(
-      `${API_PREFIX}/*`,
-      rateLimit({
-        perMinute: useToken ? config.rateLimitPerMinute * IP_FLOOD_FACTOR : config.rateLimitPerMinute,
-        key: byClient,
-      }),
-    );
+    base.use(`${API_PREFIX}/*`, floodLimit);
     if (useToken) {
       base.use(`${API_PREFIX}/*`, tokenAuth(config.apiTokenHashes));
       base.use(`${API_PREFIX}/*`, async (c, next) => {

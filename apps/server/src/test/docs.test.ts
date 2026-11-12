@@ -1,0 +1,254 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createWorkerPool, type WorkerPool } from '../worker/pool.ts';
+import { FIXTURE_REGISTRY_MODULE } from './fixtures/module.ts';
+import { buildApp } from './helpers.ts';
+
+let pool: WorkerPool;
+beforeAll(() => {
+  pool = createWorkerPool({ registryModule: FIXTURE_REGISTRY_MODULE, maxThreads: 2 });
+});
+afterAll(async () => {
+  await pool.close();
+});
+
+const EXPECTED_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const token = 'docs-test-token';
+const tokenHash = createHash('sha256').update(token).digest('hex');
+
+// The package's export map hides package.json and the browser build; the main entry sits in dist/.
+const bundlePath = join(
+  dirname(createRequire(import.meta.url).resolve('@scalar/api-reference')),
+  'browser/standalone.js',
+);
+
+describe('docs page', () => {
+  it('is static HTML without any absolute URL, inline script or inline style', async () => {
+    const res = await buildApp(pool).request('/api/docs');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toMatch(/^text\/html/);
+    const html = await res.text();
+    expect(html).not.toMatch(/https?:\/\//i);
+    expect(html).not.toMatch(/(["'(=\s])\/\/[a-z0-9]/i);
+    expect(html).not.toMatch(/\sstyle\s*=/i);
+    expect(html).not.toMatch(/<style[\s>]/i);
+    for (const script of html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)) {
+      expect(script[1]?.trim(), 'inline script body').toBe('');
+    }
+    expect(html).toContain('src="docs/scalar.js"');
+    expect(html).toContain('data-url="v1/openapi.json"');
+  });
+
+  it('switches off everything in Scalar that would call out', async () => {
+    const html = await (await buildApp(pool).request('/api/docs')).text();
+    const raw = /data-configuration="([^"]*)"/.exec(html)?.[1] ?? '';
+    const config = JSON.parse(raw.replaceAll('&quot;', '"')) as Record<string, unknown>;
+    expect(config).toMatchObject({
+      telemetry: false,
+      withDefaultFonts: false,
+      persistAuth: false,
+      agent: { disabled: true },
+      mcp: { disabled: true },
+      showDeveloperTools: 'never',
+    });
+    expect(config['proxyUrl']).toBe('');
+    expect(JSON.stringify(config)).not.toMatch(/https?:/);
+  });
+
+  it('sends the strict CSP, with no eval and no remote origin', async () => {
+    const { request } = buildApp(pool);
+    for (const path of ['/api/docs', '/api/docs/scalar.js']) {
+      const csp = (await request(path)).headers.get('content-security-policy');
+      expect(csp, path).toBe(EXPECTED_CSP);
+      expect(csp).not.toContain('unsafe-eval');
+      expect(csp).not.toMatch(/https?:|\*/);
+    }
+  });
+
+  it('serves the Scalar bundle from disk with a strong ETag and 304 on revalidation', async () => {
+    const { request } = buildApp(pool);
+    const res = await request('/api/docs/scalar.js');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toMatch(/^text\/javascript/);
+    expect(res.headers.get('cache-control')).toBe('public, max-age=3600');
+    const etag = res.headers.get('etag') ?? '';
+    expect(etag).toMatch(/^"[^"]+"$/);
+    expect(Buffer.from(await res.arrayBuffer()).equals(readFileSync(bundlePath))).toBe(true);
+    const again = await request('/api/docs/scalar.js', { headers: { 'if-none-match': etag } });
+    expect(again.status).toBe(304);
+    expect(again.headers.get('etag')).toBe(etag);
+    expect(again.headers.get('content-security-policy')).toBe(EXPECTED_CSP);
+    expect((await request('/api/docs/scalar.js', { headers: { 'if-none-match': '"other"' } })).status).toBe(200);
+  });
+
+  it('redirects the trailing-slash form to the page', async () => {
+    const res = await buildApp(pool).request('/api/docs/');
+    expect(res.status).toBe(308);
+    expect(res.headers.get('location')).toBe('../docs');
+  });
+
+  it('only accepts GET and HEAD on the docs routes', async () => {
+    const { request } = buildApp(pool);
+    expect((await request('/api/docs', { method: 'POST' })).status).toBe(405);
+    expect((await request('/api/docs/scalar.js', { method: 'POST' })).status).toBe(405);
+    expect((await request('/api/docs/other.js')).status).toBe(404);
+  });
+
+  it('answers 404 "disabled" for every docs route when the API is off', async () => {
+    const { request } = buildApp(pool, { API_ENABLED: 'false' });
+    for (const path of ['/api/docs', '/api/docs/', '/api/docs/scalar.js', '/api/v1/openapi.json']) {
+      const res = await request(path);
+      expect(res.status, path).toBe(404);
+      expect(((await res.json()) as { type: string }).type, path).toBe('urn:tooly:problem:disabled');
+    }
+  });
+
+  it('uses only relative URLs under a base path and serves the assets there', async () => {
+    const { request } = buildApp(pool, { BASE_PATH: '/tools' });
+    const html = await (await request('/tools/api/docs')).text();
+    expect(html).toContain('src="docs/scalar.js"');
+    expect(html).toContain('data-url="v1/openapi.json"');
+    expect(html).not.toMatch(/(src|href|data-url)="\//);
+    expect((await request('/tools/api/docs/scalar.js')).status).toBe(200);
+    expect((await request('/tools/api/v1/openapi.json')).status).toBe(200);
+    expect((await request('/api/docs')).status).toBe(404);
+    expect((await request('/tools/api/docs/')).headers.get('location')).toBe('../docs');
+  });
+
+  it('refuses hosts that are not allowed, like the rest of the app', async () => {
+    const { request } = buildApp(pool, { ALLOWED_HOSTS: 'tooly.example' });
+    expect((await request('/api/docs', { headers: { host: 'evil.example' } })).status).toBe(421);
+    expect((await request('/api/v1/openapi.json', { headers: { host: 'evil.example' } })).status).toBe(421);
+    expect((await request('/api/docs', { headers: { host: 'tooly.example' } })).status).toBe(200);
+  });
+});
+
+describe('Scalar bundle', () => {
+  const bundle = readFileSync(bundlePath, 'utf8');
+
+  // Every host that occurs in the bundle was reviewed. A Scalar upgrade that adds one fails here, so that someone
+  // checks whether it is contacted without user action. The hosts below are inert because the page configuration
+  // switches off telemetry, hosted fonts, the proxy, the agent, MCP and developer tools (see the previous tests),
+  // or because they are only links, licence headers, schema namespaces, placeholder example data or sample values.
+  const REVIEWED_HOSTS = new Set([
+    'api.example.com',
+    'api-hub.com',
+    'api.scalar.com',
+    'app.cal.com',
+    'app.loops.so',
+    'apidocumentation.com',
+    'avatars.githubusercontent.com',
+    'byte-craft.io',
+    'client.scalar.com',
+    'cloud-nest.org',
+    'cloud.google.com',
+    'code-base.dev',
+    'dashboard.scalar.com',
+    'data-flow.co',
+    'dev-portal.net',
+    'developer.mozilla.org',
+    'developers.cloudflare.com',
+    'discord.gg',
+    'docs.scalar.com',
+    'editor.scalar.com',
+    'example.com',
+    'fonts.scalar.com',
+    'galaxy.scalar.com',
+    'github.com',
+    'html.spec.whatwg.org',
+    'json-schema.org',
+    'loremflickr.com',
+    'my-app.io',
+    'open-source.dev',
+    'picsum.photos',
+    'proxy.scalar.com',
+    'registry.scalar.com',
+    'scalar.cal.com',
+    'scalar.com',
+    'tailwindcss.com',
+    'tech-wave.net',
+    'test-site.org',
+    'unhead.unjs.io',
+    'vuejs.org',
+    'web-pulse.io',
+    'www.ibm.com',
+    'www.scalar.com',
+    'www.w3.org',
+    'x.com',
+    'localhost',
+    '127.0.0.1',
+    'scratch',
+  ]);
+
+  it('mentions no host that has not been reviewed', () => {
+    const hosts = new Set([...bundle.matchAll(/https?:\/\/([A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9])/g)].map((m) => m[1]));
+    const unreviewed = [...hosts].filter((h) => h !== undefined && !REVIEWED_HOSTS.has(h));
+    expect(unreviewed).toEqual([]);
+  });
+
+  it('still understands the options the page relies on', () => {
+    for (const option of [
+      'telemetry',
+      'withDefaultFonts',
+      'proxyUrl',
+      'persistAuth',
+      'showDeveloperTools',
+      'agent',
+      'mcp',
+    ]) {
+      expect(bundle, option).toContain(`${option}:`);
+    }
+  });
+});
+
+describe('route gating', () => {
+  it('serves the OpenAPI document without a token, but the tool routes still need one', async () => {
+    const { request, post } = buildApp(pool, { API_AUTH: 'token', API_TOKENS: tokenHash });
+    const doc = await request('/api/v1/openapi.json');
+    expect(doc.status).toBe(200);
+    expect(doc.headers.get('content-type')).toBe('application/json');
+    expect(doc.headers.get('cache-control')).toBe('no-cache');
+    expect((await request('/api/docs')).status).toBe(200);
+    expect((await post('/api/v1/codec/encode', { codec: 'base64', text: 'hi' })).status).toBe(401);
+    expect((await request('/api/v1/codec/encode')).status).toBe(401);
+    // The document path must not become a tool call that skips auth.
+    expect((await post('/api/v1/openapi.json', {})).status).toBe(401);
+    expect((await post('/api/v1/openapi.json', {}, { authorization: `Bearer ${token}` })).status).toBe(404);
+    expect((await post('/api/v1/openapi.json/x', {}, { authorization: `Bearer ${token}` })).status).toBe(404);
+    const withToken = { headers: { authorization: `Bearer ${token}` } };
+    expect((await request('/api/v1/openapi.json', { method: 'PUT', ...withToken })).status).toBe(404);
+  });
+
+  it('keeps "openapi.json" from being a tool or a mode', async () => {
+    const { post } = buildApp(pool);
+    expect((await post('/api/v1/openapi.json/lookup', {})).status).toBe(404);
+    expect((await post('/api/v1/codec/openapi.json', {})).status).toBe(404);
+  });
+
+  it('applies the per-client flood limit to the docs routes', async () => {
+    const { request } = buildApp(pool, { RATE_LIMIT_PER_MIN: '2' }, undefined, { socket: '203.0.113.9' });
+    expect((await request('/api/v1/openapi.json')).status).toBe(200);
+    expect((await request('/api/docs')).status).toBe(200);
+    expect((await request('/api/docs/scalar.js')).status).toBe(429);
+  });
+});
+
+describe('served OpenAPI document', () => {
+  it('injects the server URL from the base path and honours the config', async () => {
+    const root = (await (await buildApp(pool).request('/api/v1/openapi.json')).json()) as {
+      servers: unknown;
+      paths: Record<string, unknown>;
+    };
+    expect(root.servers).toEqual([{ url: '/' }]);
+    const based = buildApp(pool, { BASE_PATH: '/tools', SERVER_TOOLS: 'false', TOOLS_DISABLED: 'fixture' });
+    const doc = (await (await based.request('/tools/api/v1/openapi.json')).json()) as typeof root;
+    expect(doc.servers).toEqual([{ url: '/tools' }]);
+    expect(Object.keys(doc.paths).some((p) => p.includes('/fixture/'))).toBe(false);
+    expect(Object.keys(doc.paths)).not.toContain('/api/v1/dns-lookup/lookup');
+    expect(Object.keys(doc.paths)).toContain('/api/v1/codec/encode');
+  });
+});

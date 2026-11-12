@@ -41,9 +41,16 @@ export function buildApp(
     { ...(options.open === false ? {} : OPEN_TEST_ENV), ...env },
     registry.tools.map((t) => t.slug),
   );
+  // echo-heavy takes a bigint input, which a JSON request cannot carry; the document builder refuses it on purpose.
+  const documentRegistry: Registry = {
+    ...registry,
+    apiModes: () =>
+      registry.apiModes().filter(({ tool, mode }) => !(tool.slug === 'fixture' && mode.id === 'echo-heavy')),
+  };
   const app = createApp({
     config,
     registry,
+    documentRegistry,
     deps: options.deps ?? createFixedDeps(),
     pool,
     logger: createLogger({ level: 'info', destination }),
