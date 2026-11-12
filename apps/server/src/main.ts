@@ -28,7 +28,7 @@ try {
 const logger = createLogger({ level: config.logLevel });
 for (const warning of startupWarnings(config)) logger.warn(warning);
 
-const pool = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: config.workerThreads });
+const pool = createWorkerPool({ maxThreads: config.workerThreads });
 
 const deps = createDefaultDeps({
   dns: createNodeDnsResolver({ servers: config.dnsServers, timeoutMs: config.callTimeoutMs }),

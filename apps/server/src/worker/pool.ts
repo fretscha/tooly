@@ -21,9 +21,23 @@ export interface WorkerPool {
 }
 
 export interface WorkerPoolOptions {
-  /** Module specifier or absolute file URL of a module that exports `registry`. */
-  registryModule: string;
+  /**
+   * Module specifier or absolute file URL of a module that exports `registry`. Omit it to use the registry bundled
+   * with the worker; a bare specifier cannot be resolved from a bundle that ships without node_modules.
+   */
+  registryModule?: string;
   maxThreads?: number;
+}
+
+/**
+ * The worker sits next to the code that creates the pool: src/worker/worker.ts from source, dist/worker.js when the
+ * server is bundled. The extension comes from this module's own URL rather than from an environment variable, so
+ * nothing at runtime can redirect the pool to a different file.
+ */
+export function resolveWorkerUrl(moduleUrl: string): URL {
+  if (moduleUrl.endsWith('.ts')) return new URL('./worker.ts', moduleUrl);
+  if (moduleUrl.endsWith('.js')) return new URL('./worker.js', moduleUrl);
+  throw new Error(`Cannot locate the worker thread script: unsupported module extension in ${moduleUrl}`);
 }
 
 const IDLE_TIMEOUT_MS = 30_000;
@@ -39,14 +53,14 @@ const QUEUED_CALLS_PER_THREAD = 2;
 export function createWorkerPool(options: WorkerPoolOptions): WorkerPool {
   const maxThreads = Math.max(1, options.maxThreads ?? DEFAULT_MAX_THREADS);
   const piscina = new Piscina<WorkerTask, WorkerResult>({
-    filename: fileURLToPath(new URL('./worker.ts', import.meta.url)),
+    filename: fileURLToPath(resolveWorkerUrl(import.meta.url)),
     // Equal to maxThreads on purpose: piscina only replaces a removed (aborted or crashed) worker up to minThreads,
     // so with a lower minimum, calls waiting behind it would sit until their own timeout.
     minThreads: maxThreads,
     maxThreads,
     idleTimeout: IDLE_TIMEOUT_MS,
     resourceLimits: { maxOldGenerationSizeMb: MAX_OLD_GENERATION_MB },
-    workerData: { registryModule: options.registryModule },
+    workerData: { registryModule: options.registryModule ?? null },
   });
 
   const capacity = maxThreads * (1 + QUEUED_CALLS_PER_THREAD);

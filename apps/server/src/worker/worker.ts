@@ -1,7 +1,7 @@
-// Runs inside a worker thread, straight from TypeScript source via Node's type stripping: keep every module this
-// file imports erasable (no enums, namespaces or parameter properties).
+// Runs inside a worker thread, from TypeScript source via Node's type stripping or from the bundle (dist/worker.js):
+// keep every module this file imports erasable (no enums, namespaces or parameter properties).
 import { ToolError } from '@tooly/core';
-import { createDefaultDeps, type Registry } from '@tooly/tools';
+import { createDefaultDeps, registry as bundledRegistry, type Registry } from '@tooly/tools';
 import { workerData } from 'piscina';
 import { exceedsOutputLimit } from '../api/outputSize.ts';
 
@@ -17,11 +17,15 @@ export type WorkerResult =
   | { ok: false; error: { kind: 'tool'; code: string; message: string; field?: string } }
   | { ok: false; error: { kind: 'internal'; name: string; message: string; stack: string } };
 
-const { registryModule } = workerData as { registryModule: string };
+const { registryModule } = workerData as { registryModule: string | null };
 
 let registryPromise: Promise<Registry> | undefined;
 function loadRegistry(): Promise<Registry> {
-  registryPromise ??= import(registryModule).then((m: { registry: Registry }) => m.registry);
+  // Tests swap in a fixture registry; production uses the statically imported one so the bundle is self-contained.
+  registryPromise ??=
+    registryModule === null
+      ? Promise.resolve(bundledRegistry)
+      : import(registryModule).then((m: { registry: Registry }) => m.registry);
   return registryPromise;
 }
 

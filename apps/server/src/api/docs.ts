@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../app.ts';
+import { SERVER_PACKAGE_DIR } from '../paths.ts';
 import { problem } from '../problem.ts';
 import type { OpenApiDocument } from './openapi.ts';
 
@@ -61,7 +61,7 @@ export function docsPageHtml(): string {
 `;
 }
 
-const VENDOR_DIR = fileURLToPath(new URL('../../vendor/scalar/', import.meta.url));
+const VENDOR_DIR = join(SERVER_PACKAGE_DIR, 'vendor', 'scalar');
 
 /**
  * The standalone browser build is one self-contained file, committed under vendor/scalar so that the server does not
@@ -69,8 +69,6 @@ const VENDOR_DIR = fileURLToPath(new URL('../../vendor/scalar/', import.meta.url
  * that was edited or truncated afterwards stops the server instead of being served.
  */
 export function loadScalarBundle(directory: string = VENDOR_DIR): Buffer {
-  // NOTE(bundling): this reads apps/server/vendor/scalar/ at startup. When the server is bundled for Docker, that
-  // directory (standalone.js and VENDORED.json) must be shipped alongside the bundle.
   const bundle = readFileSync(join(directory, 'standalone.js'));
   const { sha256 } = JSON.parse(readFileSync(join(directory, 'VENDORED.json'), 'utf8')) as { sha256: string };
   const actual = createHash('sha256').update(bundle).digest('hex');
@@ -82,11 +80,8 @@ export function loadScalarBundle(directory: string = VENDOR_DIR): Buffer {
 
 /** The version shown in the served document; the snapshot is written from the same package.json. */
 export function serverVersion(): string {
-  // NOTE(bundling): like the Scalar bundle, this needs apps/server/package.json at its relative location, or a
-  // build-time replacement, once the server is bundled for Docker.
-  const manifest = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
-    version: string;
-  };
+  // The image ships package.json next to dist/ anyway: its "type": "module" is what makes dist/*.js load as ESM.
+  const manifest = JSON.parse(readFileSync(join(SERVER_PACKAGE_DIR, 'package.json'), 'utf8')) as { version: string };
   return manifest.version;
 }
 

@@ -1,7 +1,7 @@
 import { isIP } from 'node:net';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { parseDnsServers } from '@tooly/tools/node';
+import { SERVER_PACKAGE_DIR } from './paths.ts';
 
 export interface Config {
   port: number;
@@ -46,9 +46,6 @@ const DECIMAL = /^[0-9]+$/;
 const MAX_CUSTOM_LINKS = 20;
 const MAX_LABEL_LENGTH = 40;
 const MAX_URL_LENGTH = 2048;
-
-// Resolved from this file so the default does not depend on the process working directory.
-const SERVER_PACKAGE_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 type Env = Record<string, string | undefined>;
 
@@ -217,7 +214,8 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
     problems.push('ALLOWED_HOSTS: must list at least one host when set');
   }
 
-  // NOTE(bundling): this default is derived from this file's location (../web/dist); the bundling task must revisit it.
+  // Right for a checkout in both source and bundle mode (the package dir is the same); a container image has no such
+  // sibling and must set WEB_ROOT.
   const webRoot = get('WEB_ROOT') ?? resolve(SERVER_PACKAGE_DIR, '../web/dist');
 
   if (problems.length > 0) throw new ConfigError(problems);
