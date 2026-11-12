@@ -5,6 +5,9 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./contract": "./src/contract.ts",
+    "./deps": "./src/deps.ts",
+    "./tools/*": "./src/tools/*/tool.ts",
     "./node": "./src/node/index.ts",
     "./json-schema": "./src/jsonSchema.ts"
   },

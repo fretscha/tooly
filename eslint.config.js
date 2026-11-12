@@ -8,6 +8,21 @@ const networkGlobals = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].m
   message: 'Tool code must not use the network; only the shared server-call helper may.',
 }));
 const sendBeacon = { object: 'navigator', property: 'sendBeacon', message: 'Tool code must not use the network.' };
+// `globalThis.fetch(…)` and friends would bypass no-restricted-globals.
+const networkProperties = ['window', 'globalThis', 'self'].flatMap((object) =>
+  ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].map((property) => ({
+    object,
+    property,
+    message: 'Tool code must not use the network; only apps/web/src/lib/serverCall.ts may.',
+  })),
+);
+// Browser-side tool execution: the worker and the module that drives it, besides the tool UIs themselves.
+const toolExecution = [
+  'apps/web/src/lib/modeWorker.ts',
+  'apps/web/src/lib/runMode.ts',
+  'apps/web/src/lib/executeMode.ts',
+  'apps/web/src/lib/browserModes.ts',
+];
 
 // Browser storage goes through apps/web/src/lib/storage.ts so blocked or corrupted storage can never break a page.
 const storageMessage = 'Use apps/web/src/lib/storage.ts; it is the only module that touches browser storage.';
@@ -108,11 +123,13 @@ export default tseslint.config(
     },
   },
   {
-    // Tool UIs live in the web app, so they keep the storage rules on top of the network ban.
-    files: ['apps/web/src/tools/**/*.ts', 'apps/web/src/tools/**/*.svelte'],
+    // Tool UIs and browser-side execution live in the web app, so they keep the storage rules on top of the
+    // network ban. Tests are exempt: they stub fetch to prove it is never called.
+    files: ['apps/web/src/tools/**/*.ts', 'apps/web/src/tools/**/*.svelte', ...toolExecution],
+    ignores: ['apps/web/src/**/*.test.ts'],
     rules: {
       'no-restricted-globals': ['error', ...networkGlobals, ...storageGlobals],
-      'no-restricted-properties': ['error', sendBeacon, ...storageProperties, cookieProperty],
+      'no-restricted-properties': ['error', sendBeacon, ...networkProperties, ...storageProperties, cookieProperty],
     },
   },
   {
