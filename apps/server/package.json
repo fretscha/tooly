@@ -1,0 +1,16 @@
+{
+  "name": "@tooly/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.7",
+    "@tooly/core": "workspace:*",
+    "@tooly/tools": "workspace:*",
+    "hono": "^4.13.18",
+    "pino": "^10.4.0"
+  }
+}

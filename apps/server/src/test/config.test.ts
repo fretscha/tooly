@@ -1,0 +1,154 @@
+import { describe, expect, it } from 'vitest';
+import { ConfigError, loadConfig, redactConfig } from '../config.ts';
+
+const tools = ['codec', 'jwt'];
+const HASH = 'a'.repeat(64);
+
+describe('loadConfig', () => {
+  it('applies defaults', () => {
+    expect(loadConfig({}, tools)).toMatchObject({
+      port: 8080,
+      basePath: '',
+      apiEnabled: false,
+      apiAuth: 'token',
+      serverTools: false,
+      maxBodyBytes: 1048576,
+      callTimeoutMs: 5000,
+      rateLimitPerMinute: 60,
+      trustProxy: 0,
+      dnsServers: ['1.1.1.1', '9.9.9.9'],
+      defaultLocale: 'en',
+      logLevel: 'info',
+      toolsDisabled: [],
+      customLinks: [],
+    });
+  });
+
+  it('normalises BASE_PATH', () => {
+    expect(loadConfig({ BASE_PATH: 'tools/' }, tools).basePath).toBe('/tools');
+    expect(loadConfig({ BASE_PATH: '/a/b//' }, tools).basePath).toBe('/a/b');
+    expect(loadConfig({ BASE_PATH: '/' }, tools).basePath).toBe('');
+  });
+
+  it.each(['a b', '/a/../b', '/a?x', '/a#x', '/a//b', '/..'])('rejects BASE_PATH %j', (value) => {
+    expect(() => loadConfig({ BASE_PATH: value }, tools)).toThrow(/BASE_PATH/);
+  });
+
+  it('parses booleans strictly and case-insensitively', () => {
+    expect(loadConfig({ SERVER_TOOLS: 'TRUE' }, tools).serverTools).toBe(true);
+    expect(loadConfig({ SERVER_TOOLS: '0' }, tools).serverTools).toBe(false);
+    expect(() => loadConfig({ SERVER_TOOLS: 'yes' }, tools)).toThrow(/SERVER_TOOLS/);
+  });
+
+  it('parses bounded base-10 integers', () => {
+    expect(loadConfig({ PORT: '3000' }, tools).port).toBe(3000);
+    for (const [name, value] of [
+      ['PORT', '0'],
+      ['PORT', '65536'],
+      ['PORT', '0x10'],
+      ['PORT', '80.5'],
+      ['MAX_BODY_BYTES', '104857601'],
+      ['CALL_TIMEOUT_MS', '99'],
+      ['RATE_LIMIT_PER_MIN', '0'],
+      ['TRUST_PROXY', '11'],
+    ] as const) {
+      expect(() => loadConfig({ [name]: value }, tools), `${name}=${value}`).toThrow(new RegExp(name));
+    }
+  });
+
+  it('requires tokens when the API is enabled with token auth', () => {
+    expect(() => loadConfig({ API_ENABLED: 'true' }, tools)).toThrow(/API_TOKENS/);
+    expect(() => loadConfig({ API_ENABLED: 'true', API_TOKENS: 'not-a-hash' }, tools)).toThrow(/SHA-256/);
+    expect(loadConfig({ API_ENABLED: 'true', API_AUTH: 'none' }, tools).apiTokenHashes).toEqual([]);
+  });
+
+  it('normalises token hashes and never echoes them in errors', () => {
+    const upper = 'AB'.repeat(32);
+    expect(loadConfig({ API_TOKENS: ` ${upper} , ,${HASH}` }, tools).apiTokenHashes).toEqual(['ab'.repeat(32), HASH]);
+    try {
+      loadConfig({ API_TOKENS: `SECRET-SENTINEL,${HASH}` }, tools);
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConfigError);
+      expect((error as Error).message).not.toContain('SECRET-SENTINEL');
+      expect((error as Error).message).toContain('API_TOKENS');
+    }
+  });
+
+  it('rejects an unknown API_AUTH', () => {
+    expect(() => loadConfig({ API_AUTH: 'basic' }, tools)).toThrow(/API_AUTH/);
+  });
+
+  it('validates tool lists', () => {
+    expect(() => loadConfig({ TOOLS_DISABLED: 'nope' }, tools)).toThrow(/unknown tool "nope"/);
+    expect(loadConfig({ TOOLS_DISABLED: 'jwt' }, tools).toolsDisabled).toEqual(['jwt']);
+    expect(loadConfig({ TOOLS_ENABLED: 'codec' }, tools).toolsDisabled).toEqual(['jwt']);
+    expect(() => loadConfig({ TOOLS_ENABLED: 'codec', TOOLS_DISABLED: 'jwt' }, tools)).toThrow(/TOOLS_ENABLED/);
+  });
+
+  it('validates CUSTOM_LINKS', () => {
+    const ok = '[{"label":"Docs","url":"https://example.com/x"}]';
+    expect(loadConfig({ CUSTOM_LINKS: ok }, tools).customLinks).toEqual([
+      { label: 'Docs', url: 'https://example.com/x' },
+    ]);
+    expect(() => loadConfig({ CUSTOM_LINKS: '[{"label":"x","url":"javascript:alert(1)"}]' }, tools)).toThrow(/http/);
+    expect(() => loadConfig({ CUSTOM_LINKS: '[{"label":"x","url":"/relative"}]' }, tools)).toThrow(/CUSTOM_LINKS/);
+    expect(() => loadConfig({ CUSTOM_LINKS: 'not json' }, tools)).toThrow(/CUSTOM_LINKS/);
+    expect(() => loadConfig({ CUSTOM_LINKS: '[{"label":"","url":"https://a.b"}]' }, tools)).toThrow(/CUSTOM_LINKS/);
+    expect(() => loadConfig({ CUSTOM_LINKS: `[{"label":"${'x'.repeat(41)}","url":"https://a.b"}]` }, tools)).toThrow(
+      /CUSTOM_LINKS/,
+    );
+    const many = JSON.stringify(Array.from({ length: 21 }, () => ({ label: 'x', url: 'https://a.b' })));
+    expect(() => loadConfig({ CUSTOM_LINKS: many }, tools)).toThrow(/CUSTOM_LINKS/);
+  });
+
+  it('validates DEFAULT_LOCALE and LOG_LEVEL', () => {
+    expect(loadConfig({ DEFAULT_LOCALE: 'de' }, tools).defaultLocale).toBe('de');
+    expect(() => loadConfig({ DEFAULT_LOCALE: 'fr' }, tools)).toThrow(/DEFAULT_LOCALE/);
+    expect(loadConfig({ LOG_LEVEL: 'debug' }, tools).logLevel).toBe('debug');
+    expect(() => loadConfig({ LOG_LEVEL: 'loud' }, tools)).toThrow(/LOG_LEVEL/);
+  });
+
+  it('validates DNS_SERVERS', () => {
+    expect(loadConfig({ DNS_SERVERS: 'system' }, tools).dnsServers).toBe('system');
+    expect(loadConfig({ DNS_SERVERS: '8.8.8.8, 1.1.1.1:5353,[::1]:53,2001:db8::1' }, tools).dnsServers).toEqual([
+      '8.8.8.8',
+      '1.1.1.1:5353',
+      '[::1]:53',
+      '2001:db8::1',
+    ]);
+    for (const bad of ['dns.example.com', '8.8.8.8:99999', '[::1', '1.2.3.4:x']) {
+      expect(() => loadConfig({ DNS_SERVERS: bad }, tools), bad).toThrow(/DNS_SERVERS/);
+    }
+  });
+
+  it('defaults WEB_ROOT relative to the server package and does not require it to exist', () => {
+    const config = loadConfig({}, tools);
+    expect(config.webRoot).toMatch(/apps[\\/]web[\\/]dist$/);
+    expect(loadConfig({ WEB_ROOT: '/nonexistent/x' }, tools).webRoot).toBe('/nonexistent/x');
+  });
+
+  it('collects every problem into one ConfigError', () => {
+    try {
+      loadConfig({ PORT: 'x', DEFAULT_LOCALE: 'fr', LOG_LEVEL: 'loud' }, tools);
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBeInstanceOf(ConfigError);
+      const { problems, message } = error as ConfigError;
+      expect(problems).toHaveLength(3);
+      for (const name of ['PORT', 'DEFAULT_LOCALE', 'LOG_LEVEL']) {
+        expect(message).toContain(name);
+      }
+    }
+  });
+});
+
+describe('redactConfig', () => {
+  it('replaces token hashes with a count', () => {
+    const config = loadConfig({ API_TOKENS: HASH }, tools);
+    const redacted = redactConfig(config);
+    expect(JSON.stringify(redacted)).not.toContain(HASH);
+    expect(redacted).not.toHaveProperty('apiTokenHashes');
+    expect(redacted).toMatchObject({ apiTokenCount: 1, port: 8080 });
+  });
+});

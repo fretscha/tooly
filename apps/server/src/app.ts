@@ -1,0 +1,67 @@
+import { randomUUID } from 'node:crypto';
+import type { Deps, Registry } from '@tooly/tools';
+import { Hono } from 'hono';
+import type { Config } from './config.ts';
+import type { Logger } from './logger.ts';
+import { securityHeaders } from './middleware/securityHeaders.ts';
+import { problem } from './problem.ts';
+import type { WorkerPool } from './worker/pool.ts';
+
+export interface AppDeps {
+  config: Config;
+  registry: Registry;
+  deps: Deps;
+  pool: WorkerPool;
+  logger: Logger;
+  /** Called with the base-path sub-app before the catch-all 404; later tasks and tests add routes here. */
+  extend?: (base: Hono) => void;
+}
+
+type AppEnv = { Variables: { requestId: string } };
+
+export function createApp(d: AppDeps): Hono {
+  const { config, logger } = d;
+  const app = new Hono<AppEnv>();
+
+  app.use(securityHeaders);
+
+  app.use(async (c, next) => {
+    // Never trust or echo a client-supplied id: it would allow log forging.
+    const requestId = randomUUID();
+    c.set('requestId', requestId);
+    c.header('x-request-id', requestId);
+    const started = performance.now();
+    await next();
+    logger.info(
+      {
+        requestId,
+        method: c.req.method,
+        // Pathname only: query strings can carry user data.
+        path: new URL(c.req.url).pathname,
+        status: c.res.status,
+        durationMs: Math.round(performance.now() - started),
+      },
+      'request',
+    );
+  });
+
+  app.onError((error, c) => {
+    // The response is fixed text: error messages and causes (which may wrap third-party errors) never leave the process.
+    logger.error(
+      { requestId: c.get('requestId'), err: { message: error.message, stack: error.stack } },
+      'unhandled error',
+    );
+    return problem(c, 500, 'internal', 'An unexpected error occurred.');
+  });
+
+  app.get('/healthz', (c) => c.json({ status: 'ok' }));
+
+  const base = new Hono<AppEnv>();
+  d.extend?.(base as unknown as Hono);
+  base.all('*', (c) => problem(c, 404, 'not-found', 'No such resource.'));
+  app.route(config.basePath || '/', base);
+
+  app.all('*', (c) => problem(c, 404, 'not-found', 'No such resource.'));
+
+  return app as unknown as Hono;
+}
