@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { decodeBase64, encodeBase64 } from './base64.ts';
+import { ENCODE_BLOCK_BYTES, decodeBase64, encodeBase64 } from './base64.ts';
 
 describe('encodeBase64 on large inputs', () => {
   afterEach(() => {
@@ -19,11 +19,11 @@ describe('encodeBase64 on large inputs', () => {
     });
     const bytes = new Uint8Array(200_000).map((_, index) => index % 251);
     encodeBase64(bytes);
-    expect(largest).toBeLessThanOrEqual(16_384);
+    expect(largest).toBeLessThanOrEqual(ENCODE_BLOCK_BYTES);
   });
 
   it('still encodes correctly across block boundaries, with and without the URL-safe alphabet', () => {
-    for (const length of [0, 1, 2, 3, 12_287, 12_288, 12_289, 100_003]) {
+    for (const length of [0, 1, 2, 3, ENCODE_BLOCK_BYTES - 1, ENCODE_BLOCK_BYTES, ENCODE_BLOCK_BYTES + 1, 100_003]) {
       const bytes = new Uint8Array(length).map((_, index) => (index * 7) % 256);
       const expected = referenceEncode(bytes);
       expect(encodeBase64(bytes)).toBe(expected);

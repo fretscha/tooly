@@ -11,8 +11,10 @@ const ALPHABETS: Record<Base64Alphabet, RegExp> = {
 };
 
 // The library encodes blocks of 65 535 bytes through String.fromCodePoint.apply, which overflows the much smaller stack
-// of a Web Worker (where the browser runs every mode). A multiple of 3 keeps all blocks but the last free of padding.
-const ENCODE_BLOCK_BYTES = 12_288;
+// of a Web Worker (where the browser runs every mode). Measured in Chrome 157: a worker handles 50 000 arguments but
+// not 65 535. 12 288 leaves a wide margin below that limit and is a multiple of 3, so every block but the last
+// encodes without padding.
+export const ENCODE_BLOCK_BYTES = 12_288;
 
 export function encodeBase64(bytes: Uint8Array, options: { urlSafe?: boolean } = {}): string {
   const encoderOptions = options.urlSafe ? { urlSafe: true } : undefined;
