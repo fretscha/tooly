@@ -1,7 +1,7 @@
 import { registry } from '@tooly/tools';
 import type { APIRoute } from 'astro';
 import { toSearchEntry } from '../../lib/catalog.ts';
-import { categoryLabel, toolDescription, toolName } from '../../lib/i18n.ts';
+import { categoryLabel, modeTitle, toolDescription, toolName } from '../../lib/i18n.ts';
 import { BASE_LOCALE, LOCALES, localeFromParam } from '../../lib/locale.ts';
 
 /**
@@ -19,6 +19,7 @@ export const GET: APIRoute = ({ params }) => {
       name: toolName(tool, locale),
       description: toolDescription(tool, locale),
       category: categoryLabel(tool.category, locale),
+      modes: tool.modes.map((mode) => modeTitle(tool, mode, locale)),
     }),
   );
   return new Response(JSON.stringify(entries), { headers: { 'Content-Type': 'application/json' } });

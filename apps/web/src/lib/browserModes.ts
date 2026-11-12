@@ -1,0 +1,21 @@
+import type { ModeDef, ToolDef } from '@tooly/tools/contract';
+
+/**
+ * Manifests of the tools whose modes run in the browser, one lazy chunk each, so the worker only loads the
+ * libraries (jose, yaml, lossless-json, …) of the tool being used. Server-side tools are deliberately absent: their
+ * manifests pull the DNS module and its Unicode tables, which must never reach the browser.
+ */
+const LOADERS: Record<string, () => Promise<ToolDef>> = {
+  codec: () => import('@tooly/tools/tools/codec').then((m) => m.codecTool),
+  'file-base64': () => import('@tooly/tools/tools/file-base64').then((m) => m.fileBase64Tool),
+  format: () => import('@tooly/tools/tools/format').then((m) => m.formatTool),
+  id: () => import('@tooly/tools/tools/id').then((m) => m.idTool),
+  jwt: () => import('@tooly/tools/tools/jwt').then((m) => m.jwtTool),
+};
+
+export async function loadBrowserMode(toolSlug: string, modeId: string): Promise<ModeDef | undefined> {
+  const load = Object.hasOwn(LOADERS, toolSlug) ? LOADERS[toolSlug] : undefined;
+  if (!load) return undefined;
+  const tool = await load();
+  return tool.modes.find((mode) => mode.id === modeId && mode.runsOn === 'browser');
+}

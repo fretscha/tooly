@@ -1,6 +1,7 @@
 import { registry } from '@tooly/tools';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG } from './config.ts';
+import { modeTitle } from './i18n.ts';
 import { aliasPages, aliasTarget, isServerOnly, isToolVisible, toSearchEntry, toolsByCategory } from './catalog.ts';
 
 function tool(slug: string) {
@@ -70,6 +71,24 @@ describe('toSearchEntry', () => {
     });
     expect(entry.aliases).toContain('base64-string-converter');
     expect(entry.keywords).toContain('base64');
+  });
+
+  it('uses localized mode titles when given', () => {
+    const entry = toSearchEntry(tool('codec'), {
+      name: 'Codec',
+      description: 'D',
+      category: 'Kodierung',
+      modes: ['Kodieren', 'Dekodieren'],
+    });
+    expect(entry.modes).toEqual(['Kodieren', 'Dekodieren']);
+  });
+});
+
+describe('modeTitle', () => {
+  it('returns the German mode title from the messages and falls back to the manifest', () => {
+    expect(modeTitle(tool('file-base64'), { id: 'encode', title: 'x' }, 'de')).toBe('Datei zu Base64');
+    expect(modeTitle(tool('jwt'), { id: 'verify', title: 'x' }, 'en')).toBe('Verify');
+    expect(modeTitle(tool('jwt'), { id: 'no-such-mode', title: 'Fallback' }, 'de')).toBe('Fallback');
   });
 });
 

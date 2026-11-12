@@ -2,9 +2,11 @@
 import type { ToolDef } from '@tooly/tools';
 import FavoriteButton from '../components/FavoriteButton.svelte';
 import ServerBadge from '../components/ServerBadge.svelte';
+import ToolLoader from '../components/ToolLoader.svelte';
 import { hasServerMode, isServerOnly } from '../lib/catalog.ts';
-import { categoryLabel, m, toolDescription, toolName } from '../lib/i18n.ts';
+import { categoryLabel, m, modeTitle, toolDescription, toolName } from '../lib/i18n.ts';
 import type { Locale } from '../lib/locale.ts';
+import { toolUiMeta } from '../lib/toolMeta.ts';
 import Shell from './Shell.astro';
 
 interface Props {
@@ -15,6 +17,7 @@ const { locale, tool } = Astro.props;
 const name = toolName(tool, locale);
 const description = toolDescription(tool, locale);
 const serverOnly = isServerOnly(tool);
+const meta = toolUiMeta(tool, locale);
 ---
 
 <Shell locale={locale} title={name} description={description} path={`/${tool.slug}`} currentSlug={tool.slug}>
@@ -46,7 +49,7 @@ const serverOnly = isServerOnly(tool);
           <dd>
             <ul class="flex flex-wrap gap-1">
               {tool.modes.map((mode) => (
-                <li class="badge badge-ghost badge-sm">{mode.title}</li>
+                <li class="badge badge-ghost badge-sm">{modeTitle(tool, mode, locale)}</li>
               ))}
             </ul>
           </dd>
@@ -61,8 +64,13 @@ const serverOnly = isServerOnly(tool);
       {m.tool_server_unavailable({}, { locale })}
     </div>
 
-    <!-- Mount point for the tool UI (next task); the runtime config script hides it for unavailable tools. -->
-    <div id="tool-root" data-tool={tool.slug}></div>
+    <!--
+      The loader island imports the tool's UI chunk once the runtime config allows it; the runtime config script
+      also hides this mount point for unavailable tools.
+    -->
+    <div id="tool-root" data-tool={tool.slug}>
+      <ToolLoader client:load meta={meta} locale={locale} />
+    </div>
     <noscript>
       <p class="alert">{m.tool_noscript({}, { locale })}</p>
     </noscript>

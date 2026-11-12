@@ -59,7 +59,7 @@ export function aliasTarget(base: string, alias: Omit<AliasPage, 'slug'>): strin
 
 export function toSearchEntry(
   tool: ToolDef,
-  text: { name: string; description: string; category: string },
+  text: { name: string; description: string; category: string; modes?: string[] },
 ): SearchEntry {
   return {
     slug: tool.slug,
@@ -67,7 +67,7 @@ export function toSearchEntry(
     description: text.description,
     category: text.category,
     keywords: [...tool.keywords],
-    modes: tool.modes.map((mode) => mode.title),
+    modes: text.modes ?? tool.modes.map((mode) => mode.title),
     aliases: tool.aliases.map((alias) => alias.slug),
     serverOnly: isServerOnly(tool),
   };

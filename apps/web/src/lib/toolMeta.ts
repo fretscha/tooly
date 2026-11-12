@@ -1,0 +1,39 @@
+import type { ToolDef } from '@tooly/tools';
+import type { ServerModeInfo, ToolUiMeta } from '../tools/types.ts';
+import { isServerOnly } from './catalog.ts';
+import { modeTitle, toolName } from './i18n.ts';
+import type { Locale } from './locale.ts';
+import { fieldDefaults, fieldOptions, fieldSchemas } from './modeFields.ts';
+
+/**
+ * Build-time only (Astro frontmatter): turns a manifest into the plain props of the tool page's loader island.
+ * Server-side modes are described completely here, because their manifests must not be bundled for the browser.
+ */
+export function toolUiMeta(tool: ToolDef, locale: Locale): ToolUiMeta {
+  const serverModes: ServerModeInfo[] = tool.modes
+    .filter((mode) => mode.runsOn === 'server')
+    .map((mode) => {
+      const options: Record<string, string[]> = {};
+      for (const [name, schema] of Object.entries(fieldSchemas(mode.input))) {
+        const values = fieldOptions(schema);
+        if (values) options[name] = values;
+      }
+      return {
+        id: mode.id,
+        runsOn: 'server',
+        title: modeTitle(tool, mode, locale),
+        api: mode.api !== false,
+        urlFields: mode.secret ? [] : [...(mode.urlFields ?? [])],
+        defaults: fieldDefaults(mode.input),
+        example: mode.example,
+        options,
+      };
+    });
+  return {
+    slug: tool.slug,
+    name: toolName(tool, locale),
+    serverOnly: isServerOnly(tool),
+    modes: tool.modes.map((mode) => ({ id: mode.id, title: modeTitle(tool, mode, locale), runsOn: mode.runsOn })),
+    serverModes,
+  };
+}

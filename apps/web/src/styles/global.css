@@ -1,5 +1,11 @@
 @import 'tailwindcss';
 
+/*
+ * Tailwind scans source text for class names and finds the word "join" in calls such as ids.join('\n'); that would
+ * pull in daisyUI's unused join component (whose CSS also trips a minifier warning).
+ */
+@source not inline('join');
+
 /* light is the default; dark applies when the OS prefers it and no explicit data-theme is set (theme.js). */
 @plugin 'daisyui' {
   themes:

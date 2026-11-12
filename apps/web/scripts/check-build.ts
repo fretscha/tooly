@@ -62,7 +62,7 @@ for (const slug of [...registry.tools.map((t) => t.slug), ...aliasSlugs]) {
 // --- HTML and CSS --------------------------------------------------------------------------------------------
 const reports = new Map<string, HtmlReport>();
 for (const file of htmlFiles) {
-  const report = checkHtml(readFileSync(join(dir, file), 'utf8'));
+  const report = checkHtml(readFileSync(join(dir, file), 'utf8'), { base });
   reports.set(file, report);
   for (const problem of report.problems) problems.push(`${file}: ${problem}`);
 }
@@ -82,6 +82,39 @@ if (base !== PLACEHOLDER && placeholderFiles.length > 0)
   problems.push(`placeholder left in a build made for base "${base}": ${placeholderFiles.join(', ')}`);
 if (base === PLACEHOLDER && !placeholderFiles.includes('index.html'))
   problems.push('index.html does not use the base-path placeholder');
+
+// --- Islands before hydration ------------------------------------------------------------------------------
+// Buttons whose state depends on browser storage render disabled and neutral until hydrated (no lost clicks, no
+// wrong pressed state announced).
+for (const file of htmlFiles) {
+  const html = readFileSync(join(dir, file), 'utf8');
+  for (const [tag] of html.matchAll(/<button[^>]*data-theme-choice[^>]*>/g))
+    if (!/\sdisabled[\s>=]/.test(tag)) problems.push(`${file}: the theme toggle is not rendered disabled`);
+  for (const [, tag] of html.matchAll(
+    /component-url="[^"]*FavoriteButton[^"]*"[^>]*>(?:<!--[^>]*-->)*(<button[^>]*>)/g,
+  ))
+    if (!tag || !/\sdisabled[\s>=]/.test(tag) || !tag.includes('aria-pressed="false"'))
+      problems.push(`${file}: the favorite button is not rendered disabled and unpressed`);
+}
+
+// --- Bundles -------------------------------------------------------------------------------------------------
+const jsFiles = files.filter((f) => f.endsWith('.js') && f.startsWith('_astro/'));
+const jsText = new Map(jsFiles.map((f) => [f, readFileSync(join(dir, f), 'utf8')]));
+// tr46's Unicode mapping table and error texts, and punycode's: the DNS module must never reach the browser.
+const FORBIDDEN = ['[[[0,44],2],[[45,46],2]', 'must be satisfied for a non-empty label', 'input needs wider integers'];
+for (const [file, code] of jsText)
+  for (const marker of FORBIDDEN)
+    if (code.includes(marker)) problems.push(`${file} contains tr46/punycode code (${marker})`);
+const workers = jsFiles.filter((f) => /\/modeWorker-[\w-]+\.js$/.test(f));
+if (workers.length !== 1) problems.push(`expected one mode worker chunk, found ${String(workers.length)}`);
+const LIBRARIES: Record<string, string> = {
+  jose: 'JWSSignatureVerificationFailed',
+  yaml: 'YAMLParseError',
+  'lossless-json': 'LosslessNumber',
+};
+const libraryChunks = new Map(
+  Object.entries(LIBRARIES).map(([name, marker]) => [name, jsFiles.filter((f) => jsText.get(f)?.includes(marker))]),
+);
 
 // --- Sizes ---------------------------------------------------------------------------------------------------
 function sizeOf(file: string): { raw: number; gzip: number } {
@@ -124,6 +157,22 @@ const homeTotals = homeJs
   .reduce((a, b) => ({ raw: a.raw + b.raw, gzip: a.gzip + b.gzip }), { raw: 0, gzip: 0 });
 console.log(`  home page JS (all islands, transitively): ${kb(homeTotals.raw)} raw, ${kb(homeTotals.gzip)} gzip`);
 for (const file of homeJs) console.log(`    ${file}`);
+// Tool pages load the loader island initially; the tool UI, the worker and the manifests are lazy chunks.
+const toolPageJs = jsClosure(reports.get('codec.html')?.scriptUrls ?? []);
+console.log('  codec.html initial JS (before the lazy tool chunk):');
+for (const file of toolPageJs) console.log(`    ${file}`);
+const lazyOnly = new Set([...workers, ...[...libraryChunks.values()].flat()]);
+for (const file of jsFiles) if (/\/(UI|tool)[.-][\w-]+\.js$/.test(file)) lazyOnly.add(file);
+for (const [page, closure] of [
+  ['index.html', homeJs],
+  ['codec.html', toolPageJs],
+] as const)
+  for (const file of closure) if (lazyOnly.has(file)) problems.push(`${page} loads the tool chunk ${file} initially`);
+for (const [name, chunks] of libraryChunks) {
+  console.log(`  ${name} is in: ${chunks.join(', ') || '(nowhere)'}`);
+  if (chunks.length === 0) problems.push(`${name} was not found in any chunk (marker changed?)`);
+}
+console.log(`  mode worker: ${workers.join(', ')}`);
 const total = files.reduce((sum, f) => sum + statSync(join(dir, f)).size, 0);
 console.log(`  dist total: ${kb(total)} in ${String(files.length)} files`);
 console.log(`  CSP (index.html): ${home?.policy ?? '(none)'}`);

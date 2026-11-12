@@ -1,4 +1,4 @@
-import type { Category, ToolDef } from '@tooly/tools';
+import type { Category, ModeDef, ToolDef } from '@tooly/tools';
 import { m } from '../paraglide/messages.js';
 import type { Locale } from './locale.ts';
 
@@ -9,6 +9,7 @@ import type { Locale } from './locale.ts';
  * Message key convention: Paraglide compiles every key to a JavaScript export, so keys are identifiers in
  * snake_case. Hyphens in slugs and categories become underscores:
  *   tool_<slug>_name, tool_<slug>_description   e.g. tool_file_base64_name
+ *   tool_<slug>_mode_<mode id>                  e.g. tool_file_base64_mode_encode
  *   category_<category>                         e.g. category_data_formats
  * A tool without these messages falls back to its manifest text (English).
  */
@@ -29,6 +30,10 @@ export function toolName(tool: ToolDef, locale: Locale): string {
 
 export function toolDescription(tool: ToolDef, locale: Locale): string {
   return lookup(`tool_${identifier(tool.slug)}_description`)?.({}, { locale }) ?? tool.description;
+}
+
+export function modeTitle(tool: ToolDef, mode: Pick<ModeDef, 'id' | 'title'>, locale: Locale): string {
+  return lookup(`tool_${identifier(tool.slug)}_mode_${identifier(mode.id)}`)?.({}, { locale }) ?? mode.title;
 }
 
 export function categoryLabel(category: Category, locale: Locale): string {
