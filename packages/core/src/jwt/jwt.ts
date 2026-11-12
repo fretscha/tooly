@@ -120,6 +120,8 @@ function classifyVerifyKey(key: string): VerifyKey {
 
 type KeyMaterial = CryptoKey | Uint8Array;
 const MIN_RSA_BITS = 2048;
+// RSA work runs uninterruptibly in the libuv pool and its cost grows steeply with the modulus.
+const MAX_RSA_BITS = 8192;
 
 // The key must be judged without looking at the token: otherwise an attacker-chosen alg would decide whether an
 // unusable key is an error or a quiet "invalid". Trial imports with one representative alg per key type do that.
@@ -194,6 +196,9 @@ function assertRsaStrength(key: KeyMaterial): void {
   const { modulusLength } = key.algorithm as { modulusLength?: number };
   if (modulusLength !== undefined && modulusLength < MIN_RSA_BITS) {
     throw new ToolError('invalid-key', 'RSA keys must be 2048 bits or larger.', { field: 'key' });
+  }
+  if (modulusLength !== undefined && modulusLength > MAX_RSA_BITS) {
+    throw new ToolError('invalid-key', 'RSA keys must be 8192 bits or smaller.', { field: 'key' });
   }
 }
 

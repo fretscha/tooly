@@ -226,6 +226,25 @@ describe('verifyJwt security', () => {
     });
   });
 
+  describe('RSA keys above 8192 bits', () => {
+    // Real 8200-bit keys: a hand-built key would not import as a private key.
+    it('are invalid-key for sign and verify', { timeout: 60_000 }, async () => {
+      const pair = await crypto.subtle.generateKey(
+        { name: 'RSASSA-PKCS1-v1_5', modulusLength: 8200, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+        true,
+        ['sign', 'verify'],
+      );
+      const privatePem = await exportPKCS8(pair.privateKey);
+      const publicPem = await exportSPKI(pair.publicKey);
+      await expect(signJwt({ payload: {}, key: privatePem, alg: 'RS256' })).rejects.toMatchObject({
+        code: 'invalid-key',
+      });
+      await expect(verifyJwt({ token: await rs256Token(), key: publicPem, now })).rejects.toMatchObject({
+        code: 'invalid-key',
+      });
+    });
+  });
+
   it('rejects private keys passed to verify', async () => {
     const { privatePem, privateJwk } = await keyPair('RS256');
     const { token } = await signJwt({ payload: {}, key: privatePem, alg: 'RS256' });

@@ -44,6 +44,14 @@ describe('decodeText', () => {
     expect(() => decodeText('url', '%E0%A4%A')).toThrow(expect.objectContaining({ code: 'invalid-url-encoding' }));
     expect(() => decodeText('url', '%FF')).toThrow(expect.objectContaining({ code: 'invalid-url-encoding' }));
     expect(() => decodeText('binary', '1010 2')).toThrow(expect.objectContaining({ code: 'invalid-binary' }));
+    let message = '';
+    try {
+      decodeText('binary', 'SENTINEL1');
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).not.toBe('');
+    expect(message).not.toContain('SENTINEL1');
     expect(() => decodeText('binary', '1010')).toThrow(expect.objectContaining({ code: 'invalid-binary' }));
     expect(() => decodeText('binary', '11111111')).toThrow(expect.objectContaining({ code: 'invalid-utf8' }));
     expect(() => decodeText('unicode-escape', '\\u00zz')).toThrow(

@@ -59,7 +59,7 @@ function decodeBinary(text: string): string {
   const bytes = new Uint8Array(groups.length);
   groups.forEach((group, i) => {
     if (!/^[01]{8}$/.test(group)) {
-      throw new ToolError('invalid-binary', `"${group}" is not a group of exactly 8 bits.`);
+      throw new ToolError('invalid-binary', `Group ${String(i + 1)} is not exactly 8 bits (0 or 1).`);
     }
     bytes[i] = Number.parseInt(group, 2);
   });
