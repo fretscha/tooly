@@ -12,6 +12,8 @@ const shared = {
   input,
   output,
   runsOn: 'browser' as const,
+  // Encoding 1 MB can expand to ~18 MB and block the event loop for hundreds of milliseconds.
+  heavy: true,
   urlFields: ['codec'],
   persistFields: ['codec'],
 };

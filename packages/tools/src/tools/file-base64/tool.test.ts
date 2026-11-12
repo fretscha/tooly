@@ -14,6 +14,11 @@ function modeOf(id: string): ModeDef {
 }
 
 describe('file-base64 manifest', () => {
+  it('runs decode in the worker pool (about 70 ms for 1.4 M characters) but encode inline (about 13 ms)', () => {
+    expect(modeOf('decode').heavy).toBe(true);
+    expect(modeOf('encode').heavy).toBeFalsy();
+  });
+
   it('passes registry validation', () => {
     expect(() => createRegistry([fileBase64Tool])).not.toThrow();
   });

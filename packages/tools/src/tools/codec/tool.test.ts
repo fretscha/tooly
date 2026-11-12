@@ -14,6 +14,10 @@ function modeOf(id: string): ModeDef {
 }
 
 describe('codec manifest', () => {
+  it('runs both modes in the worker pool because a 1 MB input can take hundreds of milliseconds', () => {
+    expect(codecTool.modes.map((m) => m.heavy)).toEqual([true, true]);
+  });
+
   it('passes registry validation', () => {
     expect(() => createRegistry([codecTool])).not.toThrow();
   });

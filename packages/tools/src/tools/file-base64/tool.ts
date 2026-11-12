@@ -44,6 +44,8 @@ export const fileBase64Tool = defineTool({
       input: decodeInput,
       output: decodeOutput,
       runsOn: 'browser',
+      // Decoding 1.4 M characters takes ~70 ms of uninterruptible main-thread time.
+      heavy: true,
       binary: { output: { field: 'data', mimeField: 'mime' } },
       example: { text: 'data:image/png;base64,iVBORw==' },
       run: ({ text }) => decodeFile(text),
