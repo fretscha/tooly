@@ -20,8 +20,9 @@ POST {BASE_PATH}/api/v1/<tool>/<mode>
 ```
 
 `<tool>` and `<mode>` are the slug of the tool and the id of the mode, the same names the CLI uses (`tooly list`
-prints them). The input fields are the fields of the mode's schema. One route exists per mode; any other method on it
-answers 405 with `Allow: POST`, and an unknown tool or mode answers 404.
+prints them). The input fields are the fields of the mode's schema. One route exists per mode; with a valid token
+(when `API_AUTH=token`, authentication runs first, so a missing or wrong token gets 401 before anything else), any other
+method on the route answers 405 with `Allow: POST`, and an unknown tool or mode answers 404.
 
 Modes that run on the server (the DNS lookup) are served only when `SERVER_TOOLS=true`. A tool listed in
 `TOOLS_DISABLED` answers 404 `disabled`.

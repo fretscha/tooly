@@ -88,10 +88,15 @@ the client address from `X-Forwarded-For`, counting from the right, and takes th
 `X-Forwarded-Host` and `X-Forwarded-Proto`. Rate limits, the failed-authentication throttle, `ALLOWED_HOSTS` and the
 same-origin check of the web UI's server calls depend on those values.
 
-With `TRUST_PROXY` above 0 the proxy MUST set or overwrite `X-Forwarded-For`, `X-Forwarded-Host` and
-`X-Forwarded-Proto` on every request. If it passes a client-supplied value through, the server trusts it, and a
+With `TRUST_PROXY` above 0 the outermost proxy (the one that faces the internet) MUST set or overwrite
+`X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto` on every request. If it passes a client-supplied value through, the server trusts it, and a
 client can pick its own rate-limit bucket, dodge the throttle or fake its origin. With `TRUST_PROXY=0` these headers
 are ignored completely.
+
+With more than one proxy in a chain (`TRUST_PROXY=2`), only the outermost one overwrites `X-Forwarded-For`; each
+inner proxy appends the address it saw, so the server can count entries from the right. `X-Forwarded-Host` and
+`X-Forwarded-Proto` are likewise set by the outermost proxy only, and inner proxies must pass them through
+unchanged (the server reads the right-most value of each).
 
 The server logs a warning at start-up when the API is on and `TRUST_PROXY` is 0, because behind a proxy all clients
 would then share one bucket.
@@ -150,7 +155,9 @@ The pages, the API and the docs are then at `https://tools.example.com/tools/`,
 ```caddyfile
 tools.example.com {
     # handle keeps the /tools prefix; handle_path would strip it, which BASE_PATH does not expect.
-    handle /tools* {
+    # Two paths, so /toolsfoo is not matched (a bare /tools* would match it).
+    @tools path /tools /tools/*
+    handle @tools {
         reverse_proxy 127.0.0.1:8080
     }
 }

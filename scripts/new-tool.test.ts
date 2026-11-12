@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
 import { check, resolveConfig } from 'prettier';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -13,7 +14,7 @@ import {
   type FileIo,
 } from './lib/generateTool.ts';
 
-const repoRoot = new URL('../', import.meta.url).pathname;
+const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const cliPath = join(repoRoot, 'scripts', 'new-tool.ts');
 
 const toolsIndex = 'packages/tools/src/index.ts';
@@ -72,38 +73,44 @@ afterEach(() => {
 
 describe('generateTool', () => {
   it('creates the six tool files and registers the tool in the three index files', () => {
-    const result = generateTool({ root, slug: 'tmp-check', category: 'encode', server: false });
+    const result = generateTool({ root, slug: 'zz-generator-fixture', category: 'encode', server: false });
     for (const file of [
-      'packages/core/src/tmp-check/tmp-check.ts',
-      'packages/core/src/tmp-check/tmp-check.test.ts',
-      'packages/tools/src/tools/tmp-check/tool.ts',
-      'packages/tools/src/tools/tmp-check/tool.test.ts',
-      'apps/web/src/tools/tmp-check/UI.svelte',
-      'apps/web/src/tools/tmp-check/UI.test.ts',
+      'packages/core/src/zz-generator-fixture/zz-generator-fixture.ts',
+      'packages/core/src/zz-generator-fixture/zz-generator-fixture.test.ts',
+      'packages/tools/src/tools/zz-generator-fixture/tool.ts',
+      'packages/tools/src/tools/zz-generator-fixture/tool.test.ts',
+      'apps/web/src/tools/zz-generator-fixture/UI.svelte',
+      'apps/web/src/tools/zz-generator-fixture/UI.test.ts',
     ]) {
       expect(statSync(join(root, file)).isFile(), file).toBe(true);
       expect(result.created).toContain(file);
     }
-    expect(read(toolsIndex)).toContain("import { tmpCheckTool } from './tools/tmp-check/tool.ts';");
-    expect(read(toolsIndex)).toMatch(/const tools: ToolDef\[] = \[[^\]]*\btmpCheckTool\b/);
-    expect(read(webIndex)).toContain("'tmp-check': () => import('./tmp-check/UI.svelte'),");
-    expect(read(coreIndex)).toContain("export { tmpCheck } from './tmp-check/tmp-check.ts';");
+    expect(read(toolsIndex)).toContain(
+      "import { zzGeneratorFixtureTool } from './tools/zz-generator-fixture/tool.ts';",
+    );
+    expect(read(toolsIndex)).toMatch(/const tools: ToolDef\[] = \[[^\]]*\bzzGeneratorFixtureTool\b/);
+    expect(read(webIndex)).toContain("'zz-generator-fixture': () => import('./zz-generator-fixture/UI.svelte'),");
+    expect(read(coreIndex)).toContain(
+      "export { zzGeneratorFixture } from './zz-generator-fixture/zz-generator-fixture.ts';",
+    );
     expect(result.modified).toEqual(expect.arrayContaining([toolsIndex, webIndex, coreIndex]));
   });
 
   it('writes the browser variant: runsOn browser, the category, and a manifest that imports core', () => {
-    generateTool({ root, slug: 'tmp-check', category: 'text', server: false });
-    const manifest = read('packages/tools/src/tools/tmp-check/tool.ts');
+    generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false });
+    const manifest = read('packages/tools/src/tools/zz-generator-fixture/tool.ts');
     expect(manifest).toContain("runsOn: 'browser'");
     expect(manifest).toContain("category: 'text'");
     expect(manifest).toContain("from '@tooly/core'");
-    expect(read('apps/web/src/tools/tmp-check/UI.svelte')).toContain("from '@tooly/tools/tools/tmp-check'");
+    expect(read('apps/web/src/tools/zz-generator-fixture/UI.svelte')).toContain(
+      "from '@tooly/tools/tools/zz-generator-fixture'",
+    );
   });
 
   it('writes the server variant: runsOn server and a UI that imports neither the manifest nor core', () => {
-    generateTool({ root, slug: 'tmp-check', category: 'network', server: true });
-    expect(read('packages/tools/src/tools/tmp-check/tool.ts')).toContain("runsOn: 'server'");
-    const ui = read('apps/web/src/tools/tmp-check/UI.svelte');
+    generateTool({ root, slug: 'zz-generator-fixture', category: 'network', server: true });
+    expect(read('packages/tools/src/tools/zz-generator-fixture/tool.ts')).toContain("runsOn: 'server'");
+    const ui = read('apps/web/src/tools/zz-generator-fixture/UI.svelte');
     expect(ui).not.toContain('@tooly/tools/tools/');
     expect(ui).not.toContain('@tooly/core');
     expect(ui).toContain('ServerBadge');
@@ -111,10 +118,14 @@ describe('generateTool', () => {
   });
 
   it('adds the message keys to both catalogues, marking the German text for translation', () => {
-    generateTool({ root, slug: 'tmp-check', category: 'text', server: false });
+    generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false });
     const en = JSON.parse(read('apps/web/messages/en.json')) as Record<string, string>;
     const de = JSON.parse(read('apps/web/messages/de.json')) as Record<string, string>;
-    for (const key of ['tool_tmp_check_name', 'tool_tmp_check_description', 'tool_tmp_check_mode_run']) {
+    for (const key of [
+      'tool_zz_generator_fixture_name',
+      'tool_zz_generator_fixture_description',
+      'tool_zz_generator_fixture_mode_run',
+    ]) {
       expect(en[key], key).toBeTypeOf('string');
       expect(de[key], key).toMatch(/^\[TODO de\] /);
     }
@@ -122,14 +133,14 @@ describe('generateTool', () => {
   });
 
   it('generates a core test that fails on purpose with "replace me"', () => {
-    generateTool({ root, slug: 'tmp-check', category: 'text', server: false });
-    expect(read('packages/core/src/tmp-check/tmp-check.test.ts')).toContain('replace me');
+    generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false });
+    expect(read('packages/core/src/zz-generator-fixture/zz-generator-fixture.test.ts')).toContain('replace me');
   });
 
   // The long slug makes the index lines wrap; the digit slug needs a prefixed identifier.
   it.each([
-    ['tmp-check', false],
-    ['tmp-check', true],
+    ['zz-generator-fixture', false],
+    ['zz-generator-fixture', true],
     ['abcdefghij-abcdefghij-abcdefghij-abcdefg', false],
     ['abcdefghij-abcdefghij-abcdefghij-abcdefg', true],
     ['2fa-code', false],
@@ -158,16 +169,20 @@ describe('generateTool', () => {
   });
 
   it('fails with "already exists" when the slug is generated twice, and changes nothing the second time', () => {
-    generateTool({ root, slug: 'tmp-check', category: 'text', server: false });
+    generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false });
     const before = snapshot(root);
-    expect(() => generateTool({ root, slug: 'tmp-check', category: 'text', server: false })).toThrow(/already exists/);
+    expect(() => generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false })).toThrow(
+      /already exists/,
+    );
     expect(snapshot(root)).toEqual(before);
   });
 
   it('refuses a slug whose target path already exists, before writing anything', () => {
-    mkdirSync(join(root, 'apps/web/src/tools/tmp-check'), { recursive: true });
+    mkdirSync(join(root, 'apps/web/src/tools/zz-generator-fixture'), { recursive: true });
     const before = snapshot(root);
-    expect(() => generateTool({ root, slug: 'tmp-check', category: 'text', server: false })).toThrow(/already exists/);
+    expect(() => generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false })).toThrow(
+      /already exists/,
+    );
     expect(snapshot(root)).toEqual(before);
   });
 
@@ -193,9 +208,53 @@ describe('generateTool', () => {
     expect(() => generateTool({ root, slug, category: 'text', server: false })).toThrow(/reserved/);
   });
 
+  it.each(['case', 'new', 'delete', 'default', 'class', 'await', 'enum', 'let', 'static', 'interface', 'eval'])(
+    'rejects the slug %s because its identifier is a reserved word',
+    (slug) => {
+      const before = snapshot(root);
+      expect(() => generateTool({ root, slug, category: 'text', server: false })).toThrow(/reserved word/);
+      expect(snapshot(root)).toEqual(before);
+    },
+  );
+
+  it('rejects a slug whose identifier is already exported from the core index', () => {
+    const before = snapshot(root);
+    expect(() => generateTool({ root, slug: 'decode-text', category: 'text', server: false })).toThrow(
+      /decodeText.*already exported/,
+    );
+    expect(snapshot(root)).toEqual(before);
+  });
+
+  it.each(['v', 'define-mode', 'define-tool', 'text', 'describe'])(
+    'rejects the slug %s because its identifier clashes with a name the templates bind',
+    (slug) => {
+      const before = snapshot(root);
+      expect(() => generateTool({ root, slug, category: 'text', server: false })).toThrow(/binds|clash/);
+      expect(snapshot(root)).toEqual(before);
+    },
+  );
+
+  it('rejects a slug whose manifest identifier (identifier plus Tool) clashes with a template name', () => {
+    expect(() => generateTool({ root, slug: 'define', category: 'text', server: false })).toThrow(/defineTool/);
+  });
+
+  it('detects an alias whatever the key order of the alias object', () => {
+    const file = join(root, 'packages/tools/src/tools/id/tool.ts');
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8') +
+        "\nexport const extra = { aliases: [{ mode: 'x', params: { a: 'b' }, slug: 'reordered-alias' }] };\n",
+    );
+    expect(() => generateTool({ root, slug: 'reordered-alias', category: 'text', server: false })).toThrow(/alias/);
+  });
+
+  it('reserves healthz', () => {
+    expect(RESERVED_SLUGS).toContain('healthz');
+  });
+
   it('rejects an unknown category and names the valid ones', () => {
     const before = snapshot(root);
-    expect(() => generateTool({ root, slug: 'tmp-check', category: 'nonsense', server: false })).toThrow(
+    expect(() => generateTool({ root, slug: 'zz-generator-fixture', category: 'nonsense', server: false })).toThrow(
       /unknown category "nonsense".*data-formats/,
     );
     expect(snapshot(root)).toEqual(before);
@@ -205,7 +264,9 @@ describe('generateTool', () => {
     const file = join(root, toolsIndex);
     writeFileSync(file, readFileSync(file, 'utf8').replace('const tools: ToolDef[] = [', 'const everything = ['));
     const before = snapshot(root);
-    expect(() => generateTool({ root, slug: 'tmp-check', category: 'text', server: false })).toThrow(/anchor/);
+    expect(() => generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false })).toThrow(
+      /anchor/,
+    );
     expect(snapshot(root)).toEqual(before);
   });
 
@@ -220,6 +281,10 @@ describe('generateTool', () => {
         writeFileSync(path, content, { flag });
       },
       readFile: (path) => readFileSync(path, 'utf8'),
+      listDirs: (path) =>
+        readdirSync(path, { withFileTypes: true })
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => entry.name),
       remove: (path) => {
         rmSync(path, { recursive: true, force: true });
       },
@@ -232,9 +297,9 @@ describe('generateTool', () => {
         }
       },
     };
-    expect(() => generateTool({ root, slug: 'tmp-check', category: 'text', server: false, io: failing })).toThrow(
-      /disk full.*rolled back/s,
-    );
+    expect(() =>
+      generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false, io: failing }),
+    ).toThrow(/disk full.*rolled back/s);
     expect(calls).toBeGreaterThanOrEqual(8);
     expect(snapshot(root)).toEqual(before);
   });
@@ -271,16 +336,16 @@ describe('index registration', () => {
 
 describe('pnpm new-tool (CLI)', () => {
   it('creates a tool, prints the next steps and exits 0', () => {
-    const result = cli('tmp-check', '--category', 'text', '--root', root);
+    const result = cli('zz-generator-fixture', '--category', 'text', '--root', root);
     expect(result.status).toBe(0);
     expect(result.stdout).toContain('tests/e2e/drivers.ts');
     expect(result.stdout).toContain('openapi:write');
-    expect(statSync(join(root, 'packages/tools/src/tools/tmp-check/tool.ts')).isFile()).toBe(true);
+    expect(statSync(join(root, 'packages/tools/src/tools/zz-generator-fixture/tool.ts')).isFile()).toBe(true);
   });
 
   it('exits non-zero with "already exists" on stderr for a second run', () => {
-    expect(cli('tmp-check', '--category', 'text', '--root', root).status).toBe(0);
-    const second = cli('tmp-check', '--category', 'text', '--root', root);
+    expect(cli('zz-generator-fixture', '--category', 'text', '--root', root).status).toBe(0);
+    const second = cli('zz-generator-fixture', '--category', 'text', '--root', root);
     expect(second.status).not.toBe(0);
     expect(second.stderr).toContain('already exists');
   });
@@ -293,10 +358,10 @@ describe('pnpm new-tool (CLI)', () => {
 
   it.each([
     [[]],
-    [['tmp-check']],
+    [['zz-generator-fixture']],
     [['--category', 'text']],
-    [['tmp-check', '--category']],
-    [['tmp-check', '--category', 'text', '--bogus']],
+    [['zz-generator-fixture', '--category']],
+    [['zz-generator-fixture', '--category', 'text', '--bogus']],
     [['one', 'two', '--category', 'text']],
   ])('prints usage and exits non-zero for the arguments %j', (args) => {
     const result = cli(...args, '--root', root);

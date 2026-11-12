@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { CATEGORIES } from '../../packages/tools/src/contract.ts';
 import { templates, type TemplateVars } from './toolTemplates.ts';
 
-export const RESERVED_SLUGS = ['api', 'internal', 'de', 'en', 'config', '404', 'index', '_astro'] as const;
+// healthz is the server's probe route at the root; a tool page of that name would never be reachable.
+export const RESERVED_SLUGS = ['api', 'internal', 'de', 'en', 'config', '404', 'index', '_astro', 'healthz'] as const;
 export const MAX_SLUG_LENGTH = 40;
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const PRINT_WIDTH = 120;
@@ -25,6 +26,8 @@ export interface FileIo {
   /** 'wx' fails when the file exists, so a create can never overwrite. */
   writeFile(path: string, content: string, flag: 'wx' | 'w'): void;
   readFile(path: string): string;
+  /** Names of the sub-directories of a directory; throws when it cannot be read. */
+  listDirs(path: string): string[];
   remove(path: string): void;
 }
 
@@ -37,6 +40,10 @@ export const nodeIo: FileIo = {
     writeFileSync(path, content, { flag });
   },
   readFile: (path) => readFileSync(path, 'utf8'),
+  listDirs: (path) =>
+    readdirSync(path, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name),
   remove: (path) => {
     rmSync(path, { recursive: true, force: true });
   },
@@ -199,13 +206,29 @@ export function addMessages(source: string, file: string, messages: Record<strin
   return `${source.slice(0, -'\n}\n'.length)},\n${lines.join(',\n')}\n}\n`;
 }
 
-/** Slugs of the tools and aliases already in the workspace, read from the manifests on disk. */
+/** The text of the first `[...]` that follows `aliases:`, found by bracket depth so nested params do not end it. */
+function aliasBlocks(source: string): string[] {
+  const blocks: string[] = [];
+  for (const start of source.matchAll(/\baliases:\s*\[/g)) {
+    let depth = 1;
+    let index = start.index + start[0].length;
+    const begin = index;
+    while (index < source.length && depth > 0) {
+      const char = source[index];
+      if (char === '[') depth += 1;
+      else if (char === ']') depth -= 1;
+      index += 1;
+    }
+    blocks.push(source.slice(begin, index));
+  }
+  return blocks;
+}
+
+/** Slugs of the tools and aliases already in the workspace, read from the manifests through the injected io. */
 function existingSlugs(io: FileIo, toolsDir: string): { tools: string[]; aliases: Map<string, string> } {
   let tools: string[];
   try {
-    tools = readdirSync(toolsDir, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
+    tools = io.listDirs(toolsDir);
   } catch (error) {
     throw new GenerateToolError(`cannot read ${toolsDir}: is --root the tooly workspace?`, { cause: error });
   }
@@ -213,11 +236,83 @@ function existingSlugs(io: FileIo, toolsDir: string): { tools: string[]; aliases
   for (const tool of tools) {
     const manifest = join(toolsDir, tool, 'tool.ts');
     if (!io.exists(manifest)) continue;
-    for (const match of io.readFile(manifest).matchAll(/\{\s*slug:\s*'([^']+)',\s*mode:/g)) {
-      aliases.set(match[1] ?? '', tool);
+    // Any key order: every `slug: '...'` inside an aliases array is an alias slug.
+    for (const block of aliasBlocks(io.readFile(manifest))) {
+      for (const match of block.matchAll(/\bslug:\s*'([^']+)'/g)) aliases.set(match[1] ?? '', tool);
     }
   }
   return { tools, aliases };
+}
+
+// Words that cannot be a binding name in strict-mode TypeScript modules (reserved, strict-mode, and the names
+// eval/arguments), plus literals and contextual keywords that would still produce confusing or broken code.
+const RESERVED_WORDS = new Set(
+  (
+    'arguments await break case catch class const continue debugger default delete do else enum eval export extends ' +
+    'false finally for function if implements import in instanceof interface let new null package private protected ' +
+    'public return static super switch this throw true try typeof var void while with yield undefined NaN Infinity ' +
+    'async of type as from get set declare namespace module abstract readonly any never unknown'
+  ).split(' '),
+);
+
+// Names the generated files bind themselves; an identifier equal to one of them would shadow or redeclare it.
+const TEMPLATE_NAMES = [
+  'v',
+  'defineMode',
+  'defineTool',
+  'ToolError',
+  'ToolDef',
+  'createFixedDeps',
+  'createRegistry',
+  'describe',
+  'expect',
+  'it',
+  'tool',
+  'cases',
+  'm',
+  'text',
+  'MAX_LENGTH',
+  'TOO_LONG',
+];
+
+/** Names exported by the core index: `export { a, b as c }`, `export type { T }` and `export function|const x`. */
+export function exportedNames(source: string): Set<string> {
+  const names = new Set<string>();
+  for (const match of source.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}/g)) {
+    for (const specifier of (match[1] ?? '').split(',')) {
+      const cleaned = specifier.trim().replace(/^type\s+/, '');
+      const name = cleaned
+        .split(/\s+as\s+/)
+        .pop()
+        ?.trim();
+      if (name) names.add(name);
+    }
+  }
+  for (const match of source.matchAll(/export\s+(?:declare\s+)?(?:function|const|class|let|type|interface)\s+(\w+)/g)) {
+    names.add(match[1] ?? '');
+  }
+  return names;
+}
+
+function validateIdentifier(slug: string, ident: string, coreIndexSource: string): void {
+  const manifest = `${ident}Tool`;
+  for (const name of [ident, manifest]) {
+    if (RESERVED_WORDS.has(name)) {
+      throw new GenerateToolError(
+        `slug "${slug}" would generate the identifier "${name}", which is a reserved word; choose another name`,
+      );
+    }
+    if (TEMPLATE_NAMES.includes(name)) {
+      throw new GenerateToolError(
+        `slug "${slug}" would generate the identifier "${name}", which clashes with a name the generated files bind; choose another name`,
+      );
+    }
+  }
+  if (exportedNames(coreIndexSource).has(ident)) {
+    throw new GenerateToolError(
+      `slug "${slug}" would export "${ident}" from packages/core/src/index.ts, but that name is already exported; choose another name`,
+    );
+  }
 }
 
 interface Plan {
@@ -236,6 +331,13 @@ function plan(options: GenerateOptions, io: FileIo): Plan {
   if (owner !== undefined) throw new GenerateToolError(`slug "${slug}" is already an alias of the tool "${owner}"`);
 
   const ident = camelCase(slug);
+  let coreIndexSource: string;
+  try {
+    coreIndexSource = io.readFile(join(root, ...CORE_INDEX.split('/')));
+  } catch (error) {
+    throw new GenerateToolError(`cannot read ${CORE_INDEX}: is --root the tooly workspace?`, { cause: error });
+  }
+  validateIdentifier(slug, ident, coreIndexSource);
   const vars: TemplateVars = {
     slug,
     ident,

@@ -126,14 +126,16 @@ configured in `DNS_SERVERS`. The guard exists, is tested, and is ready for the f
 
 The server writes one JSON line per request and one per tool call, with timestamps. A request line holds the request
 id, method, path (without the query string, which can carry user data), status and duration. A tool-call line holds
-request id, tool, mode, outcome, duration and whether the mode is heavy. Request and response bodies, tokens and keys
-are never logged, and the logger redacts `authorization`, `cookie`, `token` and `key` fields as a second line of
-defence.
+request id, tool, mode, outcome, duration and whether the mode is heavy. The code never logs request or response
+bodies, tokens or keys. As a second line of defence the logger redacts the fields `req.headers.authorization`,
+`req.headers.cookie`, `authorization`, `token` and `key` (`logger.ts`).
 
-Unexpected errors are logged with their name, at most 200 characters of message and stack frames only, because
-third-party libraries sometimes quote their input in error messages. For secret modes the message is dropped
-entirely. The client gets fixed text for every unexpected failure; an error's message and stack never leave the
-process. The request id is returned in the `X-Request-Id` header so a report can be matched to a log line.
+Unexpected errors raised while a tool runs are sanitised before they are logged: the error name, at most 200
+characters of message and stack frames only, because third-party libraries sometimes quote their input in error
+messages. For secret modes the message is dropped entirely. Other unexpected errors (outside a tool call) are
+logged by the global error handler with their full message and stack; those come from the server's own code, not
+from tool input. The client gets fixed text for every unexpected failure; an error's message and stack never leave
+the process. The request id is returned in the `X-Request-Id` header so a report can be matched to a log line.
 
 ## Secret modes
 

@@ -1,5 +1,6 @@
 // Run with `pnpm new-tool <slug> --category <category> [--server]`. Node strips the types, so this file must stay
 // erasable TypeScript. All logic lives in scripts/lib/generateTool.ts; this is only argument handling and output.
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CATEGORIES } from '../packages/tools/src/contract.ts';
 import { GenerateToolError, generateTool } from './lib/generateTool.ts';
@@ -52,7 +53,7 @@ if (slug === undefined || extra.length > 0 || values.category === undefined) {
   process.exit(1);
 }
 
-const root = values.root ?? new URL('..', import.meta.url).pathname;
+const root = values.root ?? fileURLToPath(new URL('..', import.meta.url));
 try {
   const result = generateTool({ root, slug, category: values.category, server: values.server });
   console.log(`[new-tool] created ${slug}:`);

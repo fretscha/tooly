@@ -17,7 +17,10 @@ pnpm new-tool <slug> --category <category> [--server]
 ```
 
 - `<slug>` is kebab-case (`url-parser`), at most 40 characters. It must not be an existing tool, an existing alias or
-  a reserved name (`api`, `internal`, `de`, `en`, `config`, `404`, `index`, `_astro`).
+  a reserved name (`api`, `internal`, `de`, `en`, `config`, `404`, `index`, `_astro`, `healthz`). The identifier
+  derived from the slug (`decode-text` becomes `decodeText`) must also be usable: not a JavaScript reserved word
+  (`case`, `new`, ...), not a name the core index already exports, and not a name the generated files bind (`v`,
+  `text`, `defineTool`, ...). The generator refuses such a slug with a message naming the clash.
 - `--category` is one of `data-formats`, `encode`, `crypto`, `ids`, `network`, `text`, `time`, `numbers`, `web`,
   `devops`, `validate` (the list lives in `packages/tools/src/contract.ts`).
 - `--server` makes the tool run on the server (see "Browser or server" below). Without it the tool runs in the
@@ -82,7 +85,9 @@ write the real logic as described below.
 
 Core code is pure. No DOM, no network, and no `Date.now()`, `Math.random()` or `crypto.getRandomValues()`: time and
 randomness arrive through the `Deps` argument of `run`, which tests replace with `createFixedDeps()` for
-reproducible results. Lint enforces these rules.
+reproducible results. Lint enforces three of these rules: no `Math.random`, no `Date.now`, and no network use
+(`fetch`, XHR, WebSocket, EventSource, `sendBeacon`). The rest is convention checked in review: no DOM and no
+`crypto.getRandomValues` in core.
 
 Bad user input is a `ToolError` with a stable, kebab-case `code` and, when it concerns a field, the field name:
 

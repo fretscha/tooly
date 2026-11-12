@@ -10,6 +10,14 @@ const readVariables = [...configSource.matchAll(/\b(?:get|bool|int|oneOf|list)\(
   .map((match) => match[1] ?? '')
   .sort();
 
+/**
+ * Every upper-case string literal in config.ts that looks like a variable name. It is wider than the reader list
+ * above on purpose: a variable read through a new helper, or by direct env access, would still be found here.
+ */
+const literalNames = [
+  ...new Set([...configSource.matchAll(/'([A-Z][A-Z0-9_]{2,})'/g)].map((match) => match[1] ?? '')),
+].sort();
+
 /** Rows of the reference table: | `NAME` | type | default | effect |. */
 const rows = new Map(
   [...docs.matchAll(/^\| `([A-Z][A-Z0-9_]*)` \| ([^|]*) \| ([^|]*) \|/gm)].map((match) => [
@@ -22,6 +30,11 @@ describe('docs/configuration.md', () => {
   it('lists exactly the environment variables that config.ts reads', () => {
     expect(readVariables.length).toBeGreaterThan(15);
     expect([...rows.keys()].sort()).toEqual([...new Set(readVariables)]);
+  });
+
+  it('documents every upper-case name that config.ts mentions as a string literal', () => {
+    expect(literalNames).toEqual(expect.arrayContaining(readVariables));
+    expect(literalNames.filter((name) => !rows.has(name))).toEqual([]);
   });
 
   it('documents the numeric defaults that loadConfig applies', () => {
