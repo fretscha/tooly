@@ -11,9 +11,12 @@
   const ICONS: Record<ThemeChoice, IconName> = { system: 'monitor', light: 'sun', dark: 'moon' };
 
   // The server render cannot know the stored choice; theme.js already applied it, this only syncs the button.
+  // Disabled until then, so a click before hydration is not lost.
   let choice = $state<ThemeChoice>('system');
+  let mounted = $state(false);
   onMount(() => {
     choice = readThemeChoice();
+    mounted = true;
   });
 
   function cycle(): void {
@@ -28,6 +31,7 @@
   aria-label={labels[choice]}
   title={labels[choice]}
   data-theme-choice={choice}
+  disabled={!mounted}
   onclick={cycle}
 >
   <Icon name={ICONS[choice]} />

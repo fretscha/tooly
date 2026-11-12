@@ -100,8 +100,26 @@ function checkPolicy(policy: string, problems: string[]): Map<string, string[]> 
   return directives;
 }
 
-export function checkHtml(html: string): HtmlReport {
+const JAVASCRIPT_URL = /^\s*javascript:/i;
+const ROOT_RELATIVE = /^\/(?!\/)/;
+
+function isStylesheet(element: Element): boolean {
+  return element.tagName === 'link' && (attr(element, 'rel') ?? '').toLowerCase().split(/\s+/).includes('stylesheet');
+}
+
+/** A URL under the placeholder base: the server rewrites only "/__TOOLY_BASE__", anything else would miss the base. */
+function underBase(value: string, base: string): boolean {
+  return value === base || value.startsWith(`${base}/`) || value.startsWith(`${base}?`) || value.startsWith(`${base}#`);
+}
+
+export interface CheckOptions {
+  /** The base the build was made with; root-relative URLs are checked against it when it is the placeholder. */
+  base?: string;
+}
+
+export function checkHtml(html: string, options: CheckOptions = {}): HtmlReport {
   const report: HtmlReport = { problems: [], scriptUrls: [], inlineScripts: 0, inlineStyles: 0 };
+  const placeholderBuild = options.base === PLACEHOLDER;
   const { problems } = report;
   const all = [...elements(parse(html))];
 
@@ -114,8 +132,27 @@ export function checkHtml(html: string): HtmlReport {
   const scriptHashes = new Set(directives.get('script-src') ?? []);
   const styleHashes = new Set(directives.get('style-src') ?? []);
 
+  // A policy delivered by <meta> only governs what is parsed after it, so it must come before any resource.
+  let policySeen = false;
+  let orderReported = false;
   for (const element of all) {
+    if (metas.includes(element)) policySeen = true;
+    const resource = element.tagName === 'script' || element.tagName === 'style' || isStylesheet(element);
+    if (resource && !policySeen && !orderReported) {
+      orderReported = true;
+      const what = isStylesheet(element) ? '<link rel="stylesheet">' : `<${element.tagName}>`;
+      problems.push(`the CSP meta must precede every <script>, <style> and stylesheet (found ${what} before it)`);
+    }
     for (const { name, value } of element.attrs) {
+      if (URL_ATTRIBUTES.has(name) && JAVASCRIPT_URL.test(value))
+        problems.push(`<${element.tagName} ${name}="${value}"> is a javascript: URL`);
+      if (placeholderBuild && URL_ATTRIBUTES.has(name) && name !== 'srcset') {
+        const trimmed = value.trim();
+        if (ROOT_RELATIVE.test(trimmed) && !underBase(trimmed, PLACEHOLDER))
+          problems.push(
+            `<${element.tagName} ${name}="${value}"> is root-relative but does not start with ${PLACEHOLDER}`,
+          );
+      }
       if (name.startsWith('on')) problems.push(`<${element.tagName}> has an inline event handler ${name}`);
       if (name === 'style') problems.push(`<${element.tagName}> has a style attribute`);
       if (name === 'integrity') problems.push(`<${element.tagName}> has an integrity attribute`);
@@ -149,6 +186,12 @@ export function checkHtml(html: string): HtmlReport {
       for (const name of ['component-url', 'renderer-url']) {
         const value = attr(element, name);
         if (value) report.scriptUrls.push(value);
+      }
+      if (placeholderBuild) {
+        for (const [, url] of (attr(element, 'props') ?? '').matchAll(/"(\/(?!\/)[^"]*)"/g)) {
+          if (url !== undefined && !underBase(url, PLACEHOLDER))
+            problems.push(`island prop URL "${url}" does not start with ${PLACEHOLDER}`);
+        }
       }
     }
   }
