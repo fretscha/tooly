@@ -8,6 +8,7 @@ describe('loadConfig', () => {
   it('applies defaults', () => {
     expect(loadConfig({}, tools)).toMatchObject({
       port: 8080,
+      host: '0.0.0.0',
       basePath: '',
       apiEnabled: false,
       apiAuth: 'token',
@@ -26,6 +27,16 @@ describe('loadConfig', () => {
       toolsDisabled: [],
       customLinks: [],
     });
+  });
+
+  it('accepts HOST as an IP literal or localhost', () => {
+    expect(loadConfig({ HOST: '127.0.0.1' }, tools).host).toBe('127.0.0.1');
+    expect(loadConfig({ HOST: '::1' }, tools).host).toBe('::1');
+    expect(loadConfig({ HOST: 'localhost' }, tools).host).toBe('localhost');
+  });
+
+  it.each(['example.com', '127.0.0.1:80', 'a b', '999.1.1.1', 'http://x'])('rejects HOST %j', (value) => {
+    expect(() => loadConfig({ HOST: value }, tools)).toThrow(/HOST/);
   });
 
   it('normalises BASE_PATH', () => {

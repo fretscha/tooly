@@ -62,7 +62,7 @@ const assets = await loadWebBuild(config.webRoot, config.basePath);
 const app = createApp({ config, registry, deps, pool, logger, ...(assets ? { assets } : {}) });
 
 // No createServer option is passed, so this is a plain http.Server.
-const server = serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' }, () => {
+const server = serve({ fetch: app.fetch, port: config.port, hostname: config.host }, () => {
   logger.info({ config: redactConfig(config) }, 'server started');
 }) as Server;
 

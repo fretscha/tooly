@@ -5,6 +5,8 @@ import { parseDnsServers } from '@tooly/tools/node';
 
 export interface Config {
   port: number;
+  /** Interface to listen on: an IP literal or "localhost". */
+  host: string;
   basePath: string;
   apiEnabled: boolean;
   apiAuth: 'token' | 'none';
@@ -123,6 +125,9 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
       .filter((s) => s !== '');
 
   const port = int('PORT', 8080, 1, 65535);
+  const hostRaw = get('HOST') ?? '0.0.0.0';
+  if (hostRaw !== 'localhost' && isIP(hostRaw) === 0) problems.push('HOST: must be an IP address or "localhost"');
+  const host = hostRaw;
   const apiEnabled = bool('API_ENABLED', false);
   const apiAuth = oneOf('API_AUTH', ['token', 'none'] as const, 'token');
   const serverTools = bool('SERVER_TOOLS', false);
@@ -219,6 +224,7 @@ export function loadConfig(env: Env, knownTools: string[]): Config {
 
   return {
     port,
+    host,
     basePath,
     apiEnabled,
     apiAuth,
