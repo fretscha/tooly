@@ -191,12 +191,59 @@ describe('keys that collide through aliases or types', () => {
     expect(validateFormat('yaml', text).valid).toBe(false);
   });
 
-  it('rejects keys that stringify to the same JSON key', () => {
-    expect(() => convert('yaml', 'json', '1: a\n"1": b', 0)).toThrow(/duplicate/i);
+  it.each(['1: a\n"1": b', '1: a\n1.0: b', 'true: a\n"true": b', 'null: a\n"": b'])(
+    'treats %j as valid YAML that cannot be written with string keys',
+    (text) => {
+      expect(validateFormat('yaml', text)).toEqual({ valid: true, errors: [] });
+      for (const to of ['json', 'yaml'] as const) {
+        expect(() => convert('yaml', to, text, 0)).toThrow(
+          expect.objectContaining({
+            code: 'unrepresentable-value',
+            message: expect.stringMatching(/both become/i) as string,
+          }),
+        );
+      }
+    },
+  );
+
+  it('still reports a real alias-key duplicate as invalid-yaml, even after a type collision', () => {
+    expect(() => convert('yaml', 'json', '1: x\n"1": y\n&k a: 1\n*k : 2', 0)).toThrow(
+      expect.objectContaining({ code: 'invalid-yaml' }),
+    );
+  });
+
+  it('writes a -0 key as "-0"', () => {
+    expect(convert('yaml', 'json', '-0: a', 0)).toBe('{"-0":"a"}');
   });
 
   it('rejects JSON duplicates even when the values are equal', () => {
     expect(() => convert('json', 'json', '{"a":1,"a":1}', 0)).toThrow(/duplicate/i);
+  });
+});
+
+describe('depth through shared aliases', () => {
+  const nest = (n: number, inner: string) => '['.repeat(n) + inner + ']'.repeat(n);
+  const cases = {
+    'a 200-deep anchor reused inside 200 more levels': `a: &a ${nest(200, '1')}\nb: ${nest(200, '*a')}`,
+    'a chain of 5 anchors each 250 deep': [
+      `a0: &a0 ${nest(250, '1')}`,
+      ...[1, 2, 3, 4].map((i) => `a${String(i)}: &a${String(i)} ${nest(250, `*a${String(i - 1)}`)}`),
+    ].join('\n'),
+  };
+
+  it.each(Object.entries(cases))('rejects %s', (_name, text) => {
+    expect(() => convert('yaml', 'json', text, 0)).toThrow(
+      expect.objectContaining({ code: 'invalid-yaml', message: expect.stringMatching(/nesting depth/i) as string }),
+    );
+    expect(() => convert('yaml', 'yaml', text)).toThrow(/nesting depth/i);
+    const result = validateFormat('yaml', text);
+    expect(result.valid).toBe(false);
+    expect(result.errors[0]?.message).toMatch(/nesting depth/i);
+  });
+
+  it('accepts an alias that stays within 256 levels', () => {
+    const text = `a: &a ${nest(100, '1')}\nb: ${nest(100, '*a')}`;
+    expect(validateFormat('yaml', text).valid).toBe(true);
   });
 });
 
@@ -218,6 +265,18 @@ describe('alias expansion size', () => {
       expect.objectContaining({ code: 'invalid-yaml', message: expect.stringMatching(/alias expansion/i) as string }),
     );
     expect(validateFormat('yaml', text).valid).toBe(false);
+  });
+
+  it('rejects a big integer aliased 99 times quickly', () => {
+    const lines = [`a: &a ${'9'.repeat(990_000)}`, ...Array.from({ length: 99 }, (_, i) => `b${String(i)}: *a`)];
+    const text = lines.join('\n');
+    for (const to of ['json', 'yaml'] as const) {
+      const started = performance.now();
+      expect(() => convert('yaml', to, text, 0)).toThrow(
+        expect.objectContaining({ code: 'invalid-yaml', message: expect.stringMatching(/alias expansion/i) as string }),
+      );
+      expect(performance.now() - started).toBeLessThan(1500);
+    }
   });
 
   it('allows a few small aliases', () => {

@@ -50,15 +50,23 @@ function fromYamlError(error: YAMLError): Diagnostic {
   return diagnostic(base, first?.line, first?.col);
 }
 
+/** Type-tagged value of a key scalar, so `1`, `1.0` and `"1"` stay distinct, as they are in YAML. */
+function keyIdentity(value: unknown): string {
+  return `${typeof value}:${String(value)}`;
+}
+
 /**
  * Checks that need the AST because toJS has already lost the information:
  * - tags beyond the YAML 1.2 core schema (binary, set, custom) have no plain-data meaning;
- * - the library's uniqueKeys compares scalars only, so `&k a: 1` followed by `*k : 2` slips through, as do
- *   keys that differ in type but print the same (`1` and `"1"`), which collide once keys become strings;
+ * - the library's uniqueKeys compares scalars only, so `&k a: 1` followed by `*k : 2` slips through; an alias
+ *   key that resolves to an existing key is a real YAML duplicate;
+ * - keys that YAML keeps apart but that print the same (`1` and `"1"`) are valid YAML yet collide once keys
+ *   become strings, so they are reported as unrepresentable (after the scan, so a real duplicate wins);
  * - an integer written `-0` is read as the bigint 0n, so the sign is restored on the node.
  */
 function inspectDocument(doc: Document, text: string): Diagnostic | undefined {
   let found: Diagnostic | undefined;
+  let collision: ToolError | undefined;
   visit(doc, (_key, node) => {
     if (isScalar(node)) {
       if (typeof node.value === 'bigint' && node.value === 0n && node.source?.startsWith('-')) {
@@ -73,28 +81,54 @@ function inspectDocument(doc: Document, text: string): Diagnostic | undefined {
       }
     }
     if (isMap(node)) {
-      const seen = new Set<string>();
+      const identities = new Map<string, boolean>();
+      const names = new Map<string, string>();
       for (const pair of node.items) {
+        const viaAlias = isAlias(pair.key);
         const key = isAlias(pair.key) ? pair.key.resolve(doc) : pair.key;
         if (isCollection(key)) {
           // Not a syntax problem: the document is valid YAML that string-keyed JSON cannot express.
           throw new ToolError('unrepresentable-value', 'Collections cannot be used as mapping keys.');
         }
-        const name = isScalar(key) ? keyString(key.value) : isNode(key) ? undefined : '';
-        if (name === undefined) {
+        if (isNode(key) && !isScalar(key)) {
           continue;
         }
-        if (seen.has(name)) {
+        const value = isScalar(key) ? key.value : null;
+        const negativeZero = isScalar(key) && (Object.is(value, -0) || (value === 0n && !!key.source?.startsWith('-')));
+        const identity = keyIdentity(value);
+        const name = negativeZero ? '-0' : keyString(value);
+        // A Map key of -0 is stored as 0, so the sign survives only as text. An anchored key may also be used
+        // as a value through an alias, where text would be wrong, so that rare case keeps "0".
+        if (negativeZero && isScalar(pair.key) && !pair.key.anchor) {
+          pair.key.value = '-0';
+        }
+        const earlierViaAlias = identities.get(identity);
+        // Two plain scalars with equal values were already rejected by the library's own uniqueKeys.
+        if (earlierViaAlias !== undefined && (viaAlias || earlierViaAlias)) {
           const { line, column } = lineAndColumn(text, isNode(pair.key) ? (pair.key.range?.[0] ?? 0) : 0);
           found = diagnostic(`Duplicate key: mapping keys must be unique ('${name}')`, line, column);
           return visit.BREAK;
         }
-        seen.add(name);
+        const clash = names.get(name);
+        if (clash !== undefined && clash !== identity && !collision) {
+          collision = new ToolError(
+            'unrepresentable-value',
+            `Distinct YAML keys both become the key '${name.slice(0, 50)}' in the output.`,
+          );
+        }
+        identities.set(identity, viaAlias);
+        names.set(name, identity);
       }
     }
     return undefined;
   });
-  return found;
+  if (found) {
+    return found;
+  }
+  if (collision) {
+    throw collision;
+  }
+  return undefined;
 }
 
 /** mapAsMap keeps source order; keys are then reduced to the strings JSON needs (null becomes ""). */

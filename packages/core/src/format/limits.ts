@@ -56,36 +56,58 @@ export function keyString(key: unknown): string {
   if (key === null || key === undefined) {
     return '';
   }
+  if (Object.is(key, -0)) {
+    return '-0';
+  }
   if (typeof key === 'string' || typeof key === 'number' || typeof key === 'boolean' || typeof key === 'bigint') {
     return String(key);
   }
   throw new ToolError('unrepresentable-value', 'Collections cannot be used as mapping keys.');
 }
 
+/** Written length of a bigint, estimated from its hex form: converting to decimal is quadratic for huge values. */
+function bigintLength(value: bigint): number {
+  const bits = value.toString(16).length * 4;
+  return Math.ceil(bits * Math.LOG10E * Math.LN2) + 1;
+}
+
 /**
  * Walks a parsed value once per distinct object. Memoising makes alias-heavy documents cheap to inspect and
- * lets the expanded size be measured without expanding. Mappings are Maps and sequences arrays; anything else
- * (a Buffer or Set from a tag, a Date) is unsupported. `budget` bounds the characters a fully expanded copy
- * would hold, so a small input cannot be amplified into a huge output by aliases.
+ * lets the expanded size and height be measured without expanding. Mappings are Maps and sequences arrays;
+ * anything else (a Buffer or Set from a tag, a Date) is unsupported. `budget` bounds the characters a fully
+ * expanded copy would hold, so a small input cannot be amplified into a huge output by aliases.
  */
 export function inspectTree(root: unknown, rejectNonFinite: boolean, budget: number): void {
-  const sizes = new Map<object, number>();
+  interface Measure {
+    size: number;
+    /** Levels of nesting in the subtree, counting the node itself. */
+    height: number;
+  }
+  const measured = new Map<object, Measure>();
   const active = new Set<object>();
-  const visit = (value: unknown, depth: number): number => {
+  const leaf = (size: number): Measure => ({ size, height: 0 });
+  const visit = (value: unknown, depth: number): Measure => {
     if (typeof value === 'number') {
       if (rejectNonFinite && !Number.isFinite(value)) {
         throw new ToolError('unrepresentable-value', 'NaN and infinite numbers cannot be written as JSON.');
       }
-      return 1;
+      return leaf(1);
     }
     if (typeof value === 'string') {
-      return value.length + 1;
+      return leaf(value.length + 1);
+    }
+    if (typeof value === 'bigint') {
+      return leaf(bigintLength(value));
     }
     if (value === null || typeof value !== 'object') {
-      return 1;
+      return leaf(1);
     }
-    const known = sizes.get(value);
+    const known = measured.get(value);
     if (known !== undefined) {
+      // An alias can place an already-measured subtree deeper than where it was first met.
+      if (depth + known.height > MAX_DEPTH) {
+        throw new DepthError();
+      }
       return known;
     }
     // A node met again while still being walked is an alias pointing at its own ancestor.
@@ -100,8 +122,11 @@ export function inspectTree(root: unknown, rejectNonFinite: boolean, budget: num
     }
     active.add(value);
     let size = 1;
+    let height = 0;
     const add = (child: unknown): void => {
-      size += visit(child, depth + 1);
+      const m = visit(child, depth + 1);
+      size += m.size;
+      height = Math.max(height, m.height);
       if (size > budget) {
         throw new ToolError('invalid-yaml', 'Alias expansion makes the document too large to convert.');
       }
@@ -115,8 +140,9 @@ export function inspectTree(root: unknown, rejectNonFinite: boolean, budget: num
       }
     }
     active.delete(value);
-    sizes.set(value, size);
-    return size;
+    const result = { size, height: height + 1 };
+    measured.set(value, result);
+    return result;
   };
   visit(root, 0);
 }
