@@ -48,6 +48,9 @@ export default tseslint.config(
       '**/dist/**',
       '**/.astro/**',
       '**/coverage/**',
+      // Playwright output of tests/e2e (git-ignored).
+      '**/test-results/**',
+      '**/playwright-report/**',
       '.superpowers/**',
       'docs/**',
       'apps/server/vendor/**',
