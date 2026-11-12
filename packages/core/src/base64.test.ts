@@ -1,0 +1,33 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { decodeBase64, encodeBase64 } from './base64.ts';
+
+describe('encodeBase64 on large inputs', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // Found by the end-to-end suite: the browser runs this inside a Web Worker, whose stack is much smaller than the
+  // main thread's. uint8array-extras builds its string with String.fromCodePoint.apply over blocks of 65 535 bytes,
+  // and that call overflows the worker stack, so encoding a few tens of kilobytes failed with a RangeError there.
+  // Node's stack is large enough to hide the problem, so the test bounds the size of every call instead.
+  it('never passes a huge argument list to String.fromCodePoint', () => {
+    const original = String.fromCodePoint.bind(String);
+    let largest = 0;
+    vi.spyOn(String, 'fromCodePoint').mockImplementation((...codePoints: number[]) => {
+      largest = Math.max(largest, codePoints.length);
+      return original(...codePoints);
+    });
+    const bytes = new Uint8Array(200_000).map((_, index) => index % 251);
+    encodeBase64(bytes);
+    expect(largest).toBeLessThanOrEqual(16_384);
+  });
+
+  it('still encodes correctly across block boundaries, with and without the URL-safe alphabet', () => {
+    for (const length of [0, 1, 2, 3, 12_287, 12_288, 12_289, 100_003]) {
+      const bytes = new Uint8Array(length).map((_, index) => (index * 7) % 256);
+      expect(encodeBase64(bytes)).toBe(Buffer.from(bytes).toString('base64'));
+      expect(encodeBase64(bytes, { urlSafe: true })).toBe(Buffer.from(bytes).toString('base64url'));
+      expect(decodeBase64(encodeBase64(bytes), 'base64')).toEqual(bytes);
+    }
+  });
+});

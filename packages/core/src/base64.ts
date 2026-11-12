@@ -10,8 +10,17 @@ const ALPHABETS: Record<Base64Alphabet, RegExp> = {
   either: /^(?:[A-Za-z0-9+/]*|[A-Za-z0-9_-]*)={0,2}$/,
 };
 
+// The library encodes blocks of 65 535 bytes through String.fromCodePoint.apply, which overflows the much smaller stack
+// of a Web Worker (where the browser runs every mode). A multiple of 3 keeps all blocks but the last free of padding.
+const ENCODE_BLOCK_BYTES = 12_288;
+
 export function encodeBase64(bytes: Uint8Array, options: { urlSafe?: boolean } = {}): string {
-  return uint8ArrayToBase64(bytes, options.urlSafe ? { urlSafe: true } : undefined);
+  const encoderOptions = options.urlSafe ? { urlSafe: true } : undefined;
+  let encoded = '';
+  for (let start = 0; start < bytes.length; start += ENCODE_BLOCK_BYTES) {
+    encoded += uint8ArrayToBase64(bytes.subarray(start, start + ENCODE_BLOCK_BYTES), encoderOptions);
+  }
+  return encoded;
 }
 
 export function decodeBase64(text: string, alphabet: Base64Alphabet, label = 'Base64'): Uint8Array {
