@@ -6,6 +6,7 @@ export default defineConfig({
     projects: [
       { test: { name: 'core', root: './packages/core', include: ['src/**/*.test.ts'] } },
       { test: { name: 'tools', root: './packages/tools', include: ['src/**/*.test.ts'] } },
+      { test: { name: 'cli', root: './packages/cli', include: ['src/**/*.test.ts'] } },
       { test: { name: 'server', root: './apps/server', include: ['src/**/*.test.ts'] } },
     ],
   },

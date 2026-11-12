@@ -1,0 +1,21 @@
+{
+  "name": "@tooly/cli",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "tooly": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@tooly/core": "workspace:*",
+    "@tooly/tools": "workspace:*",
+    "valibot": "^1.5.0"
+  },
+  "devDependencies": {
+    "tsdown": "0.23.7"
+  }
+}
