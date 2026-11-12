@@ -20,8 +20,11 @@ interface Scan {
 }
 
 class DuplicateKeyError extends Error {
-  constructor(readonly detail: Diagnostic) {
+  readonly detail: Diagnostic;
+
+  constructor(detail: Diagnostic) {
     super(detail.message);
+    this.detail = detail;
   }
 }
 
