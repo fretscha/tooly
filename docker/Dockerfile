@@ -15,6 +15,20 @@ ARG RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian12:nonroot
 # ---------------------------------------------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS build
 
+# The runtime image must be pinned by digest. It is checked here, in the first stage, so an unpinned reference fails the
+# build before anything is produced; the escape exists only for local experiments and prints a warning.
+ARG RUNTIME_IMAGE
+ARG ALLOW_UNPINNED_RUNTIME=0
+RUN case "${RUNTIME_IMAGE}" in \
+      *@sha256:*) ;; \
+      *) if [ "${ALLOW_UNPINNED_RUNTIME}" = "1" ]; then \
+           echo "WARNING: RUNTIME_IMAGE '${RUNTIME_IMAGE}' is not pinned by digest (ALLOW_UNPINNED_RUNTIME=1)" >&2; \
+         else \
+           echo "RUNTIME_IMAGE '${RUNTIME_IMAGE}' is not pinned by digest; pin it, or pass --build-arg ALLOW_UNPINNED_RUNTIME=1 for a local experiment" >&2; \
+           exit 1; \
+         fi ;; \
+    esac
+
 # Exact version, checked against the `packageManager` field below so the two cannot drift apart. npm verifies the
 # registry's integrity metadata; nothing is piped into a shell.
 ARG PNPM_VERSION=11.25.0
@@ -46,12 +60,13 @@ COPY packages/core packages/core
 COPY packages/tools packages/tools
 COPY apps/server apps/server
 COPY apps/web apps/web
-COPY scripts/lib/thirdPartyLicenses.ts scripts/lib/
 RUN pnpm --filter @tooly/web build && pnpm --filter @tooly/server build
 
 # 4. Assemble exactly what the runtime needs under /rootfs, root-owned and not writable by anyone else.
 #    piscina stays outside the bundle (see apps/server/tsdown.config.ts); it has no dependencies of its own, which is
 #    asserted so a future release that adds some fails the build here rather than the container at runtime.
+#    THIRD_PARTY_LICENSES.txt is written by the bundler from the modules it inlined (plus piscina and Scalar), and the
+#    build fails on a missing, unknown or disallowed licence; `set -eu` makes any failing step here fail the build.
 COPY LICENSE ./
 RUN set -eu; \
     node -e "const p=require('./apps/server/node_modules/piscina/package.json'); if (p.dependencies && Object.keys(p.dependencies).length) { console.error('piscina now has dependencies: ' + Object.keys(p.dependencies)); process.exit(1); }"; \
@@ -65,8 +80,7 @@ RUN set -eu; \
     find /rootfs/app/node_modules/piscina -name '*.map' -o -name '*.d.ts' | xargs rm -f; \
     cp -r apps/web/dist /rootfs/app/web; \
     cp LICENSE /rootfs/app/LICENSE; \
-    pnpm --filter @tooly/server licenses list --prod --json \
-      | node scripts/lib/thirdPartyLicenses.ts typescript '@napi-rs/*' > /rootfs/app/THIRD_PARTY_LICENSES.txt; \
+    mv /rootfs/app/dist/THIRD_PARTY_LICENSES.txt /rootfs/app/THIRD_PARTY_LICENSES.txt; \
     chown -R 0:0 /rootfs; \
     chmod -R u=rwX,go=rX /rootfs
 
@@ -93,5 +107,7 @@ USER 65532:65532
 EXPOSE 8080
 
 # No HEALTHCHECK: the image has no shell or curl. Probe GET /healthz from the orchestrator (see docs/docker.md).
-# The distroless entrypoint is `node`, so only the script is named here.
+# CMD names only the script: it relies on the base image's ENTRYPOINT being the node binary, as it is in the
+# distroless nodejs images. With another base (for example node:24-bookworm-slim) override the entrypoint, because its
+# default one would try to execute dist/main.js as a command.
 CMD ["dist/main.js"]

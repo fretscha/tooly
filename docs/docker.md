@@ -2,11 +2,22 @@
 
 The image is built from `docker/Dockerfile`: a build stage (`node:24-bookworm-slim`) compiles the web app and bundles
 the server, and the runtime stage (`gcr.io/distroless/nodejs24-debian12:nonroot`) holds only the result. It has no
-shell, no package manager and no `.ts` sources. Both base images are referenced by digest.
+shell, no package manager and no `.ts` sources.
+
+**Status of the base images.** The build image is pinned by digest. The distroless runtime image is **not yet pinned**:
+its registry could not be reached when the Dockerfile was written, so the `RUNTIME_IMAGE` default is the tag only. The
+build therefore refuses to run unless you either pin it or pass `--build-arg ALLOW_UNPINNED_RUNTIME=1` (which prints a
+warning and is meant for local experiments only). To pin it, see "Refreshing the base image digests" below.
+
+**Verification status.** Everything in this guide that describes a running container (read-only and arbitrary-UID
+runs, `podman stop` timing, the invalid-web-build exit, image contents and size, the compose health check) was
+verified on a stand-in: the same build with `node:24-bookworm-slim` as the runtime stage and `--entrypoint node`.
+A run on the real distroless image is still pending; statements below are marked where they depend on it.
 
 ## Build and run
 
 ```sh
+# until RUNTIME_IMAGE is pinned by digest, add: --build-arg ALLOW_UNPINNED_RUNTIME=1
 podman build -f docker/Dockerfile -t tooly:dev .        # or: docker build -f docker/Dockerfile -t tooly:dev .
 podman run --rm -p 127.0.0.1:8080:8080 tooly:dev
 ```
@@ -38,11 +49,12 @@ process limit, and the port bound to loopback. Put `API_TOKENS` (SHA-256 hashes)
 
 If `WEB_ROOT` points at a missing directory the server logs `web build not found at <path>; serving API only` and
 answers 404 for pages. If it points at a directory without `index.html` the server logs `invalid web build` and exits
-with code 1 (verified in the image).
+with code 1 (verified on the stand-in; distroless run pending).
 
 ## Read-only, rootless, arbitrary user
 
-The server writes nothing to disk, so no volume and no `tmpfs` is needed. It was run with `--read-only` (including
+The server writes nothing to disk, so no volume and no `tmpfs` is needed. On the stand-in (distroless run pending) it
+was run with `--read-only` (including
 `--read-only-tmpfs=false`, which leaves `/tmp` read-only as well), `--cap-drop ALL`,
 `--security-opt no-new-privileges` and `--user 12345:12345`, and also with the default user. Files under `/app` are
 owned by root and are not writable by the runtime user. This makes the image suitable for OpenShift-style platforms
@@ -53,7 +65,9 @@ that assign a random user ID.
 The image has no `HEALTHCHECK` instruction because there is no shell or `curl` to run one. Probe
 `GET /healthz` (it is at the root even when `BASE_PATH` is set, and is exempt from `ALLOWED_HOSTS`) from the
 orchestrator, for example a Kubernetes `httpGet` probe on port 8080. `docker/compose.yml` uses the image's own node
-binary instead:
+binary instead (if you change `PORT`, change the port in that URL too). The command was verified with the stand-in's
+node binary (`/usr/local/bin/node`); the `/nodejs/bin/node` path used in the compose file is the distroless location
+and is unverified until the distroless run:
 
 ```yaml
 test: [CMD, /nodejs/bin/node, -e, "fetch('http://127.0.0.1:8080/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
@@ -63,7 +77,7 @@ test: [CMD, /nodejs/bin/node, -e, "fetch('http://127.0.0.1:8080/healthz').then(r
 
 The server is PID 1. On `SIGTERM` or `SIGINT` it stops accepting connections, closes idle ones, closes the worker pool
 and exits with code 0; a 10 second timer forces exit code 1 if that takes longer. `podman stop` therefore returns
-immediately, well before its own kill timeout.
+immediately, well before its own kill timeout (0.18 s with exit code 0 on the stand-in; distroless run pending).
 
 ## Behind a reverse proxy under a sub-path
 
@@ -76,9 +90,15 @@ base path baked into the web build is rewritten by the server at start-up, so th
 
 `/app` contains `dist/` (the server and worker bundles), `package.json`, `node_modules/piscina` (the only package that
 stays outside the bundle, because it starts its own bootstrap file in each worker thread), `vendor/scalar/` (the API
-documentation viewer with its licence), `web/` (the static site), `LICENSE` and `THIRD_PARTY_LICENSES.txt` (the
-licence texts of every package that is bundled). Everything else is bundled into `dist/`, so there is no dependency
-tree to patch separately: rebuild the image to pick up updates.
+documentation viewer with its licence), `web/` (the static site), `LICENSE` and `THIRD_PARTY_LICENSES.txt`. Everything
+else is bundled into `dist/`, so there is no dependency tree to patch separately: rebuild the image to pick up updates.
+On the stand-in, `/app` is 7.7 MB; the total image size on distroless has not been measured.
+
+`THIRD_PARTY_LICENSES.txt` is written by the bundler during the server build from the modules it actually inlined,
+including those that arrive through the workspace packages `@tooly/core` and `@tooly/tools`, plus piscina (copied) and a
+pointer to the vendored Scalar licence. The build fails, naming the package, if an inlined package has an unknown,
+missing or disallowed licence (allowed: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0,
+BlueOak-1.0.0, Unlicense; for an SPDX `OR` expression one allowed side is enough) or ships no licence text.
 
 ## Refreshing the base image digests
 
@@ -90,5 +110,6 @@ podman image inspect --format '{{.Digest}}' docker.io/library/node:24-bookworm-s
 podman manifest inspect docker.io/library/node@sha256:<digest>   # mediaType ...image.index..., amd64 and arm64 listed
 ```
 
-Repeat for `gcr.io/distroless/nodejs24-debian12:nonroot`, update the `NODE_IMAGE` and `RUNTIME_IMAGE` defaults in
+Repeat for `gcr.io/distroless/nodejs24-debian12:nonroot` (this is the step that is still outstanding for the runtime
+image: set `RUNTIME_IMAGE` to `gcr.io/distroless/nodejs24-debian12:nonroot@sha256:<index digest>`), update the `NODE_IMAGE` and `RUNTIME_IMAGE` defaults in
 `docker/Dockerfile`, build, run the checks above and commit the new digests.

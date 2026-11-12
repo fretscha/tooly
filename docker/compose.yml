@@ -20,6 +20,7 @@ services:
     ports:
       - '127.0.0.1:8080:8080'
 
+    cpus: 1.0
     mem_limit: 512m
     pids_limit: 128
 
@@ -38,6 +39,7 @@ services:
     # env_file: ./tooly.env
 
     # The image has no shell and no curl, so the check runs the image's own node binary. It needs no writable path.
+    # If you change PORT, change the port in this URL as well (the check runs inside the container).
     # The script contains no spaces on purpose: some compose providers split exec-form arguments on whitespace.
     healthcheck:
       test:
