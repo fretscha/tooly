@@ -30,6 +30,13 @@ function invalid(message: string): ToolError {
   return new ToolError('invalid-hostname', message, { field: 'name' });
 }
 
+function assertNotIpLiteral(candidate: string): void {
+  const withoutDot = candidate.endsWith('.') ? candidate.slice(0, -1) : candidate;
+  if (IPV4.test(withoutDot) || IPV6.test(candidate)) {
+    throw invalid('An IP address is not a hostname. For a reverse (PTR) lookup, enter its reverse name instead.');
+  }
+}
+
 /** Trims, lower-cases, strips one trailing dot and converts to punycode; throws `invalid-hostname`. */
 export function normalizeDnsName(name: string): string {
   const trimmed = name.trim();
@@ -39,18 +46,22 @@ export function normalizeDnsName(name: string): string {
   if (CONTROL_OR_SPACE.test(trimmed)) {
     throw invalid('The hostname must not contain spaces or control characters.');
   }
-  if (IPV4.test(trimmed) || IPV6.test(trimmed)) {
-    throw invalid('An IP address is not a hostname. For a reverse (PTR) lookup, enter its reverse name instead.');
-  }
+  assertNotIpLiteral(trimmed);
   if (/[:/@?#\\]/.test(trimmed)) {
     throw invalid('Enter a bare hostname without a scheme, path, port or user name.');
   }
 
-  const withoutDot = trimmed.endsWith('.') ? trimmed.slice(0, -1) : trimmed;
-  const ascii = toASCII(withoutDot.toLowerCase(), { checkBidi: true, checkJoiners: true });
-  if (ascii === null || ascii === '') {
+  // Strip the dot after conversion: UTS #46 maps U+3002 and friends to '.', so they must behave like one.
+  const converted = toASCII(trimmed.toLowerCase(), { checkBidi: true, checkJoiners: true });
+  if (converted === null) {
     throw invalid('The hostname is not a valid internationalised domain name.');
   }
+  const ascii = converted.endsWith('.') ? converted.slice(0, -1) : converted;
+  if (ascii === '') {
+    throw invalid('Enter a hostname to look up.');
+  }
+  // Conversion can turn fullwidth digits and ideographic dots into a plain IPv4 literal.
+  assertNotIpLiteral(ascii);
   if (ascii.length > MAX_NAME_LENGTH) {
     throw invalid(`The hostname is longer than ${String(MAX_NAME_LENGTH)} characters.`);
   }

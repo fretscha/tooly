@@ -19,8 +19,6 @@ export interface NodeResolverLike {
 
 export type NodeResolverFactory = (options: { timeout: number; tries: number }) => NodeResolverLike;
 
-const CAA_TAGS = ['issue', 'issuewild', 'iodef', 'contactemail', 'contactphone'] as const;
-
 interface MxRecord {
   priority: number;
   exchange: string;
@@ -40,7 +38,7 @@ interface SoaRecord {
   expire: number;
   minttl: number;
 }
-type CaaRecord = { critical?: number } & Partial<Record<(typeof CAA_TAGS)[number], string>>;
+type CaaRecord = { critical?: number } & Record<string, unknown>;
 
 function formatOne(type: DnsRecordType, record: unknown): string {
   switch (type) {
@@ -58,8 +56,13 @@ function formatOne(type: DnsRecordType, record: unknown): string {
     }
     case 'CAA': {
       const r = record as CaaRecord;
-      const tag = CAA_TAGS.find((t) => r[t] !== undefined) ?? 'issue';
-      return `${r.critical ? '128' : '0'} ${tag} "${r[tag] ?? ''}"`;
+      // The tag is whatever key Node produced besides `critical`; guessing a default would report another record.
+      const tag = Object.keys(r).find((key) => key !== 'critical');
+      if (tag === undefined) {
+        throw new Error('CAA record has no tag');
+      }
+      const value = String(r[tag]).replace(/[\\"]/g, '\\$&');
+      return `${r.critical ? '128' : '0'} ${tag} "${value}"`;
     }
     case 'TXT':
       return (record as string[]).join('');

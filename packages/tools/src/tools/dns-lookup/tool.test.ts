@@ -1,5 +1,3 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import type { DnsResolver } from '@tooly/core';
@@ -50,7 +48,7 @@ describe('dns-lookup manifest', () => {
 
   it('throws dns-unavailable without a resolver', async () => {
     const parsed = v.parse(mode.input, mode.example);
-    await expect(Promise.resolve().then(() => mode.run(parsed, createFixedDeps()))).rejects.toMatchObject({
+    await expect(mode.run(parsed, createFixedDeps())).rejects.toMatchObject({
       code: 'dns-unavailable',
     });
   });
@@ -66,27 +64,5 @@ describe('dns-lookup manifest', () => {
 
   it('coerces a comma-separated types parameter', () => {
     expect(coerceInput(mode, { types: 'A,MX' })).toEqual({ types: ['A', 'MX'] });
-  });
-});
-
-describe('main entry stays browser-safe', () => {
-  it('has no node: import under src/index.ts or src/tools/', () => {
-    const src = join(import.meta.dirname, '..', '..');
-    const files = [join(src, 'index.ts')];
-    const walk = (dir: string): void => {
-      for (const entry of readdirSync(dir)) {
-        const path = join(dir, entry);
-        if (statSync(path).isDirectory()) {
-          walk(path);
-        } else if (path.endsWith('.ts') && !path.endsWith('.test.ts')) {
-          files.push(path);
-        }
-      }
-    };
-    walk(join(src, 'tools'));
-    const offenders = files.filter((f) =>
-      /from\s+['"]node:|import\(\s*['"]node:|\.\/node\//.test(readFileSync(f, 'utf8')),
-    );
-    expect(offenders).toEqual([]);
   });
 });

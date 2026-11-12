@@ -36,11 +36,11 @@ export const dnsLookupTool = defineTool({
       runsOn: 'server',
       urlFields: ['name', 'types'],
       example: { name: 'example.com', types: ['A', 'MX'] },
-      run: (parsed, deps) => {
+      run: async (parsed, deps) => {
         if (!deps.dns) {
           throw new ToolError('dns-unavailable', 'DNS lookups are not available in this environment.');
         }
-        return lookupDns(parsed, deps.dns);
+        return await lookupDns(parsed, deps.dns);
       },
     }),
   ],

@@ -65,8 +65,12 @@ describe('normalizeDnsName', () => {
     expect(() => normalizeDnsName(bad)).toThrow(expect.objectContaining({ code: 'invalid-hostname', field: 'name' }));
   });
 
+  it('treats an ideographic full stop like a trailing dot', () => {
+    expect(normalizeDnsName('example.com。')).toBe('example.com');
+  });
+
   it('rejects IP literals with a PTR hint', () => {
-    for (const ip of ['8.8.8.8', '2001:db8::1', '[2001:db8::1]']) {
+    for (const ip of ['8.8.8.8', '2001:db8::1', '[2001:db8::1]', '8.8.8.8.', '８.８.８.８']) {
       expect(() => normalizeDnsName(ip)).toThrow(
         expect.objectContaining({ code: 'invalid-hostname', message: expect.stringMatching(/PTR/) as unknown }),
       );

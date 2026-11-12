@@ -34,6 +34,12 @@ describe('formatDnsRecords', () => {
     expect(formatDnsRecords('CAA', [{ critical: 0, issuewild: ';' }])).toEqual(['0 issuewild ";"']);
   });
 
+  it('keeps unknown CAA tags, escapes the value and refuses a record without a tag', () => {
+    expect(formatDnsRecords('CAA', [{ critical: 0, issuemail: 'x' }])).toEqual(['0 issuemail "x"']);
+    expect(formatDnsRecords('CAA', [{ critical: 0, issue: 'a"b\\c' }])).toEqual(['0 issue "a\\"b\\\\c"']);
+    expect(() => formatDnsRecords('CAA', [{ critical: 0 }])).toThrow();
+  });
+
   it('joins TXT chunks without a separator', () => {
     expect(formatDnsRecords('TXT', [['v=spf1 ', 'include:x.com ~all'], ['other']])).toEqual([
       'v=spf1 include:x.com ~all',
