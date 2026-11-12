@@ -75,6 +75,51 @@ export const fixtureTool = defineTool({
       },
     }),
     defineMode({
+      id: 'secret-boom',
+      title: 'Secret mode that fails in a worker',
+      input: empty,
+      output: empty,
+      example: {},
+      runsOn: 'browser',
+      heavy: true,
+      secret: true,
+      run: () => {
+        throw new Error('SENTINEL-SECRET-MSG');
+      },
+    }),
+    defineMode({
+      id: 'secret-boom-inline',
+      title: 'Secret mode that fails inline',
+      input: empty,
+      output: empty,
+      example: {},
+      runsOn: 'browser',
+      secret: true,
+      run: () => {
+        throw new Error('SENTINEL-SECRET-MSG');
+      },
+    }),
+    defineMode({
+      id: 'long-message',
+      title: 'ToolError with a very long message',
+      input: empty,
+      output: empty,
+      example: {},
+      runsOn: 'browser',
+      run: () => {
+        throw new ToolError('long', 'm'.repeat(5000));
+      },
+    }),
+    defineMode({
+      id: 'many',
+      title: 'Many fields to validate',
+      input: v.object({ items: v.array(v.number()) }),
+      output: empty,
+      example: { items: [1] },
+      runsOn: 'browser',
+      run: () => ({}),
+    }),
+    defineMode({
       id: 'tool-fail',
       title: 'Tool failure',
       input: empty,

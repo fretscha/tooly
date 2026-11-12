@@ -187,7 +187,7 @@ describe('tool API', () => {
       expect(new Uint8Array(await dec.arrayBuffer())).toEqual(PNG);
       expect(dec.headers.get('x-content-type-options')).toBe('nosniff');
       expect(dec.headers.get('content-disposition')).toBe('attachment; filename="download"');
-      expect(dec.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+      expect(dec.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox; frame-ancestors 'none'");
       expect(dec.headers.get('cache-control')).toBe('no-cache');
     });
 
@@ -210,7 +210,7 @@ describe('tool API', () => {
       expect((await post('/api/v1/fixture/secret-gen', {})).headers.get('cache-control')).toBe('no-store');
       const file = await post('/api/v1/fixture/secret-file', {});
       expect(file.headers.get('cache-control')).toBe('no-store');
-      expect(file.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
+      expect(file.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox; frame-ancestors 'none'");
       expect((await post('/api/v1/fixture/echo', {})).headers.get('cache-control')).toBe('no-cache');
       expect((await post('/api/v1/fixture/echo', [])).headers.get('cache-control')).toBe('no-cache');
       expect((await post('/api/v1/nope/x', {})).headers.get('cache-control')).toBe('no-cache');
@@ -259,6 +259,53 @@ describe('tool API', () => {
       expect(lines.join('')).toContain('SENTINEL-INTERNAL');
     });
 
+    it('logs only paths and expectations for an output-schema mismatch, never the received value', async () => {
+      const { post, lines } = buildApp(pool);
+      await post('/api/v1/fixture/bad-output', {});
+      const logged = lines.join('');
+      expect(logged).not.toContain('not a number');
+      expect(logged).not.toContain('Invalid type');
+      expect(logged).toContain('\\"path\\":\\"n\\"');
+      expect(logged).toContain('\\"expected\\":\\"number\\"');
+    });
+
+    it.each(['secret-boom', 'secret-boom-inline'])(
+      'logs no error message for a failing secret mode (%s)',
+      async (mode) => {
+        const { post, lines } = buildApp(pool);
+        const res = await post(`/api/v1/fixture/${mode}`, {});
+        expect(res.status).toBe(500);
+        const logged = lines.join('');
+        expect(logged).not.toContain('SENTINEL-SECRET-MSG');
+        expect(logged).toContain('"name":"Error"');
+      },
+    );
+
+    it('logs a truncated message and the stack frames of a failing worker call', async () => {
+      const { post, lines } = buildApp(pool);
+      await post('/api/v1/fixture/boom', {});
+      const logged = lines.join('');
+      expect(logged).toContain('SENTINEL-INTERNAL');
+      expect(logged).toContain('registry.ts');
+      expect(logged).not.toContain('SENTINEL-CAUSE');
+    });
+
+    it('truncates a long ToolError message in the problem detail', async () => {
+      const { post } = buildApp(pool);
+      const res = await post('/api/v1/fixture/long-message', {});
+      const problem = (await res.json()) as Problem;
+      expect(res.status).toBe(422);
+      expect(problem.detail.length).toBeLessThanOrEqual(300);
+    });
+
+    it('does not quote the offending input when binary decoding fails', async () => {
+      const { post } = buildApp(pool);
+      const res = await post('/api/v1/codec/decode', { codec: 'binary', text: '0'.repeat(999_000) });
+      const text = await res.text();
+      expect(res.status).toBe(422);
+      expect(text.length).toBeLessThan(1000);
+    });
+
     it('refuses to start when a server-side mode is also heavy', () => {
       const tool = defineTool({
         slug: 'bad',
@@ -293,8 +340,68 @@ describe('tool API', () => {
     });
   });
 
+  describe('validation reporting', () => {
+    it('caps the number of reported issues at 20 and uses dotted paths', async () => {
+      const { post } = buildApp(pool);
+      const res = await post('/api/v1/fixture/many', { items: Array.from({ length: 50 }, () => 'x') });
+      const problem = (await res.json()) as Problem;
+      expect(res.status).toBe(400);
+      expect(problem.errors).toHaveLength(20);
+      expect((problem.errors?.[3] as { field: string }).field).toBe('items.3');
+    });
+
+    it('answers 415 for application/json-patch+json', async () => {
+      const { post } = buildApp(pool);
+      const res = await post('/api/v1/fixture/echo', {}, { 'content-type': 'application/json-patch+json' });
+      expect(res.status).toBe(415);
+    });
+
+    it('sends no-store on an error response from a secret mode', async () => {
+      const { post } = buildApp(pool);
+      const res = await post('/api/v1/fixture/secret-boom-inline', {});
+      expect(res.status).toBe(500);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    });
+
+    it('keeps the attachment and sandbox headers when the mime falls back', async () => {
+      const { post } = buildApp(pool);
+      const res = await post('/api/v1/fixture/mime-out', { mime: 'text/html, <script>' });
+      expect(res.headers.get('content-type')).toBe('application/octet-stream');
+      expect(res.headers.get('content-disposition')).toBe('attachment; filename="download"');
+      expect(res.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox; frame-ancestors 'none'");
+    });
+  });
+
   describe('limits', () => {
-    it('answers 503 with Retry-After when an inline call outlasts the timeout', async () => {
+    it('sheds load with 503 busy once the pool queue is full, and recovers', async () => {
+      const small = createWorkerPool({ registryModule: FIXTURE_REGISTRY_MODULE, maxThreads: 1 });
+      try {
+        const { post, entries } = buildApp(small, { CALL_TIMEOUT_MS: '1500' });
+        const started = performance.now();
+        const timed = Array.from({ length: 4 }, () =>
+          Promise.resolve(post('/api/v1/fixture/spin', {})).then(async (res) => ({
+            res,
+            elapsed: performance.now() - started,
+            type: ((await res.json()) as Problem).type,
+          })),
+        );
+        const results = await Promise.all(timed);
+        const busy = results.filter((r) => r.type === 'urn:tooly:problem:busy');
+        const timedOut = results.filter((r) => r.type === 'urn:tooly:problem:timeout');
+        expect(busy).toHaveLength(1);
+        expect(timedOut).toHaveLength(3);
+        expect(busy[0]?.res.status).toBe(503);
+        expect(busy[0]?.res.headers.get('retry-after')).toBe('2');
+        expect(busy[0]?.elapsed).toBeLessThan(1000);
+        expect(timedOut[0]?.res.headers.get('retry-after')).toBe('5');
+        expect(entries().filter((e) => e['outcome'] === 'busy')).toHaveLength(1);
+        expect((await post('/api/v1/fixture/echo-heavy', { n: 1 })).status).toBe(200);
+      } finally {
+        await small.close();
+      }
+    }, 15_000);
+
+    it('answers 503 with Retry-After when a heavy call outlasts the timeout', async () => {
       const { post } = buildApp(pool, { CALL_TIMEOUT_MS: '300' });
       const spinning = post('/api/v1/fixture/spin', {});
       expect((await post('/api/v1/fixture/echo', { a: 1 })).status).toBe(200);
@@ -353,7 +460,7 @@ describe('tool API', () => {
         tool: 'codec',
         mode: 'encode',
         outcome: 'ok',
-        heavy: false,
+        heavy: true,
         requestId: res.headers.get('x-request-id'),
       });
       expect(typeof calls[0]?.['durationMs']).toBe('number');

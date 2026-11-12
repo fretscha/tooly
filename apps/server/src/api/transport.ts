@@ -67,6 +67,8 @@ function pickStrings(
   return picked;
 }
 
+// parseBody is Hono's single pass over the body (it caches the parse, so nothing buffers the body twice); calling
+// raw.formData() directly is flagged as deprecated for untrusted bodies.
 async function readMultipart(c: Context, mode: ModeDef, field: string): Promise<Record<string, unknown>> {
   let form: Record<string, unknown>;
   try {
@@ -93,7 +95,8 @@ async function readBinaryInput(c: Context, mode: ModeDef, field: string): Promis
       const encoded = body[field];
       if (typeof encoded !== 'string') return body;
       if (!STANDARD_BASE64.test(encoded)) throw fieldError(field, 'Must be a standard Base64 string.');
-      return { ...body, [field]: new Uint8Array(Buffer.from(encoded, 'base64')) };
+      // A Buffer is a Uint8Array: no second copy of what may be a large payload.
+      return { ...body, [field]: Buffer.from(encoded, 'base64') };
     }
     default:
       throw new UnsupportedMediaTypeError();
@@ -128,7 +131,7 @@ export function writeOutput(c: Context, mode: ModeDef, output: unknown): Respons
       'Content-Type': contentType,
       'Content-Disposition': 'attachment; filename="download"',
       'X-Content-Type-Options': 'nosniff',
-      'Content-Security-Policy': "default-src 'none'; sandbox",
+      'Content-Security-Policy': "default-src 'none'; sandbox; frame-ancestors 'none'",
       'Cache-Control': cacheControl,
     });
   }

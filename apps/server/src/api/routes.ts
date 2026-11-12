@@ -3,16 +3,22 @@ import type { ModeDef, ToolDef } from '@tooly/tools';
 import type { Context, Hono } from 'hono';
 import type { AppDeps, AppEnv } from '../app.ts';
 import { problem } from '../problem.ts';
-import { executeMode, OutputTooLargeError, TimeoutError, ValidationError } from './execute.ts';
+import { BusyError, executeMode, OutputTooLargeError, TimeoutError, ValidationError } from './execute.ts';
 import { readInput, UnsupportedMediaTypeError, writeOutput } from './transport.ts';
 
 type Target = { tool: ToolDef; mode: ModeDef };
-type Outcome = 'ok' | 'validation' | 'tool-error' | 'timeout' | 'internal';
+type Outcome = 'ok' | 'validation' | 'tool-error' | 'timeout' | 'busy' | 'internal';
 
 const RETRY_AFTER_SECONDS = '5';
+const BUSY_RETRY_AFTER_SECONDS = '2';
+// A tool's own message can quote its input; cap it so a response never echoes a large body.
+const MAX_DETAIL_LENGTH = 300;
 
 function toolError(c: Context, code: string, message: string, field?: string): Response {
-  return problem(c, 422, 'tool-error', message, { code, ...(field === undefined ? {} : { field }) });
+  return problem(c, 422, 'tool-error', message.slice(0, MAX_DETAIL_LENGTH), {
+    code,
+    ...(field === undefined ? {} : { field }),
+  });
 }
 
 /** One parameterised route for every mode; the Map lookup is the only thing that decides what is callable. */
@@ -66,6 +72,11 @@ export function mountToolRoutes(app: Hono<AppEnv>, prefix: string, targets: Targ
         outcome = 'timeout';
         c.header('Retry-After', RETRY_AFTER_SECONDS);
         return problem(c, 503, 'timeout', 'The call took too long.');
+      }
+      if (error instanceof BusyError) {
+        outcome = 'busy';
+        c.header('Retry-After', BUSY_RETRY_AFTER_SECONDS);
+        return problem(c, 503, 'busy', 'The server is busy; retry shortly.');
       }
       outcome = 'internal';
       throw error;

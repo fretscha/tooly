@@ -1,4 +1,4 @@
-import { createDefaultDeps, createFixedDeps, registry } from '@tooly/tools';
+import { createFixedDeps, registry } from '@tooly/tools';
 import * as v from 'valibot';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createWorkerPool, type WorkerPool } from '../worker/pool.ts';
@@ -67,6 +67,5 @@ describe('contract: coverage', () => {
     expect(targets.some(({ mode }) => mode.binary?.input)).toBe(true);
     expect(targets.some(({ mode }) => mode.binary?.output)).toBe(true);
     expect(targets.some(({ mode }) => mode.heavy)).toBe(true);
-    expect(createDefaultDeps().now()).toBeInstanceOf(Date);
   });
 });

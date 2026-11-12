@@ -82,6 +82,21 @@ describe('createApp', () => {
     expect(await (await app.request('/tools/ping')).text()).toBe('pong');
   });
 
+  it('keeps a handler-set policy and appends frame-ancestors only when it lacks one', async () => {
+    const { app } = build({}, (base) => {
+      base.get('/own', (c) => c.text('x', 200, { 'Content-Security-Policy': "default-src 'none'" }));
+      base.get('/framed', (c) =>
+        c.text('x', 200, { 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'" }),
+      );
+    });
+    expect((await app.request('/own')).headers.get('content-security-policy')).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
+    expect((await app.request('/framed')).headers.get('content-security-policy')).toBe(
+      "default-src 'none'; frame-ancestors 'self'",
+    );
+  });
+
   it('hides internal error details but logs them', async () => {
     const { app, lines } = build({}, (base) =>
       base.get('/boom', () => {

@@ -1,3 +1,4 @@
+import { ToolError } from '@tooly/core';
 import type { Deps, ModeDef, ToolDef } from '@tooly/tools';
 import * as v from 'valibot';
 import type { WorkerPool } from '../worker/pool.ts';
@@ -36,11 +37,35 @@ export class OutputTooLargeError extends Error {
   }
 }
 
+export class BusyError extends Error {
+  constructor() {
+    super('The server is busy.');
+    this.name = 'BusyError';
+  }
+}
+
 export interface ExecuteContext {
   deps: Deps;
   pool: WorkerPool;
   timeoutMs: number;
   maxOutputBytes: number;
+}
+
+const MAX_LOGGED_MESSAGE = 200;
+
+/**
+ * Unexpected errors end up in the logs, and their messages can quote request or response data (third-party
+ * libraries do this). Keep what debugging needs, the error name and stack frames plus a short message, and for
+ * secret modes drop the message entirely: a leaked token in a log is worse than a harder bug report.
+ */
+function sanitizeInternalError(error: unknown, secret: boolean): Error {
+  const source = error instanceof Error ? error : new Error('non-error thrown');
+  const message = secret ? '' : source.message.slice(0, MAX_LOGGED_MESSAGE);
+  const sanitized = new Error(message);
+  sanitized.name = source.name;
+  const frames = (source.stack ?? '').split('\n').filter((line) => /^\s+at /.test(line));
+  sanitized.stack = [message === '' ? source.name : `${source.name}: ${message}`, ...frames].join('\n');
+  return sanitized;
 }
 
 function truncate(message: string): string {
@@ -86,6 +111,16 @@ export async function executeMode(
   let output: unknown;
   try {
     output = await Promise.race([work, timedOut]);
+  } catch (error) {
+    if (
+      error instanceof ToolError ||
+      error instanceof TimeoutError ||
+      error instanceof BusyError ||
+      error instanceof ValidationError
+    ) {
+      throw error;
+    }
+    throw sanitizeInternalError(error, mode.secret === true);
   } finally {
     clearTimeout(timer);
   }
@@ -95,7 +130,9 @@ export async function executeMode(
   const checked = v.safeParse(mode.output, output);
   if (!checked.success) {
     // A bug in the tool, not in the request: surfaces as a 500 and is logged by the shell.
-    throw new Error(`${tool.slug}/${mode.id}: output does not match its schema: ${v.summarize(checked.issues)}`);
+    // Paths and expectations only: an issue's message and received value quote the output, which may be secret.
+    const issues = checked.issues.map((issue) => ({ path: v.getDotPath(issue) ?? '', expected: issue.expected }));
+    throw new Error(`${tool.slug}/${mode.id}: output does not match its schema: ${JSON.stringify(issues)}`);
   }
   return checked.output;
 }

@@ -15,7 +15,7 @@ export interface WorkerTask {
 export type WorkerResult =
   | { ok: true; output: unknown }
   | { ok: false; error: { kind: 'tool'; code: string; message: string; field?: string } }
-  | { ok: false; error: { kind: 'internal'; message: string; stack: string } };
+  | { ok: false; error: { kind: 'internal'; name: string; message: string; stack: string } };
 
 const { registryModule } = workerData as { registryModule: string };
 
@@ -56,6 +56,6 @@ export default async function run(task: WorkerTask): Promise<WorkerResult> {
       };
     }
     const err = error instanceof Error ? error : new Error(String(error));
-    return { ok: false, error: { kind: 'internal', message: err.message, stack: err.stack ?? '' } };
+    return { ok: false, error: { kind: 'internal', name: err.name, message: err.message, stack: err.stack ?? '' } };
   }
 }

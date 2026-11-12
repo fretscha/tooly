@@ -16,8 +16,14 @@ export const securityHeaders: MiddlewareHandler = async (c, next) => {
   await next();
   // After next() so that error and 404 responses produced by onError/notFound are covered too.
   for (const [name, value] of Object.entries(HEADERS)) {
-    // A handler may have set a stricter policy for its own response (e.g. sandboxed file downloads).
-    if (name === 'Content-Security-Policy' && c.res.headers.has(name)) continue;
+    if (name === 'Content-Security-Policy') {
+      // A handler may set its own policy (e.g. sandboxed downloads); it must still forbid framing.
+      const own = c.res.headers.get(name);
+      if (own !== null) {
+        if (!/(^|;)\s*frame-ancestors\s/i.test(own)) c.res.headers.set(name, `${own}; ${value}`);
+        continue;
+      }
+    }
     c.res.headers.set(name, value);
   }
 };

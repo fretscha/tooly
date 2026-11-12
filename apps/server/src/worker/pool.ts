@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { ToolError } from '@tooly/core';
 import Piscina from 'piscina';
+import { BusyError } from '../api/execute.ts';
 import type { WorkerResult, WorkerTask } from './worker.ts';
 
 export interface RunLimits {
@@ -24,6 +25,10 @@ const DEFAULT_MAX_THREADS = 2;
 const DEFAULT_MAX_OUTPUT_BYTES = 8_388_608;
 // Bounds a runaway mode so it cannot take the whole server down with it.
 const MAX_OLD_GENERATION_MB = 256;
+// Piscina's own maxQueue does not apply to calls that carry an AbortSignal (they go to a separate, unbounded skip
+// queue), so admission is bounded here. Without a bound, calls pile up behind busy threads and each holds its input
+// in memory until its timeout; shedding load with BusyError lets clients retry instead.
+const QUEUED_CALLS_PER_THREAD = 2;
 
 export function createWorkerPool(options: WorkerPoolOptions): WorkerPool {
   const maxThreads = Math.max(1, options.maxThreads ?? DEFAULT_MAX_THREADS);
@@ -36,18 +41,29 @@ export function createWorkerPool(options: WorkerPoolOptions): WorkerPool {
     workerData: { registryModule: options.registryModule },
   });
 
+  const capacity = maxThreads * (1 + QUEUED_CALLS_PER_THREAD);
+  let inFlight = 0;
+
   return {
     async run(toolSlug, modeId, input, signal, limits) {
-      const result = await piscina.run(
-        { toolSlug, modeId, input, maxOutputBytes: limits?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES },
-        { signal },
-      );
+      if (inFlight >= capacity) throw new BusyError();
+      inFlight++;
+      let result: WorkerResult;
+      try {
+        result = await piscina.run(
+          { toolSlug, modeId, input, maxOutputBytes: limits?.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES },
+          { signal },
+        );
+      } finally {
+        inFlight--;
+      }
       if (result.ok) return result.output;
       if (result.error.kind === 'tool') {
         const { code, message, field } = result.error;
         throw new ToolError(code, message, field === undefined ? {} : { field });
       }
       const error = new Error(result.error.message);
+      error.name = result.error.name;
       error.stack = result.error.stack;
       throw error;
     },

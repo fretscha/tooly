@@ -80,7 +80,7 @@ export function createApp(d: AppDeps): Hono {
     }
     // The response is fixed text: error messages and causes (which may wrap third-party errors) never leave the process.
     logger.error(
-      { requestId: c.get('requestId'), err: { message: error.message, stack: error.stack } },
+      { requestId: c.get('requestId'), err: { name: error.name, message: error.message, stack: error.stack } },
       'unhandled error',
     );
     return problem(c, 500, 'internal', 'An unexpected error occurred.');

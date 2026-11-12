@@ -8,6 +8,7 @@ export type ProblemCode =
   | 'rate-limited'
   | 'payload-too-large'
   | 'timeout'
+  | 'busy'
   | 'not-found'
   | 'method-not-allowed'
   | 'disabled'
@@ -21,6 +22,7 @@ const TITLES: Record<ProblemCode, string> = {
   'rate-limited': 'Too many requests',
   'payload-too-large': 'Payload too large',
   timeout: 'Timeout',
+  busy: 'Server busy',
   'not-found': 'Not found',
   'method-not-allowed': 'Method not allowed',
   disabled: 'Disabled',

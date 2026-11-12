@@ -28,6 +28,7 @@ describe('problem', () => {
       'rate-limited': 'Too many requests',
       'payload-too-large': 'Payload too large',
       timeout: 'Timeout',
+      busy: 'Server busy',
       'not-found': 'Not found',
       'method-not-allowed': 'Method not allowed',
       disabled: 'Disabled',
