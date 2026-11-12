@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateIds, inspectId, type IdKind, type IdSource } from './ids.ts';
 
 const allKinds: IdKind[] = ['uuid-v1', 'uuid-v4', 'uuid-v5', 'uuid-v6', 'uuid-v7', 'ulid', 'nanoid'];
@@ -119,5 +119,42 @@ describe('inspectId', () => {
     expect(inspectId('nope')).toEqual({ kind: 'unknown' });
     expect(inspectId('')).toEqual({ kind: 'unknown' });
     expect(inspectId('ZZZZZZZZZZZZZZZZZZZZZZZZZZ')).toEqual({ kind: 'unknown' });
+  });
+});
+
+describe('ambient time and entropy', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('generates ulids at the epoch deterministically', () => {
+    const epoch = (seed: number): IdSource => ({ ...src(seed), now: () => new Date(0) });
+    const first = generateIds({ kind: 'ulid', count: 3 }, epoch(7));
+    expect(first).toEqual(generateIds({ kind: 'ulid', count: 3 }, epoch(7)));
+    expect(first).toEqual([...first].sort());
+    expect(inspectId(first[0] ?? '')).toMatchObject({ kind: 'ulid', timestamp: '1970-01-01T00:00:00.000Z' });
+  });
+
+  it('rejects unusable clocks for every time-based kind', () => {
+    const clocks = [new Date(Number.NaN), new Date(-1), new Date(2 ** 48)];
+    for (const kind of ['uuid-v1', 'uuid-v6', 'uuid-v7', 'ulid'] as const) {
+      for (const clock of clocks) {
+        expect(() => generateIds({ kind, count: 1 }, { ...src(), now: () => clock })).toThrow(
+          expect.objectContaining({ code: 'invalid-time' }),
+        );
+      }
+    }
+  });
+
+  it('never reaches Date.now or global crypto', () => {
+    vi.spyOn(Date, 'now').mockImplementation(() => {
+      throw new Error('ambient clock used');
+    });
+    vi.spyOn(globalThis.crypto, 'getRandomValues').mockImplementation(() => {
+      throw new Error('ambient entropy used');
+    });
+    for (const kind of allKinds) {
+      expect(generateIds({ kind, count: 2, namespace: NS, name: 'x' }, src())).toHaveLength(2);
+    }
   });
 });
