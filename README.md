@@ -25,6 +25,14 @@ pnpm build
 
 More packages (CLI, server, web app) are added as the project grows.
 
+## Documentation
+
+- [Configuration](docs/configuration.md) - every environment variable, limits, reverse-proxy and auth-proxy examples.
+- [HTTP API](docs/api.md) - routes, authentication, errors, rate limits and the CLI equivalents.
+- [Security model](docs/security-model.md) - what runs where, the CSP, netguard, logging, supply chain.
+- [Adding a tool](docs/adding-a-tool.md) - `pnpm new-tool` and the contributor workflow.
+- [Security policy](SECURITY.md) - how to report a vulnerability.
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE).

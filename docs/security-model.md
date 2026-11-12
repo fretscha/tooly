@@ -1,0 +1,171 @@
+# Security model
+
+This page says what runs where, what leaves the browser, which headers the server sends, and which rules a
+contributor has to follow so the model keeps holding. To report a vulnerability, see [SECURITY.md](../SECURITY.md).
+
+## What runs where
+
+```
+ Browser                              Server (one Node.js process)
+ +--------------------------+         +--------------------------------------------------+
+ | Web app (static files)   |  GET    | Static files, config.json                        |
+ |                          | ------> |                                                  |
+ | Browser tools            |         |                                                  |
+ |  - run in a Web Worker   |         |                                                  |
+ |    (one per tool)        |         |                                                  |
+ |  - input never leaves    |         |                                                  |
+ |    the page              |         |                                                  |
+ |                          |  POST   | /internal/tools/...   (server tools, same-origin)|
+ | Server tools (UI)        | ------> | /api/v1/<tool>/<mode> (API, bearer token)       |
+ |                          |         |    |                                             |
+ +--------------------------+         |    +-- light modes: run in the main thread       |
+                                      |    +-- heavy modes ---> Worker pool (threads)    |
+ curl / scripts  --- POST ----------> |                                                  |
+                                      |  Server tools that need the network:             |
+ CLI (runs the tools itself,          |    DNS lookup --> configured resolvers           |
+ no server involved)                  |    anything that connects to a user-supplied     |
+                                      |    host --> netguard (public addresses only)     |
+                                      +--------------------------------------------------+
+```
+
+- **Browser tools** (`runsOn: 'browser'`) are the default. The code is in the web bundle and runs in a Web Worker of the
+  page (one per tool, stopped after 5 seconds). The text, files and keys you enter are never sent anywhere. The web app makes no
+  third-party requests: no CDN, no fonts, no analytics, no scripts from elsewhere.
+- **Server tools** (`runsOn: 'server'`) need something a browser cannot do (today: DNS lookups). They exist only if
+  the operator sets `SERVER_TOOLS=true`. The UI marks them with a "Runs on the server" badge and says that the input
+  is sent. Their UI posts to `/internal/tools/<tool>/<mode>` on the same origin.
+- **The HTTP API** (`API_ENABLED=true`) is a way to run modes on the server. Every API call sends its input to the
+  server, including browser-tool modes: calling `/api/v1/jwt/sign` sends the key to the server. Use the web UI, or
+  the CLI, when a value must not leave your machine.
+- **The CLI** runs the same tool code inside the `tooly` process on your machine. It does not talk to a server. Only
+  the DNS lookup makes network requests, to the resolvers in `DNS_SERVERS`.
+
+## Content Security Policy
+
+The static pages carry their policy in a `<meta http-equiv="content-security-policy">` tag that the build writes, so
+it is identical whatever serves the files. This is the policy of the home page as built (the `sha256-` values are the
+hashes of the page's inline scripts and styles; they change with the build):
+
+```text
+default-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self';
+worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';
+script-src 'self' 'sha256-...' ...; style-src 'self' 'sha256-...'
+```
+
+There is no `unsafe-inline` and no `unsafe-eval` for scripts or styles, and `connect-src 'self'` means the page can
+only talk to its own server. The build fails if a page lacks this policy (`apps/web/scripts/check-build.ts`).
+
+A meta tag cannot express `frame-ancestors`, so every response from the server (pages, API, errors) also carries:
+
+```text
+Content-Security-Policy: frame-ancestors 'none'
+X-Frame-Options: DENY
+X-Content-Type-Options: nosniff
+Referrer-Policy: no-referrer
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+Permissions-Policy: camera=(self), microphone=(self), geolocation=()
+```
+
+There is no HSTS header: TLS ends at the reverse proxy, which owns that policy.
+
+Two responses have their own, stricter policy:
+
+- **`/api/docs`** (the interactive API reference) is served with
+  `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`.
+  The page uses a vendored copy of Scalar. Scalar injects one `<style>` element at run time, which is the only reason
+  `style-src` allows `'unsafe-inline'` here; scripts stay limited to this origin. Everything in Scalar that would
+  contact a third party (telemetry, hosted fonts, its proxy, its AI agent) is switched off.
+- **Binary results** (a decoded file) are sent as `Content-Disposition: attachment` with
+  `default-src 'none'; sandbox; frame-ancestors 'none'` and `nosniff`, so attacker-chosen bytes can never render or
+  run in the application's origin.
+
+**Known report on `/api/docs`.** The vendored Scalar bundle contains a feature probe of the zod library,
+`try { Function('') } catch {}`. Because the policy has no `unsafe-eval`, a browser reports exactly one
+`script-src` violation for "eval" each time the docs page loads. The probe is caught and zod falls back to a path
+without eval, so nothing breaks. We accept this instead of patching the vendored file, and an end-to-end test
+(`tests/e2e/specs/api.spec.ts`) pins that this is the only violation. It does not affect any other page.
+
+## Server-side network access (netguard)
+
+A server tool that connects to a host chosen by the caller can be abused to reach the server's own network (SSRF).
+`apps/server/src/netguard/` is the only sanctioned way to make such a connection. The rules:
+
+- **Only public addresses are allowed.** Everything else is refused: loopback, private ranges (10/8, 172.16/12,
+  192.168/16), link-local, carrier-grade NAT (100.64/10), documentation and benchmarking ranges, `0.0.0.0/8`,
+  multicast, broadcast and reserved space; for IPv6, anything outside `2000::/3`, plus unique-local, link-local,
+  Teredo and the deprecated IPv4-compatible form. Addresses that wrap an IPv4 address (IPv4-mapped, NAT64, 6to4,
+  ISATAP) are judged by the IPv4 address inside. Unusual spellings such as `127.1`, `0x7f.0.0.1` or a zone id are
+  rejected, not interpreted.
+- **A name is allowed only if every address it resolves to is public.** One private answer fails the whole lookup
+  with `BlockedAddressError`.
+- **The socket connects to an address that was checked.** The guarded lookup returns the vetted addresses, so the
+  name is never resolved a second time and a DNS-rebinding answer cannot swap in a private address between check and
+  connect. IP-literal hosts are classified before Node sees them, because Node does not call `lookup` for literals.
+- Error messages do not reveal which internal address a name resolved to.
+
+A new server tool that opens connections MUST use `guardedNetConnect`, `guardedTlsConnect` or
+`guardedConnectOptions` from `apps/server/src/netguard/lookup.ts`, and MUST NOT call `fetch`, `net.connect`,
+`tls.connect` or `http.request` on a caller-supplied host directly. Review rejects a pull request that does.
+
+No tool in Milestone 1 connects to a host the caller names: the DNS lookup tool only asks the resolvers the operator
+configured in `DNS_SERVERS`. The guard exists, is tested, and is ready for the first tool that needs it.
+
+## Access control for server-side calls
+
+- **API.** Bearer tokens compared as SHA-256 digests in constant time, a failed-attempt throttle, and per-token rate
+  limits (see [configuration.md](configuration.md)). `API_AUTH=none` removes authentication and is meant for a
+  deployment behind an authenticating proxy.
+- **Web UI server tools** have no token. A browser request to `/internal/tools/...` must be same-origin
+  (`Sec-Fetch-Site` and `Origin` are checked) and must be `application/json`, which a cross-site form cannot send
+  without a CORS preflight that the server never approves. Against DNS rebinding, set `ALLOWED_HOSTS`.
+- **Limits.** Request body size, result size, call time, request rate and concurrent heavy calls are all bounded.
+  They are per process; see "Limits are per process" in [configuration.md](configuration.md).
+
+## Logging: no bodies, no secrets
+
+The server writes one JSON line per request and one per tool call, with timestamps. A request line holds the request
+id, method, path (without the query string, which can carry user data), status and duration. A tool-call line holds
+request id, tool, mode, outcome, duration and whether the mode is heavy. Request and response bodies, tokens and keys
+are never logged, and the logger redacts `authorization`, `cookie`, `token` and `key` fields as a second line of
+defence.
+
+Unexpected errors are logged with their name, at most 200 characters of message and stack frames only, because
+third-party libraries sometimes quote their input in error messages. For secret modes the message is dropped
+entirely. The client gets fixed text for every unexpected failure; an error's message and stack never leave the
+process. The request id is returned in the `X-Request-Id` header so a report can be matched to a log line.
+
+## Secret modes
+
+A mode marked `secret: true` handles values such as signing keys (today: JWT signing). The platform then guarantees:
+
+- Responses carry `Cache-Control: no-store` (also on errors).
+- The mode cannot declare `urlFields` or `persistFields`; registry validation rejects a manifest that tries. So its
+  inputs and outputs are never written to the page URL (which ends up in history and logs) or to browser storage.
+- The web UI does not restore such a mode from storage or the URL.
+- Log lines for failures drop the error message.
+
+## Supply chain
+
+- **Release-age gate.** The repository uses pnpm 11, whose default `minimumReleaseAge` of one day refuses package
+  versions published less than 24 hours ago, which gives the registry time to pull malicious releases. The
+  repository does not override it, and nobody should add `minimumReleaseAgeExclude`.
+- **Exact versions.** `pnpm-lock.yaml` is committed and fixes every version, including transitive ones. Most direct
+  dependencies are pinned to an exact version in `package.json`; a few packages still use caret ranges, which the
+  lockfile resolves to one exact version. A new dependency is pinned exactly. Install with
+  `pnpm install --frozen-lockfile` where the result must be reproducible.
+- **Licences.** Every dependency needs an MIT-compatible licence: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0,
+  0BSD, CC0-1.0, BlueOak-1.0.0 or Unlicense. Prefer a maintained package over code of our own, and ask before adding
+  one.
+- **Vendored API reference.** Scalar is not installed as a dependency tree. A single built file lives in
+  `apps/server/vendor/scalar/`, with its licence and a notice file listing the licences embedded in it.
+  `VENDORED.json` records the package and version, the tarball integrity, the publication time, the upstream source
+  commit and the SHA-256 of the file; with the API enabled, the server checks that hash at start-up and refuses to run
+  with a file that does not match. `pnpm vendor:scalar` is the only way the file is meant to change.
+- **No runtime third-party code.** The web app loads nothing from other origins, and lint forbids `fetch`, XHR,
+  WebSocket, EventSource and `sendBeacon` in tool code; only the shared server-call helper may talk to the server.
+
+## Clean-room rule
+
+The code, tests and text of this project are our own. Never open, copy or paraphrase the source, tests, documentation
+or translations of it-tools; only tool slugs may be reused. See [CONTRIBUTING.md](../CONTRIBUTING.md).

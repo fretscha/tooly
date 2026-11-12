@@ -1,0 +1,8 @@
+# PLACEHOLDER OWNER: replace @REPLACE-WITH-OWNER with the GitHub user or team that reviews this repository
+# (for example @your-org/maintainers) before relying on this file. Until then GitHub cannot match it to a real account.
+* @REPLACE-WITH-OWNER
+
+# Security-relevant code and documents: keep the same reviewer (replace the placeholder here too).
+/apps/server/ @REPLACE-WITH-OWNER
+/docs/security-model.md @REPLACE-WITH-OWNER
+/SECURITY.md @REPLACE-WITH-OWNER

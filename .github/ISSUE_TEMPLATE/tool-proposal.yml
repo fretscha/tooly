@@ -1,0 +1,63 @@
+name: Tool proposal
+description: Suggest a new tool
+labels: ['tool-proposal']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the tool from the user's point of view. Do not paste code, tests or text from it-tools or any other
+        project with an incompatible licence; this project is a clean-room implementation.
+  - type: input
+    id: slug
+    attributes:
+      label: Proposed slug
+      description: Kebab-case, at most 40 characters, for example `url-parser`.
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - data-formats
+        - encode
+        - crypto
+        - ids
+        - network
+        - text
+        - time
+        - numbers
+        - web
+        - devops
+        - validate
+    validations:
+      required: true
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: What should it do?
+      description: The modes, their inputs and outputs, with one or two concrete examples.
+    validations:
+      required: true
+  - type: dropdown
+    id: runs-on
+    attributes:
+      label: Where should it run?
+      description: Browser is the default. Choose server only if a browser cannot do it (for example raw network access).
+      options:
+        - Browser
+        - Server
+    validations:
+      required: true
+  - type: textarea
+    id: standards
+    attributes:
+      label: Standards or specifications
+      description: RFCs or other public specifications that define the behaviour.
+  - type: checkboxes
+    id: clean-room
+    attributes:
+      label: Clean room
+      options:
+        - label: I did not copy code, tests or text from it-tools
+          required: true

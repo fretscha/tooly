@@ -1,0 +1,46 @@
+name: Bug report
+description: Something does not work as documented
+labels: ['bug']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems do not belong here. Report them privately, see SECURITY.md.
+        Never paste real tokens, keys or personal data.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The tool and mode, the input (use sample data), and the options. For an API call, the request without the token.
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did you see it?
+      options:
+        - Web UI
+        - HTTP API
+        - CLI
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Browser and version, or Node.js version; non-default settings (variable names only, not secret values).
+  - type: textarea
+    id: logs
+    attributes:
+      label: Server log line
+      description: The log line with the `X-Request-Id` of the failing request, if you have it. The log holds no request bodies.
