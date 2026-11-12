@@ -1,0 +1,21 @@
+---
+import Shell from '../layouts/Shell.astro';
+import { url } from '../lib/config.ts';
+import { m } from '../lib/i18n.ts';
+import { BASE_LOCALE } from '../lib/locale.ts';
+
+// Served by the server for unknown paths at any depth, so every URL here is base-absolute (Shell uses url()).
+const locale = BASE_LOCALE;
+---
+
+<Shell locale={locale} title={m.not_found_title({}, { locale })}>
+  <div class="flex max-w-xl flex-col gap-4">
+    <h1 class="text-3xl font-bold tracking-tight">{m.not_found_title({}, { locale })}</h1>
+    <p class="text-base-content/80">{m.not_found_body({}, { locale })}</p>
+    <p>
+      <a href={url('/')} class="btn btn-primary">
+        {m.not_found_home({}, { locale })}
+      </a>
+    </p>
+  </div>
+</Shell>

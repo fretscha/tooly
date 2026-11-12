@@ -1,0 +1,36 @@
+---
+import { registry } from '@tooly/tools';
+import AliasRedirect from '../../layouts/AliasRedirect.astro';
+import ToolPage from '../../layouts/ToolPage.astro';
+import { aliasPages, type AliasPage } from '../../lib/catalog.ts';
+import { BASE_LOCALE, LOCALES, localeFromParam } from '../../lib/locale.ts';
+
+/**
+ * One route for tool pages and alias pages: two dynamic routes with the same pattern would collide. Alias pages
+ * exist for static hosts; the server answers alias URLs with a 308 before this file is ever served. They are only
+ * emitted unprefixed, like the server's alias handling (legacy URLs never had a locale prefix).
+ */
+export function getStaticPaths() {
+  const tools = LOCALES.flatMap((locale) =>
+    registry.tools.map((tool) => ({
+      params: { locale: locale === BASE_LOCALE ? undefined : locale, slug: tool.slug },
+      props: { kind: 'tool' as const, toolSlug: tool.slug },
+    })),
+  );
+  const aliases = aliasPages(registry.tools).map((alias) => ({
+    params: { locale: undefined, slug: alias.slug },
+    props: { kind: 'alias' as const, alias },
+  }));
+  return [...tools, ...aliases];
+}
+
+type Props = { kind: 'tool'; toolSlug: string } | { kind: 'alias'; alias: AliasPage };
+const props = Astro.props;
+const locale = localeFromParam(Astro.params.locale);
+---
+
+{props.kind === 'tool' ? (
+  <ToolPage locale={locale} tool={registry.getTool(props.toolSlug)!} />
+) : (
+  <AliasRedirect alias={props.alias} tool={registry.getTool(props.alias.tool)!} />
+)}

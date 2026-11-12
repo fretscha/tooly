@@ -1,0 +1,70 @@
+---
+import type { ToolDef } from '@tooly/tools';
+import FavoriteButton from '../components/FavoriteButton.svelte';
+import ServerBadge from '../components/ServerBadge.svelte';
+import { hasServerMode, isServerOnly } from '../lib/catalog.ts';
+import { categoryLabel, m, toolDescription, toolName } from '../lib/i18n.ts';
+import type { Locale } from '../lib/locale.ts';
+import Shell from './Shell.astro';
+
+interface Props {
+  locale: Locale;
+  tool: ToolDef;
+}
+const { locale, tool } = Astro.props;
+const name = toolName(tool, locale);
+const description = toolDescription(tool, locale);
+const serverOnly = isServerOnly(tool);
+---
+
+<Shell locale={locale} title={name} description={description} path={`/${tool.slug}`} currentSlug={tool.slug}>
+  <article data-tool-page data-slug={tool.slug} data-server-only={String(serverOnly)} class="flex flex-col gap-6">
+    <header class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <h1 class="text-3xl font-bold tracking-tight">{name}</h1>
+        <FavoriteButton
+          client:idle
+          slug={tool.slug}
+          labelAdd={m.favorite_add({ name }, { locale })}
+          labelRemove={m.favorite_remove({ name }, { locale })}
+        />
+        {hasServerMode(tool) && (
+          <ServerBadge
+            label={m.tool_runs_on_server({}, { locale })}
+            hint={m.tool_runs_on_server_hint({}, { locale })}
+          />
+        )}
+      </div>
+      <p class="max-w-3xl text-base-content/80">{description}</p>
+      <dl class="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+        <div class="flex gap-2">
+          <dt class="text-base-content/60">{m.tool_category({}, { locale })}</dt>
+          <dd>{categoryLabel(tool.category, locale)}</dd>
+        </div>
+        <div class="flex gap-2">
+          <dt class="text-base-content/60">{m.tool_modes({}, { locale })}</dt>
+          <dd>
+            <ul class="flex flex-wrap gap-1">
+              {tool.modes.map((mode) => (
+                <li class="badge badge-ghost badge-sm">{mode.title}</li>
+              ))}
+            </ul>
+          </dd>
+        </div>
+      </dl>
+    </header>
+
+    <div role="alert" class="alert alert-warning alert-soft" data-notice="disabled" hidden>
+      {m.tool_disabled({}, { locale })}
+    </div>
+    <div role="alert" class="alert alert-warning alert-soft" data-notice="server-off" hidden>
+      {m.tool_server_unavailable({}, { locale })}
+    </div>
+
+    <!-- Mount point for the tool UI (next task); the runtime config script hides it for unavailable tools. -->
+    <div id="tool-root" data-tool={tool.slug}></div>
+    <noscript>
+      <p class="alert">{m.tool_noscript({}, { locale })}</p>
+    </noscript>
+  </article>
+</Shell>

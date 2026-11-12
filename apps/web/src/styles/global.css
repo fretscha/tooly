@@ -1,0 +1,23 @@
+@import 'tailwindcss';
+
+/* light is the default; dark applies when the OS prefers it and no explicit data-theme is set (theme.js). */
+@plugin 'daisyui' {
+  themes:
+    light --default,
+    dark --prefersdark;
+  logs: false;
+}
+
+/* System font stack only: no web fonts are loaded (no third-party or extra requests). */
+@theme {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+
+@layer base {
+  /* One visible focus style for every interactive element, in both themes. */
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}

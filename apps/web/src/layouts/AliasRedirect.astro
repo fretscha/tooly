@@ -1,0 +1,38 @@
+---
+import type { ToolDef } from '@tooly/tools';
+import { aliasTarget, type AliasPage } from '../lib/catalog.ts';
+import { BASE, url } from '../lib/config.ts';
+import { m, toolName } from '../lib/i18n.ts';
+import { BASE_LOCALE } from '../lib/locale.ts';
+
+/** A legacy slug on a static host (no server 308): redirect with meta refresh, keep a visible link as fallback. */
+interface Props {
+  alias: AliasPage;
+  tool: ToolDef;
+}
+const { alias, tool } = Astro.props;
+const locale = BASE_LOCALE;
+const name = toolName(tool, locale);
+const target = aliasTarget(BASE, alias);
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta http-equiv="refresh" content={`0; url=${target}`} />
+    <title>{m.alias_title({ name }, { locale })}</title>
+    <link rel="canonical" href={url(`/${alias.tool}`)} />
+    <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" />
+  </head>
+  <body>
+    <main>
+      <p>{m.alias_body({ name }, { locale })}</p>
+      <p>
+        <a href={target}>{m.alias_continue({ name }, { locale })}</a>
+      </p>
+    </main>
+  </body>
+</html>

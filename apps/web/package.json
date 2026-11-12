@@ -1,0 +1,33 @@
+{
+  "name": "@tooly/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "paraglide": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide --strategy baseLocale --is-development false --silent",
+    "dev": "pnpm run paraglide && ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "build": "pnpm run paraglide && ASTRO_TELEMETRY_DISABLED=1 astro build && node scripts/check-build.ts dist",
+    "typecheck": "pnpm run paraglide && ASTRO_TELEMETRY_DISABLED=1 astro check && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
+  },
+  "dependencies": {
+    "@astrojs/svelte": "9.1.5",
+    "@inlang/paraglide-js": "3.2.2",
+    "@tailwindcss/vite": "4.3.5",
+    "@tooly/tools": "workspace:*",
+    "astro": "7.4.11",
+    "daisyui": "5.7.50",
+    "fuse.js": "7.5.0",
+    "svelte": "5.57.3",
+    "tailwindcss": "4.3.5",
+    "valibot": "1.5.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "0.9.12",
+    "@inlang/plugin-message-format": "4.6.0",
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@testing-library/svelte": "5.4.2",
+    "jsdom": "31.0.0",
+    "parse5": "8.1.1",
+    "svelte-check": "4.7.8"
+  }
+}

@@ -1,0 +1,124 @@
+---
+import '../styles/global.css';
+import CategoryNav from '../components/CategoryNav.astro';
+import Icon from '../components/Icon.svelte';
+import SettingsDialog from '../components/SettingsDialog.svelte';
+import ThemeToggle from '../components/ThemeToggle.svelte';
+import { url } from '../lib/config.ts';
+import { m } from '../lib/i18n.ts';
+import { BASE_LOCALE, LOCALES, localePath, type Locale } from '../lib/locale.ts';
+
+interface Props {
+  locale: Locale;
+  title: string;
+  description?: string;
+  /** Unprefixed path of this page ("/" or "/<slug>"); undefined for pages without a translated twin (404). */
+  path?: string | undefined;
+  currentSlug?: string | undefined;
+}
+const { locale, title, description, path, currentSlug } = Astro.props;
+const otherLocale: Locale = locale === 'de' ? 'en' : 'de';
+const siteName = m.site_name({}, { locale });
+const fullTitle = title === siteName ? siteName : `${title} · ${siteName}`;
+
+const themeLabels = {
+  system: m.theme_label_system({}, { locale }),
+  light: m.theme_label_light({}, { locale }),
+  dark: m.theme_label_dark({}, { locale }),
+};
+const settingsLabels = {
+  open: m.settings_open({}, { locale }),
+  title: m.settings_title({}, { locale }),
+  intro: m.settings_intro({}, { locale }),
+  export: m.settings_export({}, { locale }),
+  import: m.settings_import({}, { locale }),
+  importHint: m.settings_import_hint({}, { locale }),
+  importDone: m.settings_import_done({}, { locale }),
+  importError: m.settings_import_error({}, { locale }),
+  importTooLarge: m.settings_import_too_large({}, { locale }),
+  importFailed: m.settings_import_failed({}, { locale }),
+  close: m.settings_close({}, { locale }),
+};
+---
+
+<!doctype html>
+<html lang={locale}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    {description && <meta name="description" content={description} />}
+    <meta name="referrer" content="no-referrer" />
+    <!-- Blocking on purpose: applies the stored theme before first paint without an inline script. -->
+    <script is:inline src={url('/theme.js')}></script>
+    <link rel="icon" href={url('/favicon.svg')} type="image/svg+xml" />
+    {path !== undefined && <link rel="canonical" href={url(localePath(locale, path))} />}
+    {path !== undefined &&
+      LOCALES.map((alternate) => <link rel="alternate" hreflang={alternate} href={url(localePath(alternate, path))} />)}
+    {path !== undefined && <link rel="alternate" hreflang="x-default" href={url(localePath(BASE_LOCALE, path))} />}
+  </head>
+  <body class="bg-base-200/40 min-h-screen overflow-x-hidden">
+    <a
+      href="#main"
+      class="btn btn-primary btn-sm sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50"
+    >
+      {m.skip_to_content({}, { locale })}
+    </a>
+
+    <header class="navbar bg-base-100 border-base-300 sticky top-0 z-30 gap-2 border-b px-3 sm:px-4">
+      <div class="flex flex-1 items-center gap-1">
+        <details class="dropdown lg:hidden">
+          <summary class="btn btn-ghost btn-sm gap-2" aria-controls="nav-mobile">
+            <Icon name="menu" />
+            <span>{m.nav_menu({}, { locale })}</span>
+          </summary>
+          <div class="dropdown-content bg-base-100 rounded-box border-base-300 z-40 mt-2 max-h-[75vh] w-72 max-w-[calc(100vw-1.5rem)] overflow-y-auto border p-2 shadow-lg">
+            <CategoryNav locale={locale} id="nav-mobile" currentSlug={currentSlug} />
+          </div>
+        </details>
+        <a href={url(localePath(locale, '/'))} class="btn btn-ghost btn-sm text-lg font-semibold tracking-tight">
+          {siteName}
+        </a>
+      </div>
+      <div class="flex flex-none items-center gap-1" role="group" aria-label={m.header_label({}, { locale })}>
+        {path !== undefined && (
+          <a
+            href={url(localePath(otherLocale, path))}
+            hreflang={otherLocale}
+            lang={otherLocale}
+            class="btn btn-ghost btn-sm"
+            data-locale-switch={otherLocale}
+            title={m.language_switch_label({}, { locale })}
+            aria-label={m.language_switch_label({}, { locale })}
+          >
+            {m.language_switch({}, { locale })}
+          </a>
+        )}
+        <ThemeToggle client:idle labels={themeLabels} />
+        <SettingsDialog client:idle labels={settingsLabels} />
+      </div>
+    </header>
+
+    <div class="mx-auto flex w-full max-w-7xl">
+      <aside class="border-base-300 hidden w-64 shrink-0 border-r lg:block">
+        <div class="sticky top-16 max-h-[calc(100vh-4rem)] overflow-y-auto p-3">
+          <CategoryNav locale={locale} id="nav-desktop" currentSlug={currentSlug} />
+        </div>
+      </aside>
+      <main id="main" tabindex="-1" class="min-w-0 flex-1 px-4 py-8 sm:px-6 lg:px-10">
+        <slot />
+      </main>
+    </div>
+
+    <footer class="footer footer-center bg-base-100 border-base-300 text-base-content/70 border-t p-6 text-sm">
+      <p>
+        {m.footer_text({}, { locale })} {m.footer_privacy({}, { locale })}
+      </p>
+    </footer>
+
+    <script>
+      import '../scripts/runtimeConfig.ts';
+      import '../scripts/localeSwitch.ts';
+    </script>
+  </body>
+</html>

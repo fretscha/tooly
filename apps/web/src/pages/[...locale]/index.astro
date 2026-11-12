@@ -1,0 +1,98 @@
+---
+import { registry } from '@tooly/tools';
+import FavoriteButton from '../../components/FavoriteButton.svelte';
+import FavoritesList from '../../components/FavoritesList.svelte';
+import Search from '../../components/Search.svelte';
+import ToolCard from '../../components/ToolCard.svelte';
+import Shell from '../../layouts/Shell.astro';
+import { hasServerMode, isServerOnly, toolsByCategory } from '../../lib/catalog.ts';
+import { url } from '../../lib/config.ts';
+import { categoryLabel, m, toolDescription, toolName } from '../../lib/i18n.ts';
+import { BASE_LOCALE, LOCALES, localeFromParam, localePath } from '../../lib/locale.ts';
+
+export function getStaticPaths() {
+  return LOCALES.map((locale) => ({ params: { locale: locale === BASE_LOCALE ? undefined : locale } }));
+}
+
+const locale = localeFromParam(Astro.params.locale);
+const groups = toolsByCategory(registry.tools, (tool) => toolName(tool, locale), locale);
+const server = {
+  label: m.tool_runs_on_server({}, { locale }),
+  hint: m.tool_runs_on_server_hint({}, { locale }),
+};
+const cards = registry.tools.map((tool) => {
+  const name = toolName(tool, locale);
+  return {
+    slug: tool.slug,
+    name,
+    description: toolDescription(tool, locale),
+    href: url(localePath(locale, `/${tool.slug}`)),
+    serverOnly: isServerOnly(tool),
+    server: hasServerMode(tool) ? server : undefined,
+    labelAdd: m.favorite_add({ name }, { locale }),
+    labelRemove: m.favorite_remove({ name }, { locale }),
+  };
+});
+const cardBySlug = new Map(cards.map((card) => [card.slug, card]));
+const searchLabels = {
+  label: m.search_label({}, { locale }),
+  placeholder: m.search_placeholder({}, { locale }),
+  hint: m.search_hint({}, { locale }),
+  resultsCount: m.search_results_count({ count: '{count}' }, { locale }),
+  oneResult: m.search_one_result({}, { locale }),
+  noResults: m.search_no_results({}, { locale }),
+  loading: m.search_loading({}, { locale }),
+  unavailable: m.search_unavailable({}, { locale }),
+};
+---
+
+<Shell locale={locale} title={m.site_name({}, { locale })} description={m.site_tagline({}, { locale })} path="/">
+  <div class="mb-10 flex flex-col gap-4">
+    <h1 class="text-3xl font-bold tracking-tight">{m.home_title({}, { locale })}</h1>
+    <p class="max-w-2xl text-base-content/80">{m.home_intro({}, { locale })}</p>
+    <Search
+      client:idle
+      indexUrl={url(localePath(locale, '/search.json'))}
+      hrefBase={url(localePath(locale, '/'))}
+      labels={searchLabels}
+    />
+  </div>
+
+  <FavoritesList client:idle title={m.favorites_title({}, { locale })} tools={cards} />
+
+  {groups.map((group) => (
+    <section
+      id={`category-${group.category}`}
+      aria-labelledby={`category-${group.category}-title`}
+      class="mb-10"
+      data-tool-group
+      hidden={group.tools.every(isServerOnly)}
+    >
+      <h2 id={`category-${group.category}-title`} class="mb-4 text-xl font-semibold">
+        {categoryLabel(group.category, locale)}
+      </h2>
+      <ul class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {group.tools.map((tool) => {
+          const card = cardBySlug.get(tool.slug)!;
+          return (
+            <li
+              data-tool-entry
+              data-slug={card.slug}
+              data-server-only={String(card.serverOnly)}
+              hidden={card.serverOnly}
+            >
+              <ToolCard name={card.name} description={card.description} href={card.href} server={card.server}>
+                <FavoriteButton
+                  client:visible
+                  slug={card.slug}
+                  labelAdd={card.labelAdd}
+                  labelRemove={card.labelRemove}
+                />
+              </ToolCard>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  ))}
+</Shell>

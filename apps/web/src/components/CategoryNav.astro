@@ -1,0 +1,56 @@
+---
+import { registry } from '@tooly/tools';
+import { isServerOnly, toolsByCategory } from '../lib/catalog.ts';
+import { url } from '../lib/config.ts';
+import { categoryLabel, m, toolName } from '../lib/i18n.ts';
+import { localePath, type Locale } from '../lib/locale.ts';
+
+interface Props {
+  locale: Locale;
+  /** Distinguishes the mobile and desktop copies of this navigation for assistive technology and ids. */
+  id: string;
+  currentSlug?: string | undefined;
+}
+const { locale, id, currentSlug } = Astro.props;
+const groups = toolsByCategory(registry.tools, (tool) => toolName(tool, locale), locale);
+---
+
+<nav aria-label={m.nav_label({}, { locale })} id={id}>
+  <ul class="menu w-full gap-1">
+    <li>
+      <a href={url(localePath(locale, '/'))} class="font-medium">
+        {m.nav_all_tools({}, { locale })}
+      </a>
+    </li>
+    {groups.map((group) => {
+      const allServerOnly = group.tools.every(isServerOnly);
+      return (
+        <li data-tool-group hidden={allServerOnly}>
+          <h2 class="menu-title">{categoryLabel(group.category, locale)}</h2>
+          <ul>
+            {group.tools.map((tool) => (
+              <li
+                data-tool-entry
+                data-slug={tool.slug}
+                data-server-only={String(isServerOnly(tool))}
+                hidden={isServerOnly(tool)}
+              >
+                <a
+                  href={url(localePath(locale, `/${tool.slug}`))}
+                  class:list={[{ 'menu-active': tool.slug === currentSlug }]}
+                  aria-current={tool.slug === currentSlug ? 'page' : undefined}
+                >
+                  {toolName(tool, locale)}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </li>
+      );
+    })}
+    <li data-custom-links hidden>
+      <h2 class="menu-title">{m.nav_links({}, { locale })}</h2>
+      <ul></ul>
+    </li>
+  </ul>
+</nav>
