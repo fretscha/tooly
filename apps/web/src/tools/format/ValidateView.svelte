@@ -68,7 +68,7 @@
 <ToolErrorBanner message={banner} />
 {#if result}
   <div class="flex flex-col gap-2" class:opacity-60={run.stale} data-stale={run.stale}>
-    <p class="badge badge-soft {result.valid ? 'badge-success' : 'badge-error'}">
+    <p data-testid="validation-result" class="badge badge-soft {result.valid ? 'badge-success' : 'badge-error'}">
       {result.valid ? m.format_valid({ format: label }, { locale }) : m.format_invalid({ format: label }, { locale })}
     </p>
     {#if result.errors.length > 0}

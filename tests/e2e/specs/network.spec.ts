@@ -1,0 +1,67 @@
+import { registry } from '@tooly/tools';
+import { drivers, outputText } from '../drivers.ts';
+import { expect, test } from '../fixtures.ts';
+
+test.describe('browser-side tools stay on this origin', () => {
+  for (const tool of registry.tools) {
+    for (const mode of tool.modes) {
+      if (mode.runsOn !== 'browser') continue;
+      test(`${tool.slug}/${mode.id}: only same-origin GETs`, async ({ page, site, requests }) => {
+        await site.gotoTool(tool.slug, { mode: mode.id });
+        const output = await drivers[tool.slug]?.({ page, mode, example: mode.example as Record<string, unknown> });
+        expect(output, `driver for ${tool.slug}`).toBeDefined();
+        await expect.poll(async () => (await outputText((output ?? page.locator('body')).first())).trim()).not.toBe('');
+
+        const all = requests();
+        expect(all.length).toBeGreaterThan(0);
+        expect(all.filter((request) => request.method !== 'GET').map((r) => `${r.method} ${r.url}`)).toEqual([]);
+        expect(all.filter((request) => request.origin !== new URL(page.url()).origin).map((r) => r.url)).toEqual([]);
+        const reserved = all.filter((request) =>
+          /^\/(api|internal)(\/|$)/.test(request.pathname.slice(site.basePath.length)),
+        );
+        expect(reserved.map((r) => r.url)).toEqual([]);
+      });
+    }
+  }
+});
+
+test.describe('server tools switched off', () => {
+  test.skip(({ site }) => site.kind !== 'subpath', 'SERVER_TOOLS is only off in the subpath project');
+
+  test('the DNS tool is absent from the home page', async ({ page, site }) => {
+    await site.gotoHome();
+    await expect(page.getByRole('link', { name: /DNS lookup/ })).toHaveCount(0);
+    await expect(page.locator('main [data-tool-entry][data-slug="dns-lookup"]')).toBeHidden();
+    // The network category holds only this tool, so it goes too.
+    await expect(page.locator('#category-network')).toBeHidden();
+  });
+
+  test('a search for "dns" does not offer the DNS tool', async ({ page, site }) => {
+    await site.gotoHome();
+    const search = page.getByRole('combobox', { name: 'Search tools' });
+    await search.fill('dns');
+    // The list opens once the index is loaded; the fuzzy search may still suggest unrelated tools.
+    await expect(search).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByRole('option', { name: /DNS/ })).toHaveCount(0);
+    await expect(page.getByRole('link', { name: /DNS lookup/ })).toHaveCount(0);
+  });
+
+  test('the DNS page shows the disabled notice and no form', async ({ page, site }) => {
+    await site.gotoTool('dns-lookup', {}, { mounted: false });
+    await expect(page.locator('[data-notice="server-off"]')).toBeVisible();
+    await expect(page.locator('[data-notice="disabled"]')).toBeHidden();
+    await expect(page.getByRole('textbox', { name: 'Host name' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Look up' })).toHaveCount(0);
+  });
+});
+
+test.describe('server tools switched on', () => {
+  test.skip(({ site }) => site.kind !== 'root', 'SERVER_TOOLS is on in the root project');
+
+  test('the DNS tool is listed and found by search', async ({ page, site }) => {
+    await site.gotoHome();
+    await expect(page.locator('main [data-tool-entry][data-slug="dns-lookup"]')).toBeVisible();
+    await page.getByRole('combobox', { name: 'Search tools' }).fill('dns');
+    await expect(page.getByRole('option').first()).toContainText('DNS lookup');
+  });
+});
