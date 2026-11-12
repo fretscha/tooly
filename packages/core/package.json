@@ -11,7 +11,10 @@
   },
   "dependencies": {
     "he": "^2.0.0",
-    "uint8array-extras": "^1.6.0"
+    "nanoid": "^6.0.2",
+    "uint8array-extras": "^1.6.0",
+    "ulid": "^3.0.2",
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
     "@types/he": "^1.2.3"

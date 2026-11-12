@@ -1,3 +1,11 @@
 export { ToolError, type ToolErrorOptions } from './errors.ts';
 export type { DnsRecordType, DnsResolver } from './dns/types.ts';
 export { decodeText, encodeText, type CodecId } from './codec/codec.ts';
+export {
+  generateIds,
+  inspectId,
+  type GenerateOptions,
+  type IdKind,
+  type IdSource,
+  type InspectResult,
+} from './ids/ids.ts';
