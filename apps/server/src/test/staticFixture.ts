@@ -30,6 +30,8 @@ export async function createFixture(): Promise<Fixture> {
   const outside = join(dir, 'outside');
   await mkdir(join(root, '_astro'), { recursive: true });
   await mkdir(join(root, 'de'), { recursive: true });
+  await mkdir(join(root, 'api'));
+  await mkdir(join(root, 'internal'));
   await mkdir(outside);
   await writeFile(join(outside, 'secret.txt'), 'outside-secret');
   await writeFile(
@@ -42,6 +44,9 @@ export async function createFixture(): Promise<Fixture> {
   await writeFile(join(root, '_astro', 'a.js'), 'console.log("/__TOOLY_BASE__/_astro/b.js");');
   await writeFile(join(root, '_astro', 'logo.png'), LOGO_BYTES);
   await writeFile(join(root, 'favicon.svg'), '<svg><a href="/__TOOLY_BASE__/x"/></svg>');
+  await writeFile(join(root, 'api', 'x.html'), 'static-api-body');
+  await writeFile(join(root, 'internal', 'y.html'), 'static-internal-body');
+  await writeFile(join(root, 'config.json'), '{"sentinel":"from-build-file"}');
   await writeFile(join(root, '.secret'), 'dotfile');
   let symlinked = true;
   try {

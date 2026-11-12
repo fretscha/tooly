@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { registry } from '@tooly/tools';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../config.ts';
-import { BASE_PLACEHOLDER, loadAssets, publicConfig } from '../static/assets.ts';
+import { BASE_PLACEHOLDER, loadAssets, MAX_FILE_BYTES, MAX_TOTAL_BYTES, publicConfig } from '../static/assets.ts';
 import { createFixture, LOGO_BYTES, type Fixture } from './staticFixture.ts';
 
 let fx: Fixture;
@@ -95,28 +95,45 @@ describe('loadAssets', () => {
     }
   });
 
-  it('refuses a single file over 50 MB', async () => {
+  it('exports the default caps as exactly 200 MiB and 50 MiB', () => {
+    expect(MAX_TOTAL_BYTES).toBe(200 * 1024 * 1024);
+    expect(MAX_FILE_BYTES).toBe(50 * 1024 * 1024);
+  });
+
+  it('refuses a single file over the per-file cap', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'tooly-big-'));
     try {
       await writeFile(join(dir, 'index.html'), 'x');
-      await writeFile(join(dir, 'big.bin'), Buffer.alloc(50 * 1024 * 1024 + 1));
-      await expect(loadAssets(dir, '')).rejects.toThrow(/50 MB/);
+      await writeFile(join(dir, 'big.bin'), Buffer.alloc(2049));
+      await expect(loadAssets(dir, '', { maxTotalBytes: 100_000, maxFileBytes: 2048 })).rejects.toThrow(
+        /per-file limit/,
+      );
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   });
 
-  it('refuses a build over 200 MB in total', async () => {
+  it('refuses a build over the total cap', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'tooly-total-'));
     try {
       await writeFile(join(dir, 'index.html'), 'x');
       await mkdir(join(dir, 'd'));
-      const chunk = Buffer.alloc(45 * 1024 * 1024);
-      for (let i = 0; i < 5; i++) await writeFile(join(dir, 'd', `f${String(i)}.bin`), chunk);
-      await expect(loadAssets(dir, '')).rejects.toThrow(/200 MB/);
+      for (let i = 0; i < 5; i++) await writeFile(join(dir, 'd', `f${String(i)}.bin`), Buffer.alloc(1000));
+      await expect(loadAssets(dir, '', { maxTotalBytes: 4000, maxFileBytes: 2048 })).rejects.toThrow(/total limit/);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+
+  it('ignores everything under the reserved top-level api/ and internal/ and reports the count', async () => {
+    let ignored = -1;
+    const map = await loadAssets(fx.root, '', {
+      onReservedIgnored: (n) => {
+        ignored = n;
+      },
+    });
+    expect([...map.keys()].filter((k) => k.startsWith('/api/') || k.startsWith('/internal/'))).toEqual([]);
+    expect(ignored).toBe(2);
   });
 });
 

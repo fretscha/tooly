@@ -14,8 +14,8 @@ export interface Asset {
 }
 
 // Guards against a WEB_ROOT that points at a huge directory: the whole build is held in memory.
-const MAX_TOTAL_BYTES = 200 * 1024 * 1024;
-const MAX_FILE_BYTES = 50 * 1024 * 1024;
+export const MAX_TOTAL_BYTES = 200 * 1024 * 1024; // 200 MiB
+export const MAX_FILE_BYTES = 50 * 1024 * 1024; // 50 MiB
 const SUBSTITUTED_EXTENSIONS = new Set([
   '.html',
   '.js',
@@ -27,6 +27,8 @@ const SUBSTITUTED_EXTENSIONS = new Set([
   '.txt',
   '.svg',
 ]);
+// Top-level directories owned by the API groups; a build file there must never shadow a (possibly unknown) API path.
+const RESERVED_DIRECTORIES = new Set(['api', 'internal']);
 const IMMUTABLE_PREFIX = '/_astro/';
 
 function substituteBase(text: string, basePath: string): string {
@@ -62,19 +64,43 @@ async function* walk(dir: string, prefix: string): AsyncGenerator<{ file: string
 }
 
 /** Reads the whole build once; the container filesystem is read-only, so nothing is written back. */
-export async function loadAssets(webRoot: string, basePath: string): Promise<Map<string, Asset>> {
+export interface LoadLimits {
+  maxTotalBytes?: number;
+  maxFileBytes?: number;
+  /** Called once with the number of files skipped under the reserved top-level api/ and internal/ directories. */
+  onReservedIgnored?: (count: number) => void;
+}
+
+export async function loadAssets(
+  webRoot: string,
+  basePath: string,
+  limits: LoadLimits = {},
+): Promise<Map<string, Asset>> {
+  const maxTotal = limits.maxTotalBytes ?? MAX_TOTAL_BYTES;
+  const maxFile = limits.maxFileBytes ?? MAX_FILE_BYTES;
   if (!(await exists(webRoot))) throw new Error(`web root ${webRoot} does not exist`);
   if (!(await exists(join(webRoot, 'index.html')))) throw new Error(`web root ${webRoot} has no index.html`);
 
   const assets = new Map<string, Asset>();
   let total = 0;
+  let ignored = 0;
   for await (const { file, url } of walk(webRoot, '')) {
+    if (RESERVED_DIRECTORIES.has(url.split('/')[1] ?? '') && url.split('/').length > 2) {
+      ignored += 1;
+      continue;
+    }
     const { size } = await lstat(file);
-    if (size > MAX_FILE_BYTES) throw new Error(`web root file ${url} exceeds the 50 MB per-file limit`);
+    if (size > maxFile)
+      throw new Error(
+        `web root file ${url} exceeds the per-file limit of ${String(maxFile)} bytes (50 MiB by default)`,
+      );
     total += size;
-    if (total > MAX_TOTAL_BYTES) throw new Error(`web root ${webRoot} exceeds the 200 MB total limit`);
+    if (total > maxTotal)
+      throw new Error(`web root ${webRoot} exceeds the total limit of ${String(maxTotal)} bytes (200 MiB by default)`);
 
     let body: Uint8Array = await readFile(file);
+    // NOTE(web): substitution changes bytes after the build, so the web build must not put the placeholder inside
+    // content covered by a CSP hash or an SRI integrity attribute; those hashes would no longer match.
     if (SUBSTITUTED_EXTENSIONS.has(extname(url).toLowerCase())) {
       body = Buffer.from(substituteBase(Buffer.from(body).toString('utf8'), basePath), 'utf8');
     }
@@ -85,6 +111,7 @@ export async function loadAssets(webRoot: string, basePath: string): Promise<Map
       immutable: url.startsWith(IMMUTABLE_PREFIX),
     });
   }
+  if (ignored > 0) limits.onReservedIgnored?.(ignored);
   if (!assets.has('/index.html')) throw new Error(`web root ${webRoot} has no index.html`);
   return assets;
 }

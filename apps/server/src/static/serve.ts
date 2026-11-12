@@ -59,16 +59,17 @@ export function mountStatic(base: Hono<AppEnv>, d: StaticDeps): void {
   const publicJson = JSON.stringify(publicConfig(config));
   const localeRedirects = config.defaultLocale === 'de';
 
-  const notFound = (c: Context<AppEnv>, rest: string) => {
-    const navigation =
-      (c.req.method === 'GET' || c.req.method === 'HEAD') && (c.req.header('accept') ?? '').includes('text/html');
-    const apiPath = /^\/(api|internal)(\/|$)/.test(rest);
-    const page = navigation && !apiPath ? assets.get('/404.html') : undefined;
-    if (!page) return problem(c, 404, 'not-found', 'No such resource.');
-    return c.body(page.body as Uint8Array<ArrayBuffer>, 404, {
+  const notFoundProblem = (c: Context<AppEnv>) => problem(c, 404, 'not-found', 'No such resource.');
+  const notFoundPage = (c: Context<AppEnv>, page: Asset) =>
+    c.body(page.body as Uint8Array<ArrayBuffer>, 404, {
       'Content-Type': page.contentType,
       'Cache-Control': REVALIDATE,
     });
+  const notFound = (c: Context<AppEnv>) => {
+    const navigation =
+      (c.req.method === 'GET' || c.req.method === 'HEAD') && (c.req.header('accept') ?? '').includes('text/html');
+    const page = navigation ? assets.get('/404.html') : undefined;
+    return page ? notFoundPage(c, page) : notFoundProblem(c);
   };
 
   base.on(['GET', 'HEAD'], '/config.json', (c) => {
@@ -80,10 +81,12 @@ export function mountStatic(base: Hono<AppEnv>, d: StaticDeps): void {
     const pathname = new URL(c.req.url).pathname;
     if (config.basePath !== '' && pathname === config.basePath) return c.redirect(`${config.basePath}/`, 308);
     const rest = pathname.slice(config.basePath.length);
-    if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return notFound(c, rest);
+    // Reserved for the API groups for every method: unknown paths there are JSON problems, never a build file or page.
+    if (/^\/(api|internal)(\/|$)/.test(rest)) return notFoundProblem(c);
+    if (c.req.method !== 'GET' && c.req.method !== 'HEAD') return notFoundProblem(c);
 
     const path = safePath(rest);
-    if (path === null) return notFound(c, rest);
+    if (path === null) return notFound(c);
 
     const segment = path.slice(1).replace(/\.html$/, '');
     if (segment !== '' && !segment.includes('/')) {
@@ -101,7 +104,15 @@ export function mountStatic(base: Hono<AppEnv>, d: StaticDeps): void {
     }
 
     const asset = lookup(assets, path);
-    if (!asset) return notFound(c, rest);
+    if (!asset) {
+      // The target comes from the matched map key plus the configured base, never from the raw request path.
+      const last = path.slice(path.lastIndexOf('/') + 1);
+      if (!last.includes('.') && !path.endsWith('/') && assets.has(`${path}/index.html`)) {
+        return c.redirect(`${config.basePath}${path}/`, 308);
+      }
+      return notFound(c);
+    }
+    if (asset === assets.get('/404.html')) return notFoundPage(c, asset);
 
     const headers: Record<string, string> = {
       ETag: asset.etag,

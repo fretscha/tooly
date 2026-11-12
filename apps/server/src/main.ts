@@ -43,7 +43,11 @@ async function loadWebBuild(webRoot: string, basePath: string): Promise<Map<stri
     return undefined;
   }
   try {
-    const assets = await loadAssets(webRoot, basePath);
+    const assets = await loadAssets(webRoot, basePath, {
+      onReservedIgnored: (count) => {
+        logger.warn(`ignored ${String(count)} files under reserved paths api/ and internal/`);
+      },
+    });
     let bytes = 0;
     for (const asset of assets.values()) bytes += asset.body.byteLength;
     logger.info({ files: assets.size, bytes }, 'web build loaded');

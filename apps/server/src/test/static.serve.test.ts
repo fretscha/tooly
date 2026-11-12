@@ -66,7 +66,9 @@ describe('rule 4: config.json', () => {
     const r = await app.request('/tools/config.json');
     expect(r.headers.get('cache-control')).toBe('no-store');
     expect(r.headers.get('content-type')).toBe('application/json; charset=utf-8');
-    expect(((await r.json()) as { basePath: string }).basePath).toBe('/tools');
+    const served = (await r.json()) as { basePath: string; sentinel?: string };
+    expect(served.basePath).toBe('/tools');
+    expect(served.sentinel).toBeUndefined();
     const h = await app.request('/tools/config.json', { method: 'HEAD' });
     expect(h.status).toBe(200);
     expect(await h.text()).toBe('');
@@ -102,10 +104,27 @@ describe('rule 6: static files', () => {
     const app = await appAt('');
     expect(await text(app, '/codec')).toContain('<h1>codec /x</h1>');
     expect(await text(app, '/de/')).toContain('deutsch');
-    // No directory redirect: only the three lookup rules apply.
-    expect((await app.request('/de')).status).toBe(404);
     expect((await app.request('/codec.html')).status).toBe(200);
     expect((await app.request('/_astro/')).status).toBe(404);
+  });
+
+  it('redirects a directory without slash to its index, from the map key only', async () => {
+    const app = await appAt('/tools');
+    const r = await app.request('/tools/de');
+    expect(r.status).toBe(308);
+    expect(r.headers.get('location')).toBe('/tools/de/');
+    expect((await app.request('/tools/_astro')).status).toBe(404);
+    expect((await app.request('/tools/nothing')).status).toBe(404);
+  });
+
+  it('answers the 404 page itself with status 404', async () => {
+    const app = await appAt('');
+    for (const p of ['/404', '/404.html']) {
+      const r = await app.request(p);
+      expect(r.status, p).toBe(404);
+      expect(await r.text()).toContain('not found');
+      expect(r.headers.get('cache-control')).toBe('no-cache');
+    }
   });
 
   it('is case sensitive', async () => {
@@ -225,14 +244,39 @@ describe('rule 10: not found', () => {
     expect(post.headers.get('content-type')).toContain('application/problem+json');
   });
 
-  it('keeps JSON problems under /api/ and /internal/', async () => {
-    const app = await appAt('/tools');
-    for (const p of ['/tools/api/v1/nope', '/tools/internal/tools/nope', '/tools/api/x']) {
-      const r = await app.request(p, HTML);
-      expect(r.status, p).toBe(404);
-      expect(r.headers.get('content-type'), p).toContain('application/problem+json');
-    }
+  it('answers HEAD navigations with the 404 status and no body', async () => {
+    const r = await (await appAt('')).request('/nope', { method: 'HEAD', ...HTML });
+    expect(r.status).toBe(404);
+    expect(await r.text()).toBe('');
   });
+
+  it.each([
+    ['enabled', { API_ENABLED: 'true', API_AUTH: 'none', SERVER_TOOLS: 'true' }],
+    ['disabled', {}],
+  ])(
+    'keeps JSON problems under /api/ and /internal/ with the API %s, even if the build has such files',
+    async (_n, env) => {
+      const app = await appAt('/tools', env);
+      const paths = [
+        '/tools/api/v1/nope',
+        '/tools/internal/tools/nope',
+        '/tools/api/x',
+        '/tools/api/x.html',
+        '/tools/internal/y',
+        '/tools/api',
+        '/tools/internal',
+      ];
+      for (const p of paths) {
+        for (const method of ['GET', 'HEAD', 'POST']) {
+          const r = await app.request(p, { method, ...HTML });
+          // POST may legitimately be refused earlier by the route group's own guards (e.g. 415).
+          if (method !== 'POST') expect(r.status, `${method} ${p}`).toBe(404);
+          expect(r.headers.get('content-type'), `${method} ${p}`).toContain('application/problem+json');
+        }
+        expect(await text(app, p, HTML), p).not.toContain('static-');
+      }
+    },
+  );
 
   it('falls back to JSON when the build has no 404.html', async () => {
     const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
