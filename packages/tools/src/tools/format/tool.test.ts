@@ -56,6 +56,10 @@ describe('format manifest', () => {
     expect(await convert.run(input, createFixedDeps())).toEqual({ text: '{"a":1}' });
   });
 
+  it('documents the YAML indent fallback in the description', () => {
+    expect(formatTool.description).toMatch(/indent 0 or 1.*2 for YAML/i);
+  });
+
   it('enforces input bounds', () => {
     const convert = modeOf('convert');
     const base = { from: 'json', to: 'yaml', text: '{}' };

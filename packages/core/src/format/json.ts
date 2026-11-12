@@ -1,4 +1,4 @@
-import { parse, parseNumberAndBigInt, stringify } from 'lossless-json';
+import { isLosslessNumber, parse, parseNumberAndBigInt } from 'lossless-json';
 import { ToolError } from '../errors.ts';
 import { MAX_DEPTH, depthDiagnostic, diagnostic, lineAndColumn, toError, type Diagnostic } from './limits.ts';
 
@@ -8,30 +8,76 @@ import { MAX_DEPTH, depthDiagnostic, diagnostic, lineAndColumn, toError, type Di
  */
 export type NumberMode = 'lossless' | 'native';
 
-// lossless-json recurses per level, so a deep document would overflow the stack before we could report it.
-function findDepthViolation(text: string): Diagnostic | undefined {
-  let depth = 0;
-  let inString = false;
+interface KeyToken {
+  key: string;
+  offset: number;
+}
+
+interface Scan {
+  violation?: Diagnostic;
+  /** Keys of every object in document (pre-)order, in source order. */
+  objects: KeyToken[][];
+}
+
+class DuplicateKeyError extends Error {
+  constructor(readonly detail: Diagnostic) {
+    super(detail.message);
+  }
+}
+
+/**
+ * One pass over the raw text for two things lossless-json cannot give us. It recurses per level, so depth must
+ * be checked before parsing. And it builds plain objects, which reorder integer-like keys ("10" before "b"),
+ * so the source order of keys is recorded here. Only well-formed input reaches the key order; the scan itself
+ * does not validate JSON, lossless-json does.
+ */
+function scan(text: string): Scan {
+  const objects: KeyToken[][] = [];
+  const stack: Array<KeyToken[] | null> = [];
+  let expectKey = false;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
-    if (inString) {
-      if (c === 92) {
-        i++;
-      } else if (c === 34) {
-        inString = false;
+    if (c === 34) {
+      const start = i;
+      for (i++; i < text.length && text.charCodeAt(i) !== 34; i++) {
+        if (text.charCodeAt(i) === 92) {
+          i++;
+        }
       }
-    } else if (c === 34) {
-      inString = true;
+      const top = stack[stack.length - 1];
+      if (top && expectKey) {
+        const raw = text.slice(start, i + 1);
+        let key = raw;
+        try {
+          key = JSON.parse(raw) as string;
+        } catch {
+          // Malformed escape: lossless-json reports it; the placeholder is never used.
+        }
+        top.push({ key, offset: start });
+        expectKey = false;
+      }
     } else if (c === 91 || c === 123) {
-      if (++depth > MAX_DEPTH) {
+      if (stack.length >= MAX_DEPTH) {
         const { line, column } = lineAndColumn(text, i);
-        return depthDiagnostic(line, column);
+        return { violation: depthDiagnostic(line, column), objects };
+      }
+      if (c === 123) {
+        const keys: KeyToken[] = [];
+        objects.push(keys);
+        stack.push(keys);
+        expectKey = true;
+      } else {
+        stack.push(null);
+        expectKey = false;
       }
     } else if (c === 93 || c === 125) {
-      depth--;
+      stack.pop();
+      expectKey = false;
+    } else if (c === 44) {
+      expectKey = stack[stack.length - 1] != null;
     }
   }
-  return undefined;
+  return { objects };
 }
 
 function describeSyntaxError(text: string, error: SyntaxError): Diagnostic {
@@ -43,18 +89,57 @@ function describeSyntaxError(text: string, error: SyntaxError): Diagnostic {
   return diagnostic(match[1] ?? error.message, line, column);
 }
 
+// "-0" is an integer to parseNumberAndBigInt, which would turn it into 0n and drop the sign.
+function parseNativeNumber(value: string): number | bigint {
+  const n = parseNumberAndBigInt(value);
+  return n === 0n && value.startsWith('-') ? -0 : n;
+}
+
+/**
+ * Rebuilds the parsed objects as Maps in source order. lossless-json lets `{"a":1,"a":1}` through (equal
+ * values), so duplicates are rejected here as well.
+ */
+function toMaps(text: string, value: unknown, objects: KeyToken[][]): unknown {
+  let next = 0;
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) {
+      return node.map(walk);
+    }
+    if (node === null || typeof node !== 'object' || isLosslessNumber(node)) {
+      return node;
+    }
+    // Objects are numbered in the order their '{' appears, which is the order this depth-first walk meets them.
+    const tokens = objects[next++] ?? [];
+    const record = node as Record<string, unknown>;
+    const result = new Map<string, unknown>();
+    for (const { key, offset } of tokens) {
+      if (result.has(key)) {
+        const { line, column } = lineAndColumn(text, offset);
+        throw new DuplicateKeyError(diagnostic(`Duplicate key '${key}'`, line, column));
+      }
+      result.set(key, walk(record[key]));
+    }
+    return result;
+  };
+  return walk(value);
+}
+
 export function readJson(text: string, mode: NumberMode): { value: unknown } | { error: Diagnostic } {
   if (text.trim() === '') {
     return { error: diagnostic('The JSON input is empty') };
   }
-  const tooDeep = findDepthViolation(text);
-  if (tooDeep) {
-    return { error: tooDeep };
+  const { violation, objects } = scan(text);
+  if (violation) {
+    return { error: violation };
   }
   try {
-    // Duplicate keys throw by default and `__proto__` is stored as an own property, never as a prototype.
-    return { value: parse(text, null, mode === 'native' ? parseNumberAndBigInt : undefined) };
+    // Duplicate keys with different values throw here; `__proto__` is stored as an own property.
+    const parsed = parse(text, null, mode === 'native' ? parseNativeNumber : undefined);
+    return { value: toMaps(text, parsed, objects) };
   } catch (cause) {
+    if (cause instanceof DuplicateKeyError) {
+      return { error: cause.detail };
+    }
     if (cause instanceof SyntaxError) {
       return { error: describeSyntaxError(text, cause) };
     }
@@ -70,10 +155,62 @@ export function parseJson(text: string, mode: NumberMode): unknown {
   return result.value;
 }
 
-export function stringifyJson(value: unknown, indent: number): string {
-  const text = stringify(value, null, indent === 0 ? undefined : indent);
-  if (text === undefined) {
+function writeNumber(value: number): string {
+  if (!Number.isFinite(value)) {
+    throw new ToolError('unrepresentable-value', 'NaN and infinite numbers cannot be written as JSON.');
+  }
+  return Object.is(value, -0) ? '-0' : String(value);
+}
+
+function write(value: unknown, indent: number, level: number): string {
+  if (value === null) {
+    return 'null';
+  }
+  switch (typeof value) {
+    case 'string':
+      return JSON.stringify(value);
+    case 'boolean':
+      return String(value);
+    case 'bigint':
+      return value.toString();
+    case 'number':
+      return writeNumber(value);
+    default:
+  }
+  if (isLosslessNumber(value)) {
+    return value.value;
+  }
+  let entries: string[];
+  let brackets: [string, string];
+  if (value instanceof Map) {
+    const colon = indent > 0 ? ': ' : ':';
+    entries = [...value].map(([k, v]) => `${JSON.stringify(k)}${colon}${write(v, indent, level + 1)}`);
+    brackets = ['{', '}'];
+  } else if (Array.isArray(value)) {
+    entries = value.map((v) => write(v, indent, level + 1));
+    brackets = ['[', ']'];
+  } else {
     throw new ToolError('unrepresentable-value', 'The value cannot be written as JSON.');
   }
-  return text;
+  const [open, close] = brackets;
+  if (entries.length === 0) {
+    return `${open}${close}`;
+  }
+  if (indent === 0) {
+    return `${open}${entries.join(',')}${close}`;
+  }
+  const inner = ' '.repeat(indent * (level + 1));
+  return `${open}\n${inner}${entries.join(`,\n${inner}`)}\n${' '.repeat(indent * level)}${close}`;
+}
+
+/** Our own writer because lossless-json's stringify only knows plain objects, which cannot keep key order. */
+export function stringifyJson(value: unknown, indent: number): string {
+  try {
+    return write(value, indent, 0);
+  } catch (cause) {
+    if (cause instanceof RangeError) {
+      throw new ToolError('unrepresentable-value', 'The value is nested too deeply to be written as JSON.', { cause });
+    }
+    throw cause;
+  }
 }

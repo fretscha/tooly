@@ -11,8 +11,8 @@ export type FormatId = 'json' | 'yaml';
  * - JSON → YAML: integers beyond 2^53 become bigint and stay exact; other numbers become doubles, so a
  *   decimal a double cannot hold rounds to the nearest double. An overflowing exponent (1e999) is rejected.
  * - YAML → JSON / YAML → YAML: big integers are bigint (exact); floats are doubles.
- * Object keys that look like array indices ("1", "2") are ordered first by JavaScript itself, so they cannot
- * keep their input position; every other key keeps it.
+ * Mappings are Maps throughout (plain objects would reorder integer-like keys such as "10"), so key order is the
+ * input's order on every path.
  */
 export function convertFormat(input: { from: FormatId; to: FormatId; text: string; indent: number }): string {
   const { from, to, text, indent } = input;
@@ -22,7 +22,7 @@ export function convertFormat(input: { from: FormatId; to: FormatId; text: strin
   if (from === 'json') {
     const value = parseJson(text, 'native');
     try {
-      inspectTree(value, true);
+      inspectTree(value, true, Number.POSITIVE_INFINITY);
     } catch (cause) {
       if (cause instanceof ToolError) {
         throw cause;
@@ -39,18 +39,11 @@ export function convertFormat(input: { from: FormatId; to: FormatId; text: strin
 
 export function validateFormat(format: FormatId, text: string): { valid: boolean; errors: Diagnostic[] } {
   let errors: Diagnostic[];
-  try {
-    if (format === 'json') {
-      const result = readJson(text, 'lossless');
-      errors = 'error' in result ? [result.error] : [];
-    } else {
-      errors = readYaml(text, false).errors;
-    }
-  } catch (cause) {
-    if (!(cause instanceof ToolError)) {
-      throw cause;
-    }
-    errors = [{ message: cause.message.slice(0, 200) }];
+  if (format === 'json') {
+    const result = readJson(text, 'lossless');
+    errors = 'error' in result ? [result.error] : [];
+  } else {
+    errors = readYaml(text, false).errors;
   }
   return { valid: errors.length === 0, errors: errors.slice(0, MAX_ERRORS) };
 }

@@ -1,9 +1,9 @@
 import {
+  isAlias,
   isCollection,
   isMap,
   isNode,
   isScalar,
-  isSeq,
   parseAllDocuments,
   stringify,
   visit,
@@ -18,11 +18,16 @@ import {
   depthDiagnostic,
   diagnostic,
   inspectTree,
+  keyString,
+  lineAndColumn,
   toError,
   type Diagnostic,
 } from './limits.ts';
 
 const CORE_TAGS = new Set(['str', 'int', 'float', 'null', 'bool', 'map', 'seq'].map((t) => `tag:yaml.org,2002:${t}`));
+
+// Small documents may legitimately use aliases; below this size the 4x rule would be needlessly strict.
+const MIN_EXPANDED_BUDGET = 65_536;
 
 const PARSE_OPTIONS = {
   version: '1.2',
@@ -45,10 +50,21 @@ function fromYamlError(error: YAMLError): Diagnostic {
   return diagnostic(base, first?.line, first?.col);
 }
 
-/** Tags beyond the YAML 1.2 core schema and collection keys cannot round-trip through plain data. */
-function findUnsupportedNode(doc: Document): Diagnostic | undefined {
+/**
+ * Checks that need the AST because toJS has already lost the information:
+ * - tags beyond the YAML 1.2 core schema (binary, set, custom) have no plain-data meaning;
+ * - the library's uniqueKeys compares scalars only, so `&k a: 1` followed by `*k : 2` slips through, as do
+ *   keys that differ in type but print the same (`1` and `"1"`), which collide once keys become strings;
+ * - an integer written `-0` is read as the bigint 0n, so the sign is restored on the node.
+ */
+function inspectDocument(doc: Document, text: string): Diagnostic | undefined {
   let found: Diagnostic | undefined;
   visit(doc, (_key, node) => {
+    if (isScalar(node)) {
+      if (typeof node.value === 'bigint' && node.value === 0n && node.source?.startsWith('-')) {
+        node.value = -0;
+      }
+    }
     if (isScalar(node) || isCollection(node)) {
       const tag = node.tag;
       if (tag !== undefined && !CORE_TAGS.has(tag)) {
@@ -57,11 +73,23 @@ function findUnsupportedNode(doc: Document): Diagnostic | undefined {
       }
     }
     if (isMap(node)) {
+      const seen = new Set<string>();
       for (const pair of node.items) {
-        if (isNode(pair.key) && (isMap(pair.key) || isSeq(pair.key))) {
-          // Not a syntax problem: the document is valid YAML that plain JSON/JS objects cannot express.
+        const key = isAlias(pair.key) ? pair.key.resolve(doc) : pair.key;
+        if (isCollection(key)) {
+          // Not a syntax problem: the document is valid YAML that string-keyed JSON cannot express.
           throw new ToolError('unrepresentable-value', 'Collections cannot be used as mapping keys.');
         }
+        const name = isScalar(key) ? keyString(key.value) : isNode(key) ? undefined : '';
+        if (name === undefined) {
+          continue;
+        }
+        if (seen.has(name)) {
+          const { line, column } = lineAndColumn(text, isNode(pair.key) ? (pair.key.range?.[0] ?? 0) : 0);
+          found = diagnostic(`Duplicate key: mapping keys must be unique ('${name}')`, line, column);
+          return visit.BREAK;
+        }
+        seen.add(name);
       }
     }
     return undefined;
@@ -69,9 +97,46 @@ function findUnsupportedNode(doc: Document): Diagnostic | undefined {
   return found;
 }
 
-export type YamlRead = { value: unknown; errors: [] } | { value?: undefined; errors: Diagnostic[] };
+/** mapAsMap keeps source order; keys are then reduced to the strings JSON needs (null becomes ""). */
+function withStringKeys(root: unknown): unknown {
+  const done = new Map<object, unknown>();
+  const walk = (value: unknown): unknown => {
+    if (value === null || typeof value !== 'object') {
+      return value;
+    }
+    const known = done.get(value);
+    if (known !== undefined) {
+      return known;
+    }
+    if (Array.isArray(value)) {
+      const copy: unknown[] = [];
+      done.set(value, copy);
+      for (const item of value) {
+        copy.push(walk(item));
+      }
+      return copy;
+    }
+    if (value instanceof Map) {
+      const copy = new Map<string, unknown>();
+      done.set(value, copy);
+      for (const [key, item] of value as Map<unknown, unknown>) {
+        copy.set(keyString(key), walk(item));
+      }
+      return copy;
+    }
+    return value;
+  };
+  return walk(root);
+}
 
-/** Never throws for bad input; stack overflows and unsupported values come back as diagnostics. */
+export type YamlRead =
+  | { value: unknown; errors: []; unrepresentable?: ToolError }
+  | { value?: undefined; errors: Diagnostic[]; unrepresentable?: undefined };
+
+/**
+ * Never throws for bad input. A document that is valid YAML but cannot be expressed as JSON (recursive aliases,
+ * collection keys) comes back as `unrepresentable` so validation can still call it valid.
+ */
 export function readYaml(text: string, rejectNonFinite: boolean): YamlRead {
   const documents = parseAllDocuments(text, PARSE_OPTIONS) as Document[] | Document;
   const docs = Array.isArray(documents) ? documents : [documents];
@@ -92,16 +157,19 @@ export function readYaml(text: string, rejectNonFinite: boolean): YamlRead {
     return { value: null, errors: [] };
   }
   try {
-    const unsupported = findUnsupportedNode(doc);
+    const unsupported = inspectDocument(doc, text);
     if (unsupported) {
       return { errors: [unsupported] };
     }
-    const value: unknown = doc.toJS({ maxAliasCount: PARSE_OPTIONS.maxAliasCount });
-    inspectTree(value, rejectNonFinite);
-    return { value, errors: [] };
+    const raw: unknown = doc.toJS({ maxAliasCount: PARSE_OPTIONS.maxAliasCount, mapAsMap: true });
+    // Four times the input is generous for any document without aliases, which can only shrink on parsing.
+    inspectTree(raw, rejectNonFinite, Math.max(text.length * 4, MIN_EXPANDED_BUDGET));
+    return { value: withStringKeys(raw), errors: [] };
   } catch (cause) {
     if (cause instanceof ToolError) {
-      throw cause;
+      return cause.code === 'unrepresentable-value'
+        ? { value: undefined, errors: [], unrepresentable: cause }
+        : { errors: [diagnostic(cause.message)] };
     }
     if (cause instanceof DepthError || cause instanceof RangeError) {
       return { errors: [depthDiagnostic()] };
@@ -122,12 +190,22 @@ export function parseYaml(text: string, rejectNonFinite: boolean): unknown {
   if (first) {
     throw toError('invalid-yaml', first);
   }
+  if (result.unrepresentable) {
+    throw result.unrepresentable;
+  }
   return result.value;
 }
 
 // WHY: the yaml library refuses an indent below 2, so 0 and 1 fall back to 2. lineWidth 0 stops it folding
 // long strings, which keeps the output a faithful, greppable copy of the data.
 export function stringifyYaml(value: unknown, indent: number): string {
-  const text = stringify(value, { indent: Math.max(indent, 2), lineWidth: 0 });
-  return text.endsWith('\n') ? text : `${text}\n`;
+  try {
+    const text = stringify(value, { indent: Math.max(indent, 2), lineWidth: 0 });
+    return text.endsWith('\n') ? text : `${text}\n`;
+  } catch (cause) {
+    if (cause instanceof RangeError) {
+      throw new ToolError('unrepresentable-value', 'The value is nested too deeply to be written as YAML.', { cause });
+    }
+    throw cause;
+  }
 }

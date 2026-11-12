@@ -8,7 +8,8 @@ const text = v.pipe(v.string(), v.maxLength(1_000_000));
 export const formatTool = defineTool({
   slug: 'format',
   name: 'Format Studio',
-  description: 'Convert, format, minify and validate JSON and YAML. Large integers keep every digit.',
+  description:
+    'Convert, format, minify and validate JSON and YAML. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON.',
   category: 'data-formats',
   keywords: ['json', 'yaml', 'convert', 'format', 'minify', 'validate', 'pretty', 'viewer'],
   aliases: [

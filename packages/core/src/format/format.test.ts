@@ -146,6 +146,87 @@ describe('invalid input', () => {
   });
 });
 
+describe('key order', () => {
+  const json = '{"b":1,"10":2,"9":3,"a":{"2":1,"1":2}}';
+  const yaml = 'b: 1\n"10": 2\n"9": 3\na:\n  "2": 1\n  "1": 2\n';
+
+  it('keeps integer-like keys in input position on all four paths', () => {
+    expect(convert('json', 'json', json, 0)).toBe(json);
+    expect(convert('json', 'json', json, 2)).toBe(
+      '{\n  "b": 1,\n  "10": 2,\n  "9": 3,\n  "a": {\n    "2": 1,\n    "1": 2\n  }\n}',
+    );
+    expect(convert('json', 'yaml', json)).toBe(yaml);
+    expect(convert('yaml', 'json', yaml, 0)).toBe(json);
+    expect(convert('yaml', 'yaml', yaml)).toBe(yaml);
+  });
+});
+
+describe('recursive aliases', () => {
+  const cyclic = ['&a [*a]', 'a: &a [*a]', '&a {x: *a}'];
+
+  it.each(cyclic)('rejects %s for both output formats with a ToolError', (text) => {
+    for (const to of ['json', 'yaml'] as const) {
+      expect(() => convert('yaml', to, text, 0)).toThrow(
+        expect.objectContaining({
+          name: 'ToolError',
+          code: 'unrepresentable-value',
+          message: expect.stringMatching(/recursive/i) as string,
+        }),
+      );
+    }
+  });
+
+  it('still counts a recursive document as syntactically valid YAML', () => {
+    for (const text of cyclic) {
+      expect(validateFormat('yaml', text)).toEqual({ valid: true, errors: [] });
+    }
+  });
+});
+
+describe('keys that collide through aliases or types', () => {
+  it('rejects a duplicate that arrives through an alias key', () => {
+    const text = '&k a: 1\n*k : 2';
+    expect(() => convert('yaml', 'json', text, 0)).toThrow(expect.objectContaining({ code: 'invalid-yaml' }));
+    expect(() => convert('yaml', 'json', text, 0)).toThrow(/duplicate/i);
+    expect(validateFormat('yaml', text).valid).toBe(false);
+  });
+
+  it('rejects keys that stringify to the same JSON key', () => {
+    expect(() => convert('yaml', 'json', '1: a\n"1": b', 0)).toThrow(/duplicate/i);
+  });
+
+  it('rejects JSON duplicates even when the values are equal', () => {
+    expect(() => convert('json', 'json', '{"a":1,"a":1}', 0)).toThrow(/duplicate/i);
+  });
+});
+
+describe('negative zero', () => {
+  it('keeps the sign on every path', () => {
+    expect(convert('json', 'json', '[-0, -0.0]', 0)).toBe('[-0,-0.0]');
+    expect(convert('json', 'yaml', '[-0]')).toBe('- -0\n');
+    expect(convert('yaml', 'json', 'a: -0', 0)).toBe('{"a":-0}');
+    expect(convert('yaml', 'yaml', 'a: -0')).toBe('a: -0\n');
+    expect(convert('yaml', 'json', 'a: 0', 0)).toBe('{"a":0}');
+  });
+});
+
+describe('alias expansion size', () => {
+  it('rejects 99 aliases of one large string', () => {
+    const lines = [`a: &a ${'x'.repeat(10_000)}`, ...Array.from({ length: 99 }, (_, i) => `b${String(i)}: *a`)];
+    const text = lines.join('\n');
+    expect(() => convert('yaml', 'json', text, 0)).toThrow(
+      expect.objectContaining({ code: 'invalid-yaml', message: expect.stringMatching(/alias expansion/i) as string }),
+    );
+    expect(validateFormat('yaml', text).valid).toBe(false);
+  });
+
+  it('allows a few small aliases', () => {
+    expect(convert('yaml', 'json', 'a: &a hello\nb: [*a, *a, *a]', 0)).toBe(
+      '{"a":"hello","b":["hello","hello","hello"]}',
+    );
+  });
+});
+
 describe('prototype safety', () => {
   it('round-trips __proto__ as ordinary data', () => {
     const json = '{"__proto__":{"x":1}}';

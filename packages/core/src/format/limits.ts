@@ -1,8 +1,6 @@
 import { ToolError } from '../errors.ts';
 
 export const MAX_DEPTH = 256;
-// A 1 MB document with 100 aliases can still expand to billions of values on output, so the expanded size is capped.
-export const MAX_EXPANDED_NODES = 2_000_000;
 export const MAX_ERRORS = 20;
 export const MAX_MESSAGE_LENGTH = 200;
 
@@ -50,27 +48,38 @@ export function lineAndColumn(text: string, offset: number): { line: number; col
   return { line, column: offset - lineStart + 1 };
 }
 
-function isPlainObject(value: object): boolean {
-  const proto = Object.getPrototypeOf(value) as unknown;
-  return proto === Object.prototype || proto === null;
-}
-
 export class UnsupportedValueError extends Error {}
 export class DepthError extends Error {}
 
+/** Mapping keys are always strings in the output; the yaml library turns a null key into "". */
+export function keyString(key: unknown): string {
+  if (key === null || key === undefined) {
+    return '';
+  }
+  if (typeof key === 'string' || typeof key === 'number' || typeof key === 'boolean' || typeof key === 'bigint') {
+    return String(key);
+  }
+  throw new ToolError('unrepresentable-value', 'Collections cannot be used as mapping keys.');
+}
+
 /**
- * Walks a parsed YAML value once per distinct object. Memoising makes alias-heavy documents cheap to inspect
- * and lets the expanded size be computed without expanding. Throws DepthError, UnsupportedValueError (a type
- * JSON/plain YAML cannot hold, e.g. from a !!binary tag) or ToolError for oversize expansion.
+ * Walks a parsed value once per distinct object. Memoising makes alias-heavy documents cheap to inspect and
+ * lets the expanded size be measured without expanding. Mappings are Maps and sequences arrays; anything else
+ * (a Buffer or Set from a tag, a Date) is unsupported. `budget` bounds the characters a fully expanded copy
+ * would hold, so a small input cannot be amplified into a huge output by aliases.
  */
-export function inspectTree(root: unknown, rejectNonFinite: boolean): void {
+export function inspectTree(root: unknown, rejectNonFinite: boolean, budget: number): void {
   const sizes = new Map<object, number>();
+  const active = new Set<object>();
   const visit = (value: unknown, depth: number): number => {
     if (typeof value === 'number') {
       if (rejectNonFinite && !Number.isFinite(value)) {
         throw new ToolError('unrepresentable-value', 'NaN and infinite numbers cannot be written as JSON.');
       }
       return 1;
+    }
+    if (typeof value === 'string') {
+      return value.length + 1;
     }
     if (value === null || typeof value !== 'object') {
       return 1;
@@ -79,22 +88,33 @@ export function inspectTree(root: unknown, rejectNonFinite: boolean): void {
     if (known !== undefined) {
       return known;
     }
+    // A node met again while still being walked is an alias pointing at its own ancestor.
+    if (active.has(value)) {
+      throw new ToolError('unrepresentable-value', 'Recursive aliases cannot be converted.');
+    }
     if (depth >= MAX_DEPTH) {
       throw new DepthError();
     }
-    const children = Array.isArray(value) ? value : isPlainObject(value) ? Object.values(value) : undefined;
-    if (children === undefined) {
+    if (!Array.isArray(value) && !(value instanceof Map)) {
       throw new UnsupportedValueError();
     }
-    // Registered before descending so a self-referencing alias hits the depth limit instead of looping forever.
-    sizes.set(value, 1);
+    active.add(value);
     let size = 1;
-    for (const child of children) {
+    const add = (child: unknown): void => {
       size += visit(child, depth + 1);
-      if (size > MAX_EXPANDED_NODES) {
-        throw new ToolError('invalid-yaml', 'Aliases expand the document beyond the supported size.');
+      if (size > budget) {
+        throw new ToolError('invalid-yaml', 'Alias expansion makes the document too large to convert.');
+      }
+    };
+    if (Array.isArray(value)) {
+      value.forEach(add);
+    } else {
+      for (const [key, child] of value) {
+        size += keyString(key).length + 1;
+        add(child);
       }
     }
+    active.delete(value);
     sizes.set(value, size);
     return size;
   };
