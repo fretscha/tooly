@@ -9,3 +9,4 @@ export {
   type IdSource,
   type InspectResult,
 } from './ids/ids.ts';
+export { decodeJwt, signJwt, verifyJwt, type JwtAlg, type VerifyResult } from './jwt/jwt.ts';
