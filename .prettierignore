@@ -2,3 +2,4 @@ pnpm-lock.yaml
 .superpowers
 docs
 apps/server/openapi.snapshot.json
+apps/server/vendor

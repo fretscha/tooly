@@ -7,7 +7,17 @@ const networkGlobals = ['fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource'].m
 }));
 
 export default tseslint.config(
-  { ignores: ['**/node_modules/**', '**/dist/**', '**/.astro/**', '**/coverage/**', '.superpowers/**', 'docs/**'] },
+  {
+    ignores: [
+      '**/node_modules/**',
+      '**/dist/**',
+      '**/.astro/**',
+      '**/coverage/**',
+      '.superpowers/**',
+      'docs/**',
+      'apps/server/vendor/**',
+    ],
+  },
   js.configs.recommended,
   {
     files: ['**/*.ts'],

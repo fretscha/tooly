@@ -9,7 +9,6 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.6",
-    "@scalar/api-reference": "1.78.0",
     "@tooly/core": "workspace:*",
     "@tooly/tools": "workspace:*",
     "@valibot/to-json-schema": "1.8.0",

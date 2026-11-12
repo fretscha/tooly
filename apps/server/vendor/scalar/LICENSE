@@ -1,0 +1,3 @@
+@scalar/api-reference@1.78.0 ships no licence file in its tarball.
+Its package.json declares the licence: MIT
+Upstream repository: git+https://github.com/scalar/scalar.git
