@@ -27,7 +27,7 @@ shown.
 | `MAX_OUTPUT_BYTES` | integer 1024-104857600 | `8388608` | Largest result a call may return (strings plus binary bytes). Larger results get 422 `tool-error` with code `output-too-large`. |
 | `CALL_TIMEOUT_MS` | integer 100-60000 | `5000` | Time limit of one tool call, also used as the DNS query timeout. On expiry the call answers 503 `timeout`. |
 | `RATE_LIMIT_PER_MIN` | integer 1-100000 | `60` | Requests per minute per caller (see "Limits"). |
-| `WORKER_THREADS` | integer 1-64 | `4` | Size of the worker pool that runs the modes a tool marks `heavy` (for example the codec on large inputs) off the main thread. |
+| `WORKER_THREADS` | integer 1-64 | `4` | Size of the worker pool that runs the modes a tool marks `heavy` (for example the codec on large inputs) off the main thread. Each thread may use about 300 MB (a 256 MB JavaScript heap limit plus memory outside it, which that limit does not bound); size the container memory to match (see [Docker: memory](docker.md#memory); `docker/compose.yml` uses 2 threads and 1 GB). |
 | `MAX_HEAVY_PER_CLIENT` | integer 1-64 | `2` (the lower of 2 and `WORKER_THREADS` - 1, at least 1) | Heavy calls one caller may have in flight; more get 429. Must be lower than `WORKER_THREADS` (or 1 when `WORKER_THREADS` is 1), so one caller cannot fill the pool. |
 | `ALLOWED_HOSTS` | comma-separated `host` or `host:port` | empty (not enforced) | Accept requests only for these Host values (exact match, lower-case). Others get 421. `/healthz` is exempt. Set it whenever `SERVER_TOOLS` is on (see "DNS rebinding"). |
 | `TRUST_PROXY` | integer 0-10 | `0` | Number of reverse proxies in front of the server. See "Behind a reverse proxy". |

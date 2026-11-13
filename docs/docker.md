@@ -44,6 +44,26 @@ docker compose -f docker/compose.yml up --build
 process limit, and the port bound to loopback. Put `API_TOKENS` (SHA-256 hashes) in an env file and enable the
 `env_file` line; do not write it into the compose file.
 
+### Memory
+
+The compose file sets `WORKER_THREADS=2` and `mem_limit: 1g`. The two are sized together:
+
+| Part | Budget |
+| --- | --- |
+| Each worker thread: 256 MB JavaScript heap limit, plus young generation, code and memory outside the heap | about 300 MB |
+| Main thread: the loaded web build, in-flight request bodies (up to `MAX_BODY_BYTES` each), the server itself | about 250 MB |
+| Total for 2 threads | about 850 MB, so `1g` |
+
+Measured on the source server: repeated bursts of 1 MB format calls peaked at about 650 MB RSS with 2 threads and
+about 1 GB with the server default of 4. If you raise `WORKER_THREADS`, raise `mem_limit` by about 300 MB per
+thread; with 1 CPU more threads add no throughput. With 2 threads `MAX_HEAVY_PER_CLIENT` defaults to 1, so one caller
+cannot occupy both.
+
+The worker heap limit (`maxOldGenerationSizeMb: 256`) bounds JavaScript objects only. It does not bound memory
+outside the heap, such as `ArrayBuffer` and `Buffer` contents (binary input and output) and external string data,
+and the process keeps freed memory for reuse rather than returning it to the system at once. Leave headroom above
+the arithmetic rather than tuning `mem_limit` to the measured peak.
+
 ## What the image changes
 
 | Setting | In the image | Why |

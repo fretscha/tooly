@@ -20,14 +20,21 @@ services:
     ports:
       - '127.0.0.1:8080:8080'
 
+    # Memory: each worker thread may grow to a 256 MB JavaScript heap plus young generation, code and memory outside
+    # the heap (Buffer contents), about 300 MB; the main thread with the loaded web build and in-flight request
+    # bodies needs about 250 MB. 2 threads x 300 MB + 250 MB = 850 MB, so 1g. Measured peak with 2 threads under
+    # repeated 1 MB format calls: about 650 MB RSS. Raising WORKER_THREADS means raising mem_limit by about 300 MB
+    # per thread; 2 threads are plenty for one CPU.
     cpus: 1.0
-    mem_limit: 512m
+    mem_limit: 1g
     pids_limit: 128
 
     environment:
       # Secure defaults, spelled out. Turn a feature on deliberately.
       API_ENABLED: 'false'
       SERVER_TOOLS: 'false'
+      # Sized together with mem_limit above (the server default is 4).
+      WORKER_THREADS: '2'
       # Behind a reverse proxy: serve under a sub-path and trust its X-Forwarded-For (number of proxies in front).
       # BASE_PATH: /tools
       # TRUST_PROXY: '1'
