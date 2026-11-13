@@ -70,6 +70,10 @@ describe('FormTool controls', () => {
     const count = screen.getByLabelText<HTMLInputElement>('Count');
     expect([count.type, count.min, count.max, count.step, count.value]).toEqual(['number', '1', '9', '1', '2']);
     expect(screen.getByRole('checkbox', { name: 'Strict' })).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('Output name').type).toBe('text');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Result text').readOnly).toBe(true);
+    const ids = [...document.querySelectorAll('[id]')].map((element) => element.id);
+    expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent.trim())).toEqual(['Live', 'Stats', 'Sign', 'Bin']);
   });
 

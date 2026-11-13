@@ -103,7 +103,7 @@
     {#key session.mode}
       {#each form.fields as field (field.name)}
         <FormFieldControl
-          id="{tool.slug}-{field.name}"
+          id="{tool.slug}-field-{field.name}"
           {field}
           label={labels.field(field.name)}
           optionLabel={(option: string) => labels.option(field.name, option)}

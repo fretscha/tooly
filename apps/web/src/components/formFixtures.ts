@@ -33,6 +33,8 @@ const liveSpec = defineModeSpec({
     kinds: v.optional(v.array(v.picklist(['a', 'b'])), []),
     count: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(9)), 2),
     strict: v.optional(v.boolean(), false),
+    // Named like the output pane, to prove control ids cannot collide with it.
+    output: v.optional(v.pipe(v.string(), v.maxLength(10))),
   }),
   output: v.object({ text: v.string() }),
   urlFields: ['kind', 'count'],
@@ -115,6 +117,7 @@ export const formFixtureLabels: Record<string, string> = {
   tool_zz_form_field_kinds: 'Kinds',
   tool_zz_form_field_count: 'Count',
   tool_zz_form_field_strict: 'Strict',
+  tool_zz_form_field_output: 'Output name',
   tool_zz_form_field_key: 'Key',
   tool_zz_form_field_data: 'File',
   tool_zz_form_out_text: 'Result text',
