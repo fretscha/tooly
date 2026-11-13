@@ -185,10 +185,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      # Installed on the host as well: docker/verify.sh runs the DNS stub from tests/e2e (it needs dns2) out of this checkout.
+      - uses: ./.github/actions/setup
         with:
           node-version: 24
-          package-manager-cache: false
       # INTENDED TO FAIL until the distroless runtime image in docker/Dockerfile is pinned by digest (see docs/ci.md).
       # Do not work around it (no ALLOW_UNPINNED_RUNTIME here): the red is the reminder.
       - name: Every base image is pinned by digest
