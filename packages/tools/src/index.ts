@@ -1,6 +1,7 @@
 import type { ToolDef } from './contract.ts';
 import { createRegistry } from './registry.ts';
 import { codecTool } from './tools/codec/tool.ts';
+import { diffTool } from './tools/diff/tool.ts';
 import { dnsLookupTool } from './tools/dns-lookup/tool.ts';
 import { fileBase64Tool } from './tools/file-base64/tool.ts';
 import { formatTool } from './tools/format/tool.ts';
@@ -14,6 +15,6 @@ export * from './legacySlugs.ts';
 export * from './registry.ts';
 
 // One line per tool: add the imported manifest here.
-const tools: ToolDef[] = [codecTool, dnsLookupTool, fileBase64Tool, formatTool, idTool, jwtTool];
+const tools: ToolDef[] = [codecTool, diffTool, dnsLookupTool, fileBase64Tool, formatTool, idTool, jwtTool];
 
 export const registry = createRegistry(tools);

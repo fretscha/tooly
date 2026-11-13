@@ -44,6 +44,20 @@ test.describe('narrow screens with huge single-line output', () => {
     await expectCopyButtonInViewport(page);
     await expectNoHorizontalScroll(page);
   });
+
+  test('Diff: a 5,000-character line on each side, in both modes', async ({ page, site }) => {
+    await site.gotoTool('diff', { mode: 'text' });
+    await pasteValue(page, '#diff-before', `a${'x'.repeat(5000)}`);
+    await pasteValue(page, '#diff-after', `b${'x'.repeat(5000)}`);
+    await expect(page.getByTestId('change-list')).toBeVisible({ timeout: 20_000 });
+    await expectNoHorizontalScroll(page);
+
+    await site.gotoTool('diff', { mode: 'json' });
+    await pasteValue(page, '#diff-before', `{"k":"a${'x'.repeat(5000)}"}`);
+    await pasteValue(page, '#diff-after', `{"k":"b${'x'.repeat(5000)}"}`);
+    await expect(page.getByTestId('json-changes')).toBeVisible({ timeout: 20_000 });
+    await expectNoHorizontalScroll(page);
+  });
 });
 
 test.describe('narrow screens: no sideways scrolling', () => {

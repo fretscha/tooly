@@ -39,6 +39,12 @@ export const drivers: Record<string, Driver> = {
     return page.getByLabel('Output', { exact: true });
   },
 
+  diff: async ({ page, mode, example }) => {
+    await page.getByLabel('Before', { exact: true }).fill(text(example['before']));
+    await page.getByLabel('After', { exact: true }).fill(text(example['after']));
+    return page.getByTestId(mode.id === 'json' ? 'json-changes' : 'change-list');
+  },
+
   jwt: async ({ page, mode, example }) => {
     if (mode.id === 'decode') {
       await page.getByLabel('Token', { exact: true }).fill(text(example['token']));

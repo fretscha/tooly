@@ -7,6 +7,7 @@ import type { ModeDef, ToolDef } from '@tooly/tools/contract';
  */
 const LOADERS: Record<string, () => Promise<ToolDef>> = {
   codec: () => import('@tooly/tools/tools/codec').then((m) => m.codecTool),
+  diff: () => import('@tooly/tools/tools/diff').then((m) => m.diffTool),
   'file-base64': () => import('@tooly/tools/tools/file-base64').then((m) => m.fileBase64Tool),
   format: () => import('@tooly/tools/tools/format').then((m) => m.formatTool),
   id: () => import('@tooly/tools/tools/id').then((m) => m.idTool),

@@ -9,6 +9,7 @@ type ToolUiModule = { default: Component<ToolUiProps> };
  */
 export const TOOL_UIS: Readonly<Record<string, () => Promise<ToolUiModule>>> = {
   codec: () => import('./codec/UI.svelte'),
+  diff: () => import('./diff/UI.svelte'),
   'dns-lookup': () => import('./dns-lookup/UI.svelte'),
   'file-base64': () => import('./file-base64/UI.svelte'),
   format: () => import('./format/UI.svelte'),

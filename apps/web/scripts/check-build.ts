@@ -115,6 +115,7 @@ const LIBRARIES: Record<string, string> = {
   'fast-xml-parser': 'Start tag expected.',
   'lossless-json': 'LosslessNumber',
   papaparse: 'Unable to auto-detect delimiting character',
+  diff: 'No newline at end of file',
 };
 const workerChunks = reachableChunks(workers, jsText);
 for (const problem of librariesOutside(LIBRARIES, jsText, workerChunks)) problems.push(problem);

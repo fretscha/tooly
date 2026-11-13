@@ -7,6 +7,7 @@ import type { ToolSpec } from '@tooly/tools/contract';
  */
 export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   codec: () => import('@tooly/tools/specs/codec').then((m) => m.codecSpec),
+  diff: () => import('@tooly/tools/specs/diff').then((m) => m.diffSpec),
   'file-base64': () => import('@tooly/tools/specs/file-base64').then((m) => m.fileBase64Spec),
   format: () => import('@tooly/tools/specs/format').then((m) => m.formatSpec),
   id: () => import('@tooly/tools/specs/id').then((m) => m.idSpec),
