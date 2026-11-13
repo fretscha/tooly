@@ -1,5 +1,5 @@
 import { ToolError } from '@tooly/core';
-import type { Deps, ModeDef, ToolDef } from '@tooly/tools';
+import { describeIssue, issueField, type Deps, type ModeDef, type ToolDef } from '@tooly/tools';
 import * as v from 'valibot';
 import { BusyError, type WorkerPool } from '../worker/pool.ts';
 import { truncateText } from './text.ts';
@@ -78,8 +78,8 @@ export function parseInput(mode: ModeDef, rawInput: unknown): unknown {
   if (result.success) return result.output;
   throw new ValidationError(
     result.issues.slice(0, MAX_ISSUES).map((issue) => ({
-      field: v.getDotPath(issue) ?? '',
-      message: truncateText(issue.message, MAX_MESSAGE_LENGTH),
+      field: issueField(issue) ?? '',
+      message: truncateText(describeIssue(issue), MAX_MESSAGE_LENGTH),
     })),
   );
 }

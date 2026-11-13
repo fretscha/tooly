@@ -44,6 +44,14 @@ describe('runMode for browser modes (inline: jsdom has no Worker)', () => {
     expect(JSON.stringify(result)).not.toContain('SECRETVALUE');
   });
 
+  it('words a wrong-typed secret-mode field by its expectation, never by the received value', async () => {
+    const { tool, mode } = found('jwt', 'sign');
+    const marker = 'MARKER-7f3a-SECRET';
+    const result = await runMode(tool, mode, { payload: `${marker}-as-string`, key: 'k', alg: 'HS256' });
+    expect(result).toMatchObject({ ok: false, code: 'invalid-input', field: 'payload', message: 'expected an object' });
+    expect(JSON.stringify(result)).not.toContain(marker);
+  });
+
   it('applies schema defaults before running (id generate count defaults to 1)', async () => {
     const { tool, mode } = found('id', 'generate');
     const result = await runMode(tool, mode, { kind: 'uuid-v4' });

@@ -376,6 +376,20 @@ describe('tool API', () => {
   });
 
   describe('validation reporting', () => {
+    // valibot's own messages end in 'but received "<value>"'; on a secret mode that value can be key material.
+    it('never echoes a received value, also on the secret jwt/sign mode, and keeps field paths', async () => {
+      const { post } = buildApp(pool);
+      const marker = 'MARKER-7f3a-SECRET';
+      const res = await post('/api/v1/jwt/sign', { payload: `${marker}-as-string`, key: { k: marker }, alg: marker });
+      expect(res.status).toBe(400);
+      const text = await res.text();
+      expect(text).not.toContain(marker);
+      const problem = JSON.parse(text) as Problem;
+      const errors = problem.errors as Array<{ field: string; message: string }>;
+      expect(errors.map((e) => e.field).sort()).toEqual(['alg', 'key', 'payload']);
+      expect(errors.find((e) => e.field === 'payload')?.message).toBe('expected an object');
+    });
+
     it('caps the number of reported issues at 20 and uses dotted paths', async () => {
       const { post } = buildApp(pool);
       const res = await post('/api/v1/fixture/many', { items: Array.from({ length: 50 }, () => 'x') });

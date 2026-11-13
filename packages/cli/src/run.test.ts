@@ -703,6 +703,17 @@ describe('validation messages never echo input values', () => {
     expect(r.err).toContain('The file must not be larger than 1,048,576 bytes');
   });
 
+  it('prints no marker from a wrong-typed field of jwt sign and names the fields', async () => {
+    const marker = 'MARKER-7f3a-SECRET';
+    const json = JSON.stringify({ payload: `${marker}-as-string`, key: { k: marker }, alg: marker });
+    const r = await run(['jwt', 'sign', '--json', json], { registry: realRegistry });
+    expect(r.code).toBe(2);
+    expect(r.err).not.toContain(marker);
+    expect(r.err).toContain('  --payload: expected an object');
+    expect(r.err).toContain('  --key: expected a string');
+    expect(r.err).toContain('  --alg: expected one of HS256');
+  });
+
   it('still prints nothing of a secret value', async () => {
     const r = await run(['fx', 'vault', '--token', 'hunter2hunter2']);
     expect(r.err).not.toContain('hunter2');

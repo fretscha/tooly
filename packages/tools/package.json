@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./contract": "./src/contract.ts",
     "./deps": "./src/deps.ts",
+    "./issues": "./src/issues.ts",
     "./tools/*": "./src/tools/*/tool.ts",
     "./node": "./src/node/index.ts",
     "./json-schema": "./src/jsonSchema.ts"
