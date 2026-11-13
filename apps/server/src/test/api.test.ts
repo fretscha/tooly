@@ -470,6 +470,19 @@ describe('tool API', () => {
       expect(await res.json()).toMatchObject({ type: 'urn:tooly:problem:tool-error', code: 'output-too-large' });
     });
 
+    // Under 1 MB of input that would indent into roughly 1 GB of YAML: the core estimate must refuse it before the
+    // worker writes anything, which the core's own message (not the worker's post-hoc cap message) shows.
+    it('refuses indentation amplification in the worker before the output is built', async () => {
+      const { post } = buildApp(pool, { CALL_TIMEOUT_MS: '30000' });
+      const text = `${'['.repeat(254)}${Array.from({ length: 245_000 }, () => '1').join(',')}${']'.repeat(254)}`;
+      const res = await post('/api/v1/format/convert', { from: 'json', to: 'yaml', text, indent: 8 });
+      expect(res.status).toBe(422);
+      const body = (await res.json()) as Problem;
+      expect(body).toMatchObject({ type: 'urn:tooly:problem:tool-error', code: 'output-too-large' });
+      expect(body.detail).toMatch(/would be up to \d+ characters/);
+      expect((await post('/api/v1/format/convert', { from: 'json', to: 'yaml', text: '{"a":1}' })).status).toBe(200);
+    }, 40_000);
+
     it('turns a worker crash into a 500 for that request only', async () => {
       const { post } = buildApp(pool, { CALL_TIMEOUT_MS: '30000' });
       const crashed = await post('/api/v1/fixture/oom', {});
