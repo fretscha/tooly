@@ -35,7 +35,11 @@ runs:
           *) echo "packageManager must name pnpm, got: $spec" >&2; exit 1 ;;
         esac
         version="${spec#pnpm@}"
-        version="${version%%+*}"
+        # A `+sha512.<hash>` suffix is a corepack integrity pin. This step does not verify it, so it must not be dropped
+        # silently: remove it from package.json, or teach this step to check it.
+        case "$version" in
+          *+*) echo "packageManager carries a hash suffix (${spec}) that this workflow does not verify" >&2; exit 1 ;;
+        esac
         npm install --global --ignore-scripts "pnpm@${version}"
         test "$(pnpm --version)" = "$version"
 

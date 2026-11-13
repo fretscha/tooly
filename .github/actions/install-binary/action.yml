@@ -11,7 +11,7 @@ inputs:
     description: Expected SHA-256 of the archive, 64 lowercase hex characters.
     required: true
   binary:
-    description: Path of the executable inside the archive.
+    description: File name of the executable at the top level of the archive (no directories).
     required: true
 
 runs:
@@ -29,10 +29,22 @@ runs:
         if ! printf '%s' "$ASSET_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
           echo "sha256 must be 64 lowercase hex characters" >&2; exit 1
         fi
-        dir="$(mktemp -d "$RUNNER_TEMP/binary.XXXXXX")"
+        # A bare file name: no path separator, no "..", so nothing can be written or run from elsewhere.
+        if ! printf '%s' "$ASSET_BINARY" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*$' || [ "$ASSET_BINARY" = ".." ]; then
+          echo "binary must be a plain file name, got: $ASSET_BINARY" >&2; exit 1
+        fi
+        work="$(mktemp -d "$RUNNER_TEMP/download.XXXXXX")"
+        bindir="$(mktemp -d "$RUNNER_TEMP/bin.XXXXXX")"
         curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 180 \
-          --output "$dir/archive.tar.gz" "$ASSET_URL"
-        echo "$ASSET_SHA256  $dir/archive.tar.gz" | sha256sum --check --strict
-        tar --extract --gzip --file "$dir/archive.tar.gz" --directory "$dir"
-        test -x "$dir/$ASSET_BINARY" || { echo "$ASSET_BINARY is not in the archive" >&2; ls -la "$dir" >&2; exit 1; }
-        echo "$(dirname "$dir/$ASSET_BINARY")" >> "$GITHUB_PATH"
+          --output "$work/archive.tar.gz" "$ASSET_URL"
+        echo "$ASSET_SHA256  $work/archive.tar.gz" | sha256sum --check --strict
+        # Extract the one named member only (archives may spell it with or without a leading "./").
+        member="$(tar --list --gzip --file "$work/archive.tar.gz" | sed 's#^\./##' | grep -Fx -- "$ASSET_BINARY" | head -n 1 || true)"
+        [ -n "$member" ] || { echo "$ASSET_BINARY is not in the archive" >&2; tar --list --gzip --file "$work/archive.tar.gz" >&2; exit 1; }
+        for candidate in "$member" "./$member"; do
+          if tar --extract --gzip --file "$work/archive.tar.gz" --directory "$work" -- "$candidate" 2> /dev/null; then break; fi
+        done
+        test -f "$work/$member" || { echo "could not extract $ASSET_BINARY" >&2; exit 1; }
+        install -m 0755 "$work/$member" "$bindir/$ASSET_BINARY"
+        # Only this directory, holding only this binary, goes on PATH.
+        echo "$bindir" >> "$GITHUB_PATH"

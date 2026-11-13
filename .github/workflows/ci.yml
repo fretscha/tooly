@@ -18,8 +18,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  # A newer push to a PR makes the older run pointless; a run on main always finishes.
+  # Pull requests share a group per PR number, so a newer push cancels the older run. A push to main gets a group of its
+  # own (the commit SHA): nothing else ever shares it, so a main run is never cancelled, not even while it is queued.
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  # Only pull-request runs are cancelled.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -111,6 +113,10 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
         run: |
+          # A base that cannot be resolved is an error, not a reason to skip the comparison.
+          git rev-parse --verify --quiet "origin/${BASE_REF}^{commit}" > /dev/null \
+            || { echo "::error::origin/${BASE_REF} does not exist in this checkout"; exit 1; }
+          # Only a path that is missing at that commit means "the base has no snapshot yet".
           if git cat-file -e "origin/${BASE_REF}:apps/server/openapi.snapshot.json"; then
             git show "origin/${BASE_REF}:apps/server/openapi.snapshot.json" > "$RUNNER_TEMP/base-openapi.json"
             echo "present=true" >> "$GITHUB_OUTPUT"
@@ -118,13 +124,14 @@ jobs:
             echo "::notice::origin/${BASE_REF} has no OpenAPI snapshot yet; skipping the breaking-change check."
             echo "present=false" >> "$GITHUB_OUTPUT"
           fi
-      # Release binary pinned by version and SHA-256 (from the GitHub release's published asset digest).
-      - name: Install oasdiff 1.37.0
+      # Release binary pinned by version and SHA-256 (from the GitHub release's published asset digest). 1.35.0 is the
+      # newest release that was at least a week old when pinned, the same cooldown dependabot.yml applies.
+      - name: Install oasdiff 1.35.0
         if: steps.base.outputs.present == 'true'
         uses: ./.github/actions/install-binary
         with:
-          url: https://github.com/oasdiff/oasdiff/releases/download/v1.37.0/oasdiff_1.37.0_linux_amd64.tar.gz
-          sha256: eac87307d31d08c36800c58a409c247f1c5db37fbb72e2544402f22a87cbca3c
+          url: https://github.com/oasdiff/oasdiff/releases/download/v1.35.0/oasdiff_1.35.0_linux_amd64.tar.gz
+          sha256: a8023002fcb2eaa7f5758148a9303cb63d33b939886df312268bc0fc7b939140
           binary: oasdiff
       - name: No breaking changes against the base branch
         if: steps.base.outputs.present == 'true'
@@ -185,14 +192,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Installed on the host as well: docker/verify.sh runs the DNS stub from tests/e2e (it needs dns2) out of this checkout.
-      - uses: ./.github/actions/setup
+      # The cheapest and most certain failure comes first. It needs Node (type stripping) but no installed dependencies.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
+          package-manager-cache: false
       # INTENDED TO FAIL until the distroless runtime image in docker/Dockerfile is pinned by digest (see docs/ci.md).
       # Do not work around it (no ALLOW_UNPINNED_RUNTIME here): the red is the reminder.
       - name: Every base image is pinned by digest
         run: node scripts/check-dockerfile-pins.ts
+      # Installed on the host as well: docker/verify.sh runs the DNS stub from tests/e2e (it needs dns2) out of this checkout.
+      - uses: ./.github/actions/setup
+        with:
+          node-version: 24
       # Multi-arch publishing (amd64, arm64, arm/v7) to GHCR belongs to the release workflow; this build is never pushed.
       - name: Build the image (linux/amd64)
         run: docker build --platform linux/amd64 --file docker/Dockerfile --tag tooly:ci .
