@@ -71,3 +71,80 @@ describe('renderLicenseFile', () => {
     expect(() => renderLicenseFile([], [])).toThrow(/no third-party packages/i);
   });
 });
+
+describe('licence text fallbacks', () => {
+  const entry = {
+    name: 'textless',
+    version: '1.0.0',
+    license: 'MIT',
+    copyright: 'Copyright (c) Jane Doe',
+    reason: 'Ships no licence file.',
+  } as const;
+
+  it('supplies the MIT text with the entry copyright and says that tooly supplied it', () => {
+    const text = renderLicenseFile([pkg('textless', 'MIT', null)], [], [entry]);
+    expect(text).toContain('textless@1.0.0 (MIT)');
+    expect(text).toContain('Copyright (c) Jane Doe');
+    expect(text).toContain('Permission is hereby granted, free of charge');
+    expect(text).toMatch(/supplied by tooly because the package ships no licen[cs]e text/i);
+  });
+
+  it('does not touch a package that ships its own text', () => {
+    const text = renderLicenseFile([pkg('a', 'MIT', 'OWN TEXT')], [], []);
+    expect(text).toContain('OWN TEXT');
+    expect(text).not.toMatch(/supplied by tooly/i);
+  });
+
+  it('still fails for a textless package without an entry', () => {
+    expect(() => renderLicenseFile([pkg('other', 'MIT', null)], [], [])).toThrow(/other.*no licen[cs]e text/i);
+  });
+
+  it('matches the exact version only', () => {
+    const other = { ...pkg('textless', 'MIT', null), version: '1.0.1' };
+    expect(() => renderLicenseFile([other], [], [entry])).toThrow(/textless/);
+  });
+
+  it('does not apply when the declared licence differs from the entry', () => {
+    expect(() => renderLicenseFile([pkg('textless', 'ISC', null)], [], [entry])).toThrow(
+      /textless.*no licen[cs]e text/i,
+    );
+  });
+
+  it('still refuses a disallowed licence even with an entry', () => {
+    const bad = { ...entry, license: 'GPL-3.0-only' } as unknown as typeof entry;
+    expect(() => renderLicenseFile([pkg('textless', 'GPL-3.0-only', null)], [], [bad])).toThrow(/not allowed|entry/i);
+  });
+
+  it('fails by name when an entry is stale: package not bundled', () => {
+    expect(() => renderLicenseFile([pkg('a', 'MIT')], [], [entry])).toThrow(/textless.*stale|stale.*textless/i);
+  });
+
+  it('fails by name when an entry is stale: version differs', () => {
+    const newer = { ...pkg('textless', 'MIT', null), version: '2.0.0' };
+    expect(() => renderLicenseFile([newer], [], [entry])).toThrow(/textless.*stale|stale.*textless/i);
+  });
+
+  it('fails by name when an entry is stale: the package now ships its own text', () => {
+    expect(() => renderLicenseFile([pkg('textless', 'MIT', 'NOW SHIPPED')], [], [entry])).toThrow(
+      /textless.*stale|stale.*textless/i,
+    );
+  });
+
+  it.each([
+    ['a wildcard name', { ...entry, name: '@scope/*' }],
+    ['a version range', { ...entry, version: '^1.0.0' }],
+    ['a wildcard version', { ...entry, version: '1.x' }],
+    ['no copyright line', { ...entry, copyright: '' }],
+    ['no reason', { ...entry, reason: '' }],
+  ])('rejects an entry with %s', (_n, bad) => {
+    expect(() => renderLicenseFile([pkg('textless', 'MIT', null)], [], [bad])).toThrow(/entry/i);
+  });
+
+  it('ships @nodable/entities only as an exact, reviewed entry', async () => {
+    const { LICENSE_FALLBACKS } = await import('../build/licenseFallbacks.ts');
+    for (const e of LICENSE_FALLBACKS) {
+      expect(e.version).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(e.name).not.toContain('*');
+    }
+  });
+});

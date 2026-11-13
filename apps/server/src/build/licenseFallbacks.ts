@@ -1,0 +1,41 @@
+// Build-time only. Erasable TypeScript, no imports.
+
+/**
+ * Packages that declare an allowed licence but ship no licence text, for which tooly supplies the standard text
+ * (see licenses.ts for the rules that keep this list honest). Each entry is reviewed by hand: the copyright line is
+ * the package's own author field, with a year only if the package states one. No wildcards, no version ranges: a new
+ * version of the package needs a new look at what it ships.
+ */
+export interface LicenseFallback {
+  name: string;
+  /** Exact version; it must be the one the lockfile resolves. */
+  version: string;
+  /** Only the standard MIT text is available as a fallback. */
+  license: 'MIT';
+  copyright: string;
+  reason: string;
+}
+
+export const LICENSE_FALLBACKS: readonly LicenseFallback[] = [];
+
+export const MIT_TEXT = (copyright: string): string => `MIT License
+
+${copyright}
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.`;

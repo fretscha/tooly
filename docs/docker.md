@@ -126,6 +126,16 @@ pointer to the vendored Scalar licence. The build fails, naming the package, if 
 missing or disallowed licence (allowed: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0,
 BlueOak-1.0.0, Unlicense; for an SPDX `OR` expression one allowed side is enough) or ships no licence text.
 
+One narrow exception exists for a package that declares an allowed licence but ships no licence text:
+`apps/server/src/build/licenseFallbacks.ts` lists reviewed entries (exact package name and version, the declared
+licence, the copyright line from the package's own author field, and a reason). tooly then writes the standard MIT text
+with that copyright line and states in the section that tooly supplied it. The entry applies only while name, exact
+version and declared licence all match and the package still ships no text; an entry whose package is no longer
+bundled, whose version changed or whose package now ships its own text fails the build by name, so every upgrade of
+such a package is looked at again. There are no wildcards or version ranges, and a package without an entry still
+fails. This is separate from `scripts/license-exceptions.json`, which governs which licences `pnpm licenses:check`
+accepts.
+
 ## Refreshing the base image digests
 
 The digests are the multi-arch image indexes, so amd64 and arm64 builds both resolve:
