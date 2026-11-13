@@ -265,6 +265,16 @@ describe('failed-auth throttling', () => {
     expect(statuses.filter((s) => s === 429)).toHaveLength(20);
   });
 
+  // Every request takes a failure point before its token is checked and gives it back on success. That only works
+  // while nothing awaits I/O in between; otherwise 10 valid requests in flight would exhaust the budget.
+  it('accepts 40 concurrent requests with a valid token from one client', async () => {
+    const app = appWith({ apiEnabled: true, tokens: [T], perMinute: 1000 });
+    // A light mode: the codec is heavy and would hit the per-client heavy-call cap instead.
+    const light = { kind: 'uuid-v4' };
+    const results = await Promise.all(Array.from({ length: 40 }, () => app.post('/api/v1/id/generate', light, auth)));
+    expect(results.map((r) => r.status)).toEqual(Array.from({ length: 40 }, () => 200));
+  });
+
   it('lifts the block once the window has passed', async () => {
     vi.useFakeTimers();
     try {

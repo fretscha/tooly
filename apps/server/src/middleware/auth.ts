@@ -25,16 +25,12 @@ export function tokenAuth(hashes: string[]): MiddlewareHandler {
 
   return async (c, next) => {
     const key = (c.get('clientKey') as string | undefined) ?? 'unknown';
-    // A point is taken before the token is checked and handed back on success, so concurrent bad requests cannot
-    // all slip past a check-then-count gap.
-    try {
-      await failures.consume(key);
-    } catch (rejection) {
-      if (rejection instanceof Error) throw rejection;
-      c.header('Retry-After', retryAfterSeconds(rejection as RateLimiterRes));
+    const tooMany = (state: RateLimiterRes) => {
+      c.header('Retry-After', retryAfterSeconds(state));
       return problem(c, 429, 'rate-limited', 'Too many failed authentication attempts; slow down.');
-    }
+    };
 
+    // The check is synchronous and comes first, so no other request can run between it and the counting below.
     const presented = BEARER.exec(c.req.header('authorization') ?? '')?.[1];
     let matched = -1;
     if (presented !== undefined) {
@@ -46,8 +42,24 @@ export function tokenAuth(hashes: string[]): MiddlewareHandler {
       });
     }
 
-    if (matched === -1) return unauthorized(c);
-    await failures.reward(key, 1);
+    if (matched === -1) {
+      // The answer follows from the atomic consume itself, so concurrent bad requests cannot all slip past a
+      // check-then-count gap: exactly FAILURES_PER_MINUTE of them get 401, the rest 429.
+      try {
+        await failures.consume(key);
+      } catch (rejection) {
+        if (rejection instanceof Error) throw rejection;
+        return tooMany(rejection as RateLimiterRes);
+      }
+      return unauthorized(c);
+    }
+
+    // A correct token is refused too while the client is locked out; otherwise guessing could continue at the pace
+    // of the general rate limit. It only reads the count. Taking a point and handing it back on success (the earlier
+    // design) let concurrent valid requests started in the same tick hold every point between their consume and
+    // reward, and the 11th valid request was refused.
+    const state = await failures.get(key);
+    if (state !== null && state.consumedPoints >= FAILURES_PER_MINUTE) return tooMany(state);
     // Opaque and derived from the hash, so the caller id is safe to use as a limiter key and in logs.
     c.set('callerId', (hashes[matched] ?? '').slice(0, CALLER_ID_LENGTH));
     await next();
