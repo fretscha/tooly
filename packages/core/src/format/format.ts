@@ -1,4 +1,5 @@
 import { ToolError } from '../errors.ts';
+import { assertWritable } from './estimate.ts';
 import { readJson, parseJson, stringifyJson } from './json.ts';
 import { MAX_ERRORS, inspectTree, type Diagnostic } from './limits.ts';
 import { parseYaml, readYaml, stringifyYaml } from './yaml.ts';
@@ -13,11 +14,15 @@ export type FormatId = 'json' | 'yaml';
  * - YAML → JSON / YAML → YAML: big integers are bigint (exact); floats are doubles.
  * Mappings are Maps throughout (plain objects would reorder integer-like keys such as "10"), so key order is the
  * input's order on every path.
+ * Every path estimates the written size first: indentation can turn a small, deep input into gigabytes, and
+ * building that text before refusing it is what exhausts memory.
  */
 export function convertFormat(input: { from: FormatId; to: FormatId; text: string; indent: number }): string {
   const { from, to, text, indent } = input;
   if (from === 'json' && to === 'json') {
-    return stringifyJson(parseJson(text, 'lossless'), indent);
+    const value = parseJson(text, 'lossless');
+    assertWritable(value, 'json', indent);
+    return stringifyJson(value, indent);
   }
   if (from === 'json') {
     const value = parseJson(text, 'native');
@@ -31,9 +36,11 @@ export function convertFormat(input: { from: FormatId; to: FormatId; text: strin
         cause,
       });
     }
+    assertWritable(value, 'yaml', indent);
     return stringifyYaml(value, indent);
   }
   const value = parseYaml(text, to === 'json');
+  assertWritable(value, to, indent);
   return to === 'json' ? stringifyJson(value, indent) : stringifyYaml(value, indent);
 }
 

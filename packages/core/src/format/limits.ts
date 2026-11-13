@@ -4,6 +4,22 @@ export const MAX_DEPTH = 256;
 export const MAX_ERRORS = 20;
 export const MAX_MESSAGE_LENGTH = 200;
 
+/**
+ * Largest converted text, in UTF-16 code units, that the writers may build. Indentation is written once per line,
+ * so a deeply nested document of under 1 MB can expand to gigabytes at indent 8; the output size is therefore
+ * estimated from the parsed tree and refused before any text exists (estimate.ts).
+ *
+ * WHY 16 Mi: the API refuses results above MAX_OUTPUT_BYTES (default 8 MiB = 8,388,608 bytes), and every code unit
+ * is at least one UTF-8 byte, so any result the API would return has at most 8 Mi code units. The estimate is exact
+ * for the JSON writer (bigints above 256 bits: at most 3 characters over each). For the YAML writer it over-counts
+ * by at most 2 quote characters per string and 2 per mapping key the library writes unquoted, which for a flat
+ * document of single-line scalars is never more than the real length (the smallest entry, `k: 1` plus newline, is
+ * 5 characters; the estimate counts 9). Twice the cap therefore never refuses such a document the API would
+ * return. Nested sequences, multi-line strings and anchors over-count more (see estimate.ts), as does an operator
+ * who raises MAX_OUTPUT_BYTES above 8 MiB: this limit is fixed in core and also applies to the CLI and browser.
+ */
+export const MAX_WRITTEN_LENGTH = 16_777_216;
+
 export interface Diagnostic {
   message: string;
   line?: number;
