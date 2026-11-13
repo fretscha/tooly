@@ -20,6 +20,9 @@ export const MAX_MESSAGE_LENGTH = 200;
  */
 export const MAX_WRITTEN_LENGTH = 16_777_216;
 
+/** Longest TOML date text: `0000-01-01T00:00:00.000+00:00`. */
+export const MAX_DATE_LENGTH = 29;
+
 export interface Diagnostic {
   message: string;
   line?: number;
@@ -132,6 +135,10 @@ export function inspectTree(root: unknown, rejectNonFinite: boolean, budget: num
     }
     if (value === null || typeof value !== 'object') {
       return leaf(1);
+    }
+    // TOML date values, kept only on the TOML-to-TOML path.
+    if (value instanceof Date) {
+      return leaf(MAX_DATE_LENGTH);
     }
     const known = measured.get(value);
     if (known !== undefined) {

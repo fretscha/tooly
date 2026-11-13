@@ -27,6 +27,21 @@ describe('TOML in convertFormat', () => {
     expect(out.t).toBe('07:32:00.000');
   });
 
+  it('keeps all four date kinds as native TOML dates on toml to toml', () => {
+    const text =
+      'offset = 1979-05-27T07:32:00.000Z\nlocal = 1979-05-27T07:32:00.000\nday = 1979-05-27\ntime = 07:32:00.000\n';
+    expect(conv('toml', 'toml', text)).toBe(text);
+    expect(conv('toml', 'toml', 'at = 1979-05-27T07:32:00+01:30\n')).toBe('at = 1979-05-27T07:32:00.000+01:30\n');
+  });
+
+  it('keeps inf and nan on toml to toml', () => {
+    expect(conv('toml', 'toml', 'a = inf\nb = -inf\nc = nan\n')).toBe('a = inf\nb = -inf\nc = nan\n');
+  });
+
+  it('puts integer-like table keys first, because the library builds plain objects', () => {
+    expect(conv('toml', 'json', 'b = 1\n10 = 2\na = 3\n')).toBe('{"10":2,"b":1,"a":3}');
+  });
+
   it('round-trips tables and arrays of tables', () => {
     const json = '{"name":"tooly","db":{"port":5432},"users":[{"id":1},{"id":2}]}';
     expect(JSON.parse(conv('toml', 'json', conv('json', 'toml', json)))).toEqual(JSON.parse(json));
@@ -174,6 +189,36 @@ describe('TOML properties', () => {
         expect(estimateWrittenLength(tree, 'toml', 0)).toBeGreaterThanOrEqual(stringifyToml(tree).length);
       }),
       { numRuns: 300 },
+    );
+  });
+});
+
+describe('TOML estimate bound on built trees', () => {
+  const leafValue = fc.oneof(
+    fc.string({ maxLength: 8 }),
+    fc.double(),
+    fc.constant(-0),
+    fc.bigInt({ min: -(2n ** 200n), max: 2n ** 200n }),
+    fc.boolean(),
+    fc.date({ noInvalidDate: true, min: new Date('0001-01-01'), max: new Date('9999-12-31') }),
+  );
+  const tree = fc.letrec<{ node: unknown; map: Map<string, unknown> }>((tie) => ({
+    map: fc.array(fc.tuple(fc.string({ maxLength: 6 }), tie('node')), { maxLength: 4 }).map((e) => new Map(e)),
+    node: fc.oneof(
+      { depthSize: 'small' },
+      leafValue,
+      tie('map'),
+      fc.array(leafValue, { maxLength: 3 }),
+      fc.array(tie('map'), { maxLength: 3 }),
+    ),
+  })).map;
+
+  it('never estimates less than the writer produces', () => {
+    fc.assert(
+      fc.property(tree, (value) => {
+        expect(estimateWrittenLength(value, 'toml', 0)).toBeGreaterThanOrEqual(stringifyToml(value).length);
+      }),
+      { numRuns: 500 },
     );
   });
 });

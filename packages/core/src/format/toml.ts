@@ -5,12 +5,13 @@ import { DepthError, MAX_DEPTH, depthDiagnostic, diagnostic, inspectTree, toErro
 /**
  * Parsed TOML as the other readers return it: tables are Maps, integers beyond 2^53 are bigint, and date-times are
  * strings (offset date-times in RFC 3339, local dates and times in their TOML form), since JSON and YAML have no
- * such type. Integer-like keys ("10") come first in a table because the library builds plain objects.
+ * such type, unless `keepDates` is set (TOML output), where changing a date into a string would change its type.
+ * Integer-like keys ("10") come first in a table because the library builds plain objects.
  */
-function toTree(root: unknown): unknown {
+function toTree(root: unknown, keepDates: boolean): unknown {
   const walk = (value: unknown, depth: number): unknown => {
     if (value instanceof TomlDate) {
-      return value.toISOString();
+      return keepDates ? value : value.toISOString();
     }
     if (value === null || typeof value !== 'object') {
       return value;
@@ -32,10 +33,10 @@ function fromTomlError(error: TomlError): Diagnostic {
 }
 
 /** Never throws for bad input. */
-export function readToml(text: string): { value: unknown } | { error: Diagnostic } {
+export function readToml(text: string, keepDates = false): { value: unknown } | { error: Diagnostic } {
   try {
     const parsed: unknown = parse(text, { integersAsBigInt: 'asNeeded', useLegacyDate: true, maxDepth: MAX_DEPTH });
-    return { value: toTree(parsed) };
+    return { value: toTree(parsed, keepDates) };
   } catch (cause) {
     if (cause instanceof TomlError) {
       // The inline-depth limit is a depth problem, not a syntax one.
@@ -48,8 +49,8 @@ export function readToml(text: string): { value: unknown } | { error: Diagnostic
   }
 }
 
-export function parseToml(text: string, rejectNonFinite: boolean): unknown {
-  const result = readToml(text);
+export function parseToml(text: string, rejectNonFinite: boolean, keepDates: boolean): unknown {
+  const result = readToml(text, keepDates);
   if ('error' in result) {
     throw toError('invalid-toml', result.error);
   }
@@ -76,6 +77,9 @@ function toPlain(root: unknown): Record<string, unknown> {
       if (typeof value === 'function' || typeof value === 'symbol') {
         throw new ToolError('unrepresentable-value', UNREPRESENTABLE);
       }
+      return value;
+    }
+    if (value instanceof Date) {
       return value;
     }
     if (depth >= MAX_DEPTH) {

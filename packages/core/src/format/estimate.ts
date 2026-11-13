@@ -1,6 +1,6 @@
 import { isLosslessNumber } from 'lossless-json';
 import { ToolError } from '../errors.ts';
-import { MAX_DEPTH, MAX_WRITTEN_LENGTH } from './limits.ts';
+import { MAX_DATE_LENGTH, MAX_DEPTH, MAX_WRITTEN_LENGTH } from './limits.ts';
 
 export type Writer = 'json' | 'yaml' | 'toml';
 
@@ -289,6 +289,9 @@ function estimateTomlLength(value: unknown): number {
   const inline = (node: unknown): number => {
     if (node === null || typeof node !== 'object') {
       return scalar(node);
+    }
+    if (node instanceof Date) {
+      return MAX_DATE_LENGTH;
     }
     const known = inlineMemo.get(node);
     if (known !== undefined) {
