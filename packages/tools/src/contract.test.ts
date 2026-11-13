@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { describe, expect, test } from 'vitest';
-import { defineModeSpec, defineToolSpec, implementTool, withRun } from './contract.ts';
+import { coerceInput, defineModeSpec, defineToolSpec, implementTool, withRun } from './contract.ts';
 
 const a = defineModeSpec({
   id: 'a',
@@ -32,4 +32,29 @@ describe('implementTool', () => {
     expect(() => implementTool(spec, [withRun(a, () => ({}))])).toThrow(/t: modes/);
     expect(() => implementTool(spec, [withRun(b, () => ({})), withRun(a, () => ({}))])).toThrow(/t: modes/);
   });
+});
+
+describe('coerceInput numbers', () => {
+  const mode = defineModeSpec({
+    id: 'm',
+    title: 'M',
+    input: v.object({ n: v.number() }),
+    output: v.object({}),
+    example: { n: 1 },
+    runsOn: 'browser',
+  });
+  test.each([
+    ['12', 12],
+    ['-3.5', -3.5],
+    ['0', 0],
+    ['0.25', 0.25],
+  ])('%s becomes a number', (raw, expected) => {
+    expect(coerceInput(mode, { n: raw })).toEqual({ n: expected });
+  });
+  test.each(['1e3', '0x2', '0b1', '007', ' 5', '5 ', '+5', '.5', '5.', 'Infinity', 'NaN', '', '-0'])(
+    '%j stays a string',
+    (raw) => {
+      expect(coerceInput(mode, { n: raw })).toEqual({ n: raw });
+    },
+  );
 });

@@ -116,12 +116,15 @@ function unwrap(schema: AnySchema): AnySchema {
   return current;
 }
 
+const PLAIN_DECIMAL = /^-?(0|[1-9]\d*)(\.\d+)?$/;
+
 function coerceValue(type: string, value: string): unknown {
   switch (type) {
     case 'number': {
-      // Number('') is 0 and Number(' ') too; an empty field must stay invalid rather than become 0.
-      const n = value.trim() === '' ? Number.NaN : Number(value);
-      return Number.isNaN(n) ? value : n;
+      // Number() also accepts hex, exponents, whitespace and Infinity; only plain decimals are meant to come from
+      // URLs and flags. "-0" stays a string because it would silently become 0.
+      if (value === '-0' || !PLAIN_DECIMAL.test(value)) return value;
+      return Number(value);
     }
     case 'boolean':
       return value === 'true' ? true : value === 'false' ? false : value;

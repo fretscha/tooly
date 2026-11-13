@@ -335,6 +335,9 @@ a%20b%26c
 data:text/plain;base64,aGVsbG8=
 ```
 
+Number flags take plain decimals only (`12`, `-3.5`, `0.25`): no exponents, hex, signs like `+5`, leading zeros or
+surrounding spaces. Anything else is passed on as text and rejected by the field's own check.
+
 `tooly <tool> <mode> --help` shows every flag of a mode. The `dns-lookup` command reads `DNS_SERVERS` like the server
 does.
 
