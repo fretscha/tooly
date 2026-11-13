@@ -17,6 +17,8 @@ export const formatTool = defineTool({
     { slug: 'yaml-to-json-converter', mode: 'convert', params: { from: 'yaml', to: 'json' } },
     { slug: 'json-minify', mode: 'convert', params: { from: 'json', to: 'json', indent: '0' } },
     { slug: 'json-viewer', mode: 'convert', params: { from: 'json', to: 'json' } },
+    { slug: 'json-prettify', mode: 'convert', params: { from: 'json', to: 'json' } },
+    { slug: 'yaml-prettify', mode: 'convert', params: { from: 'yaml', to: 'yaml' } },
     { slug: 'yaml-viewer', mode: 'convert', params: { from: 'yaml', to: 'yaml' } },
   ],
   modes: [

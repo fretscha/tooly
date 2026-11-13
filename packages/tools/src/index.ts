@@ -10,6 +10,7 @@ import { jwtTool } from './tools/jwt/tool.ts';
 export * from './contract.ts';
 export * from './deps.ts';
 export * from './issues.ts';
+export * from './legacySlugs.ts';
 export * from './registry.ts';
 
 // One line per tool: add the imported manifest here.
