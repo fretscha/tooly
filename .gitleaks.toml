@@ -1,0 +1,19 @@
+# Secret scanning for CI (see docs/ci.md). Everything gitleaks ships with stays on; the entries below are the only
+# findings that are known to be harmless, each limited to named files so that the same pattern anywhere else still fails.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test-only 8200-bit RSA key that exercises the 8192-bit upper bound of the JWT tool; it protects nothing"
+targetRules = ["private-key"]
+paths = ['''^packages/core/src/jwt/fixtures/oversizedRsaKey\.ts$''']
+
+[[allowlists]]
+description = "The JWT example token (HS256, secret 'example-secret-do-not-use'), its SHA-256 pair in the API guide, and the copies in the generated OpenAPI example"
+condition = "AND"
+targetRules = ["jwt", "generic-api-key"]
+paths = [
+  '''^packages/tools/src/tools/jwt/tool\.ts$''',
+  '''^docs/api\.md$''',
+  '''^apps/server/openapi\.snapshot\.json$''',
+]

@@ -1,0 +1,216 @@
+# Continuous integration. See docs/ci.md for what each job guards and how to reproduce it locally.
+#
+# Hardening that applies to every job:
+#   - Only `pull_request` and pushes to main trigger it, never `pull_request_target`; no secrets are used anywhere.
+#   - Every action is pinned to a full commit SHA (the version is in the comment); the local composite actions under
+#     .github/actions are the only other `uses:`. Downloaded tools are pinned by version and SHA-256 checksum.
+#   - Nothing from the event (branch names, titles) is interpolated into a script; it goes through `env:`.
+#   - Checkout never keeps the token (persist-credentials: false).
+#   - Pull requests only read the dependency cache; only a push to main saves it (see .github/actions/setup).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # A newer push to a PR makes the older run pointless; a run on main always finishes.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI: 'true'
+  ASTRO_TELEMETRY_DISABLED: '1'
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: check (node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24, 26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: ${{ matrix.node }}
+          # One leg is enough to fill the cache; the store does not depend on the Node version.
+          save-cache: ${{ matrix.node == 24 }}
+      - name: Dependency specifiers are exact versions
+        run: pnpm pins:check
+      # eslint's type-aware rules read the generated i18n sources, which are not in the repository.
+      - name: Generate the i18n sources
+        run: pnpm --filter @tooly/web run paraglide
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      # The build also runs the web build checks (CSP, HTML, bundle contents); the built-server test builds the server.
+      - run: pnpm build
+
+  licenses:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: 24
+      # Production dependencies of every workspace package, plus the vendored Scalar bundle's licence record.
+      - run: pnpm licenses:check
+
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: 24
+          install-dependencies: 'false'
+      # pnpm audit reads only the lockfile. It does NOT cover vendored code: the Scalar API reference in
+      # apps/server/vendor/scalar is a single built file, updated deliberately with `pnpm vendor:scalar` (which pins its
+      # hash, refuses releases younger than a week and records the licence). Review its advisories when running that.
+      - run: pnpm audit --prod --audit-level high
+
+  openapi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Full history so that origin/<base branch> exists for the comparison below.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup
+        with:
+          node-version: 24
+      - name: The committed OpenAPI snapshot is current
+        run: |
+          pnpm openapi:write
+          git diff --exit-code apps/server/openapi.snapshot.json
+      - name: Check that the base branch has a snapshot to compare with
+        if: github.event_name == 'pull_request'
+        id: base
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if git cat-file -e "origin/${BASE_REF}:apps/server/openapi.snapshot.json"; then
+            git show "origin/${BASE_REF}:apps/server/openapi.snapshot.json" > "$RUNNER_TEMP/base-openapi.json"
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::origin/${BASE_REF} has no OpenAPI snapshot yet; skipping the breaking-change check."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      # Release binary pinned by version and SHA-256 (from the GitHub release's published asset digest).
+      - name: Install oasdiff 1.37.0
+        if: steps.base.outputs.present == 'true'
+        uses: ./.github/actions/install-binary
+        with:
+          url: https://github.com/oasdiff/oasdiff/releases/download/v1.37.0/oasdiff_1.37.0_linux_amd64.tar.gz
+          sha256: eac87307d31d08c36800c58a409c247f1c5db37fbb72e2544402f22a87cbca3c
+          binary: oasdiff
+      - name: No breaking changes against the base branch
+        if: steps.base.outputs.present == 'true'
+        run: oasdiff breaking --fail-on ERR "$RUNNER_TEMP/base-openapi.json" apps/server/openapi.snapshot.json
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Secrets can sit in history, not only in the tip.
+          fetch-depth: 0
+      - name: Install gitleaks 8.30.1
+        uses: ./.github/actions/install-binary
+        with:
+          url: https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          sha256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          binary: gitleaks
+      # .gitleaks.toml allows exactly the known test fixtures, by path; anything else fails the job.
+      - run: gitleaks git --config .gitleaks.toml --redact --no-banner --verbose .
+
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # FIRST-RUN RISK: this suite has only ever run on macOS, with a substitute Chromium (E2E_BROWSER_EXECUTABLE), never
+    # on Linux and never on Playwright's bundled browser. Expect to fix environment-specific failures on the first run.
+    # Retries stay at 0 (playwright.config.ts): a test that needs a second attempt is a flaky test.
+    env:
+      E2E_BROWSER_EXECUTABLE: ''
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          node-version: 24
+      - name: Install Playwright's Chromium and its system libraries
+        run: pnpm --filter @tooly/e2e exec playwright install --with-deps chromium
+      # `pnpm e2e` runs `pnpm build` first.
+      - run: pnpm e2e
+      - name: Upload the report and traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            tests/e2e/playwright-report
+            tests/e2e/test-results
+          if-no-files-found: ignore
+          retention-days: 3
+
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # INTENDED TO FAIL until the distroless runtime image in docker/Dockerfile is pinned by digest (see docs/ci.md).
+      # Do not work around it (no ALLOW_UNPINNED_RUNTIME here): the red is the reminder.
+      - name: Every base image is pinned by digest
+        run: node scripts/check-dockerfile-pins.ts
+      # Multi-arch publishing (amd64, arm64, arm/v7) to GHCR belongs to the release workflow; this build is never pushed.
+      - name: Build the image (linux/amd64)
+        run: docker build --platform linux/amd64 --file docker/Dockerfile --tag tooly:ci .
+      - name: Verify the image
+        run: docker/verify.sh tooly:ci
+      - name: Install Trivy 0.76.2
+        uses: ./.github/actions/install-binary
+        with:
+          url: https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz
+          sha256: bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf
+          binary: trivy
+      # Fails on HIGH or CRITICAL findings that have a fix. Secrets are scanned by the `secrets` job instead, which has
+      # the reviewed allowlist.
+      - name: Scan the image for vulnerabilities
+        env:
+          TRIVY_NO_PROGRESS: 'true'
+        run: |
+          docker save tooly:ci --output "$RUNNER_TEMP/tooly-image.tar"
+          trivy image --input "$RUNNER_TEMP/tooly-image.tar" --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+      - name: Scan the Docker files for misconfigurations
+        run: trivy config --severity HIGH,CRITICAL --exit-code 1 docker/

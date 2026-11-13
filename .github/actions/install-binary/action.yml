@@ -1,0 +1,38 @@
+name: Install a pinned release binary
+description: >-
+  Downloads a release archive over HTTPS, refuses it unless its SHA-256 matches the value pinned in the workflow,
+  unpacks it and puts the binary on PATH. Never pipes anything into a shell.
+
+inputs:
+  url:
+    description: Release asset URL (https only), with the version in it.
+    required: true
+  sha256:
+    description: Expected SHA-256 of the archive, 64 lowercase hex characters.
+    required: true
+  binary:
+    description: Path of the executable inside the archive.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # Inputs reach the script through the environment, never through interpolation into the script text.
+    - shell: bash
+      env:
+        ASSET_URL: ${{ inputs.url }}
+        ASSET_SHA256: ${{ inputs.sha256 }}
+        ASSET_BINARY: ${{ inputs.binary }}
+      run: |
+        set -euo pipefail
+        case "$ASSET_URL" in https://*) ;; *) echo "refusing a non-https URL: $ASSET_URL" >&2; exit 1 ;; esac
+        if ! printf '%s' "$ASSET_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
+          echo "sha256 must be 64 lowercase hex characters" >&2; exit 1
+        fi
+        dir="$(mktemp -d "$RUNNER_TEMP/binary.XXXXXX")"
+        curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 180 \
+          --output "$dir/archive.tar.gz" "$ASSET_URL"
+        echo "$ASSET_SHA256  $dir/archive.tar.gz" | sha256sum --check --strict
+        tar --extract --gzip --file "$dir/archive.tar.gz" --directory "$dir"
+        test -x "$dir/$ASSET_BINARY" || { echo "$ASSET_BINARY is not in the archive" >&2; ls -la "$dir" >&2; exit 1; }
+        echo "$(dirname "$dir/$ASSET_BINARY")" >> "$GITHUB_PATH"

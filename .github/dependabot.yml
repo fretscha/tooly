@@ -1,0 +1,38 @@
+# Version updates only; nothing merges automatically. Every update is a pull request that runs the full CI, and a human
+# reads the lockfile diff. Option names are from GitHub's Dependabot options reference (cooldown, groups).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    # Do not propose a release younger than a week: it gives the registry time to pull a malicious one. This is on top
+    # of pnpm's own one-day release-age gate.
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # The composite actions under .github/actions pin actions too; Dependabot only looks into the directories listed.
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/setup
+      - /.github/actions/install-binary
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+
+  # Only `FROM` lines are updated. The images in docker/Dockerfile are `ARG ..._IMAGE` defaults, which Dependabot does
+  # not parse, so digests there are refreshed by hand (docs/ci.md).
+  - package-ecosystem: docker
+    directory: /docker
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5

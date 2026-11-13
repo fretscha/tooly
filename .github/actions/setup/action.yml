@@ -1,0 +1,70 @@
+name: Set up Node and pnpm
+description: Node, the pnpm version named by package.json's packageManager field, and (optionally) a frozen-lockfile install.
+
+inputs:
+  node-version:
+    description: Node.js major version.
+    required: true
+  install-dependencies:
+    description: "'true' runs pnpm install --frozen-lockfile; 'false' installs only pnpm."
+    required: false
+    default: 'true'
+  save-cache:
+    description: "'true' lets this job save the pnpm store, and only on a push (never on a pull request)."
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: ${{ inputs.node-version }}
+        # Caching is done below, restore-only on pull requests; setup-node's own cache would save on every run.
+        package-manager-cache: false
+
+    # Node 25 and later no longer ship corepack, so pnpm is installed from the registry (npm verifies the package's
+    # integrity), at exactly the version package.json names, like docker/Dockerfile does. No third-party action.
+    - name: Install pnpm from the packageManager field
+      shell: bash
+      run: |
+        set -euo pipefail
+        spec="$(node -p "require('./package.json').packageManager")"
+        case "$spec" in
+          pnpm@*) ;;
+          *) echo "packageManager must name pnpm, got: $spec" >&2; exit 1 ;;
+        esac
+        version="${spec#pnpm@}"
+        version="${version%%+*}"
+        npm install --global --ignore-scripts "pnpm@${version}"
+        test "$(pnpm --version)" = "$version"
+
+    - name: Locate the pnpm store
+      if: inputs.install-dependencies == 'true'
+      id: store
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    # Restore only. A pull request (including one from a fork) can read what main saved but never writes a cache, so it
+    # cannot plant anything that main or another PR later restores. The key is the lockfile hash, and pnpm checks every
+    # file in the store against the lockfile's integrity values anyway.
+    - name: Restore the pnpm store
+      if: inputs.install-dependencies == 'true'
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+
+    # The release-age gate and the build-script denials are pnpm 11 defaults and stay in force: no flag relaxes them.
+    - name: Install dependencies
+      if: inputs.install-dependencies == 'true'
+      shell: bash
+      run: pnpm install --frozen-lockfile
+
+    - name: Save the pnpm store (push to main only)
+      if: inputs.install-dependencies == 'true' && inputs.save-cache == 'true' && github.event_name == 'push' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
