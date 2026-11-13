@@ -32,6 +32,15 @@ describe('implementTool', () => {
     expect(() => implementTool(spec, [withRun(a, () => ({}))])).toThrow(/t: modes/);
     expect(() => implementTool(spec, [withRun(b, () => ({})), withRun(a, () => ({}))])).toThrow(/t: modes/);
   });
+
+  test('a mode whose input or output schema differs from the specs is rejected', () => {
+    expect(() =>
+      implementTool(spec, [withRun({ ...a, input: v.object({}) }, () => ({})), withRun(b, () => ({}))]),
+    ).toThrow(/t: modes.*\ba\b/);
+    expect(() =>
+      implementTool(spec, [withRun(a, () => ({})), withRun({ ...b, output: v.object({}) }, () => ({}))]),
+    ).toThrow(/t: modes.*\bb\b/);
+  });
 });
 
 describe('coerceInput numbers', () => {

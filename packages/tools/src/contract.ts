@@ -90,13 +90,21 @@ export function withRun<I, O>(spec: ModeSpec<I, O>, run: ModeDef<I, O>['run']): 
   return { ...spec, run };
 }
 
-/** Throws when `modes` does not carry exactly the spec's mode ids in the spec's order. */
+/** Throws when `modes` does not carry exactly the spec's mode ids in order, each with the spec's own schemas. */
 export function implementTool(spec: ToolSpec, modes: ModeDef[]): ToolDef {
   const expected = spec.modes.map((mode) => mode.id);
   const actual = modes.map((mode) => mode.id);
   if (actual.length !== expected.length || actual.some((id, index) => id !== expected[index])) {
     throw new Error(`${spec.slug}: modes [${actual.join(', ')}] do not match the spec's [${expected.join(', ')}]`);
   }
+  spec.modes.forEach((specMode, index) => {
+    const mode = modes[index];
+    // The main thread validates with the spec, the worker and server with the manifest; one schema object keeps
+    // them from drifting.
+    if (mode && (mode.input !== specMode.input || mode.output !== specMode.output)) {
+      throw new Error(`${spec.slug}: modes: "${mode.id}" must reuse the spec's input and output schemas`);
+    }
+  });
   return { ...spec, modes };
 }
 
