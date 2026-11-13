@@ -42,6 +42,7 @@ describe('codec manifest', () => {
       'html-entities': 'html-entities',
       'text-to-binary': 'binary',
       'text-to-unicode': 'unicode-escape',
+      'text-to-nato-alphabet': 'nato',
     };
     for (const [slug, codec] of Object.entries(expected)) {
       const resolved = registry.resolveAlias(slug);

@@ -2,7 +2,7 @@ import * as v from 'valibot';
 import { defineModeSpec, defineToolSpec } from '../../contract.ts';
 
 const input = v.object({
-  codec: v.picklist(['base64', 'base64url', 'url', 'html-entities', 'binary', 'unicode-escape']),
+  codec: v.picklist(['base64', 'base64url', 'url', 'html-entities', 'binary', 'unicode-escape', 'nato']),
   text: v.pipe(v.string(), v.maxLength(1_000_000)),
 });
 const output = v.object({ text: v.string() });
@@ -34,15 +34,29 @@ export const decodeModeSpec = defineModeSpec({
 export const codecSpec = defineToolSpec({
   slug: 'codec',
   name: 'Codec',
-  description: 'Encode and decode text as Base64, Base64URL, URL, HTML entities, binary or Unicode escapes.',
+  description:
+    'Encode and decode text as Base64, Base64URL, URL, HTML entities, binary, Unicode escapes or NATO alphabet.',
   category: 'encode',
-  keywords: ['base64', 'url', 'html', 'entities', 'binary', 'unicode', 'escape', 'encode', 'decode'],
+  keywords: [
+    'base64',
+    'url',
+    'html',
+    'entities',
+    'binary',
+    'unicode',
+    'escape',
+    'nato',
+    'phonetic',
+    'encode',
+    'decode',
+  ],
   aliases: [
     { slug: 'base64-string-converter', mode: 'encode', params: { codec: 'base64' } },
     { slug: 'url-encoder', mode: 'encode', params: { codec: 'url' } },
     { slug: 'html-entities', mode: 'encode', params: { codec: 'html-entities' } },
     { slug: 'text-to-binary', mode: 'encode', params: { codec: 'binary' } },
     { slug: 'text-to-unicode', mode: 'encode', params: { codec: 'unicode-escape' } },
+    { slug: 'text-to-nato-alphabet', mode: 'encode', params: { codec: 'nato' } },
   ],
   modes: [encodeModeSpec, decodeModeSpec],
 });

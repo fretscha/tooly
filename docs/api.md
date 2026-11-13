@@ -178,7 +178,7 @@ HTTP/1.1 400 Bad Request
 content-type: application/problem+json
 ...
 
-{"errors":[{"field":"codec","message":"expected (\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\")","rule":"one-of","expected":"(\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\")"}],"type":"urn:tooly:problem:validation","title":"Invalid input","status":400,"detail":"The input is invalid."}
+{"errors":[{"field":"codec","message":"expected (\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\" | \"nato\")","rule":"one-of","expected":"(\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\" | \"nato\")"}],"type":"urn:tooly:problem:validation","title":"Invalid input","status":400,"detail":"The input is invalid."}
 ```
 
 A message names what the schema expected and never the value received, on every mode: a request can carry a key
@@ -252,7 +252,7 @@ curl -s $B/api/v1/openapi.json | head -c 300
 ```
 
 ```text
-{"openapi":"3.1.0","info":{"title":"Tooly API","version":"0.0.0","description":"Every Tooly tool mode as a JSON (or binary) HTTP call.","license":{"name":"MIT","identifier":"MIT"}},"tags":[{"name":"Codec","description":"Encode and decode text as Base64, Base64URL, URL, HTML entities, binary or Unico
+{"openapi":"3.1.0","info":{"title":"Tooly API","version":"0.0.0","description":"Every Tooly tool mode as a JSON (or binary) HTTP call.","license":{"name":"MIT","identifier":"MIT"}},"tags":[{"name":"Codec","description":"Encode and decode text as Base64, Base64URL, URL, HTML entities, binary, Unico
 ```
 
 The routes in this build (server modes excluded, as `SERVER_TOOLS` was off):
@@ -282,7 +282,7 @@ node packages/cli/dist/main.js list
 ```
 
 ```text
-codec  Codec — Encode and decode text as Base64, Base64URL, URL, HTML entities, binary or Unicode escapes.
+codec  Codec — Encode and decode text as Base64, Base64URL, URL, HTML entities, binary, Unicode escapes or NATO alphabet.
   encode  Encode
   decode  Decode
 dns-lookup  DNS lookup — Look up A, AAAA, CNAME, MX, NS, TXT, SOA, CAA, SRV and PTR records for a hostname.
@@ -313,7 +313,7 @@ node packages/cli/dist/main.js codec encode --codec rot13 --text hello   # exit 
 
 ```text
 error [invalid-input]: the input is not valid
-  --codec: expected one of base64, base64url, url, html-entities, binary, unicode-escape
+  --codec: expected one of base64, base64url, url, html-entities, binary, unicode-escape, nato
 ```
 
 ```sh

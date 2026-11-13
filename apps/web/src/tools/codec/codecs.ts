@@ -1,7 +1,7 @@
 import { m } from '../../paraglide/messages.js';
 import type { Locale } from '../../lib/locale.ts';
 
-export const CODECS = ['base64', 'base64url', 'url', 'html-entities', 'binary', 'unicode-escape'] as const;
+export const CODECS = ['base64', 'base64url', 'url', 'html-entities', 'binary', 'unicode-escape', 'nato'] as const;
 export type Codec = (typeof CODECS)[number];
 
 export function isCodec(value: unknown): value is Codec {
@@ -23,5 +23,7 @@ export function codecLabel(codec: Codec, locale: Locale): string {
       return m.codec_option_binary({}, options);
     case 'unicode-escape':
       return m.codec_option_unicode_escape({}, options);
+    case 'nato':
+      return m.codec_option_nato({}, options);
   }
 }

@@ -1,8 +1,9 @@
 import { decode as decodeEntities, escape as escapeEntities } from 'he';
 import { decodeBase64 as decodeBase64Bytes, encodeBase64 } from '../base64.ts';
 import { ToolError } from '../errors.ts';
+import { decodeNato, encodeNato } from './nato.ts';
 
-export type CodecId = 'base64' | 'base64url' | 'url' | 'html-entities' | 'binary' | 'unicode-escape';
+export type CodecId = 'base64' | 'base64url' | 'url' | 'html-entities' | 'binary' | 'unicode-escape' | 'nato';
 
 const encoder = new TextEncoder();
 // ignoreBOM keeps a leading U+FEFF in the output; the default would silently strip it and break round trips.
@@ -103,6 +104,8 @@ export function encodeText(codec: CodecId, text: string): string {
       return encodeBinary(text);
     case 'unicode-escape':
       return encodeUnicodeEscape(text);
+    case 'nato':
+      return encodeNato(text);
   }
 }
 
@@ -119,5 +122,7 @@ export function decodeText(codec: CodecId, text: string): string {
       return decodeBinary(text);
     case 'unicode-escape':
       return decodeUnicodeEscape(text);
+    case 'nato':
+      return decodeNato(text);
   }
 }

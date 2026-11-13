@@ -80,7 +80,7 @@ describe('round trip', () => {
     );
   });
 
-  it('covers all six codecs', () => {
+  it('covers all six lossless codecs', () => {
     for (const c of codecs) {
       fc.assert(
         fc.property(fc.string({ unit: 'binary' }), (s) => decodeText(c, encodeText(c, s)) === s),
@@ -89,5 +89,39 @@ describe('round trip', () => {
         },
       );
     }
+  });
+});
+
+describe('nato', () => {
+  it('encodes letters, digits and spaces to code words and keeps other characters', () => {
+    expect(encodeText('nato', 'Hi 5!')).toBe('Hotel India (space) Five !');
+    expect(encodeText('nato', 'ajx')).toBe('Alfa Juliett X-ray');
+    expect(encodeText('nato', 'a \n b')).toBe('Alfa (space) Bravo');
+    expect(encodeText('nato', '')).toBe('');
+    expect(encodeText('nato', 'é')).toBe('é');
+    expect(encodeText('nato', 'ı')).toBe('ı');
+  });
+
+  it('decodes case-insensitively, accepts spelling variants and keeps unknown words', () => {
+    expect(decodeText('nato', 'Hotel India (space) Five !')).toBe('HI 5!');
+    expect(decodeText('nato', 'alpha  JULIET xray')).toBe('AJX');
+    expect(decodeText('nato', 'Hotel hello')).toBe('Hhello');
+  });
+
+  it('refuses output that would be too large, without echoing the input', () => {
+    expect(() => encodeText('nato', 'w'.repeat(700_000))).toThrow(
+      expect.objectContaining({ code: 'output-too-large' }),
+    );
+    expect(encodeText('nato', 'w'.repeat(1000))).toHaveLength(1000 * 8 - 1);
+  });
+
+  it('round-trips upper-case letters, digits, punctuation and single spaces', () => {
+    const word = fc.stringMatching(/^[A-Z0-9!?.,-]{1,8}$/);
+    fc.assert(
+      fc.property(fc.array(word, { maxLength: 6 }), (words) => {
+        const s = words.join(' ');
+        return decodeText('nato', encodeText('nato', s)) === s;
+      }),
+    );
   });
 });
