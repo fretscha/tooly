@@ -4,7 +4,7 @@ import { getCookie } from 'hono/cookie';
 import type { AppEnv } from '../app.ts';
 import type { Config } from '../config.ts';
 import { problem } from '../problem.ts';
-import { aliasLocation } from './aliases.ts';
+import { PREFIXED_LOCALES, aliasLocation } from './aliases.ts';
 import { publicConfig, type Asset } from './assets.ts';
 
 export interface StaticDeps {
@@ -88,9 +88,16 @@ export function mountStatic(base: Hono<AppEnv>, d: StaticDeps): void {
     const path = safePath(rest);
     if (path === null) return notFound(c);
 
-    const segment = path.slice(1).replace(/\.html$/, '');
-    if (segment !== '' && !segment.includes('/')) {
-      const location = aliasLocation(registry, config.basePath, segment);
+    const segments = path
+      .slice(1)
+      .replace(/\.html$/, '')
+      .split('/');
+    const [first = '', second] = segments;
+    const locale = PREFIXED_LOCALES.find((l) => l === first);
+    const aliasSlug =
+      segments.length === 1 ? first : segments.length === 2 && locale !== undefined ? second : undefined;
+    if (aliasSlug) {
+      const location = aliasLocation(registry, config.basePath, aliasSlug, segments.length === 2 ? locale : undefined);
       if (location !== undefined) return c.redirect(location, 308);
     }
 

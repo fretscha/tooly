@@ -35,6 +35,16 @@ describe('brief examples', () => {
     expect(r.headers.get('location')).toBe('/tools/format?mode=convert&from=json&to=yaml');
   });
 
+  it('redirects legacy alias slugs under the German prefix to the German tool page', async () => {
+    const r = await (await appAt('/tools')).request('/tools/de/json-to-yaml-converter');
+    expect(r.status).toBe(308);
+    expect(r.headers.get('location')).toBe('/tools/de/format?mode=convert&from=json&to=yaml');
+    expect((await (await appAt('')).request('/de/jwt-parser')).headers.get('location')).toBe('/de/jwt?mode=decode');
+    // Only real locale prefixes: any other first segment is a plain path, not an alias.
+    expect((await (await appAt('')).request('/fr/json-to-yaml-converter')).status).toBe(404);
+    expect((await (await appAt('')).request('/de/nope')).status).toBe(404);
+  });
+
   it('serves hashed assets as immutable javascript', async () => {
     const app = await appAt('');
     expect((await app.request('/_astro/a.js')).headers.get('cache-control')).toContain('immutable');
