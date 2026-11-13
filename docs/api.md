@@ -252,7 +252,7 @@ curl -s $B/api/v1/openapi.json | head -c 300
 ```
 
 ```text
-{"openapi":"3.1.0","info":{"title":"Tooly API","version":"0.0.0","description":"Every Tooly tool mode as a JSON (or binary) HTTP call.","license":{"name":"MIT","identifier":"MIT"}},"tags":[{"name":"Codec","description":"Encode and decode text as Base64, Base64URL, URL, HTML entities, binary, Unico
+{"openapi":"3.1.0","info":{"title":"Tooly API","version":"0.0.0","description":"Every Tooly tool mode as a JSON (or binary) HTTP call.","license":{"name":"MIT","identifier":"MIT"}},"tags":[{"name":"Codec","description":"Encode and decode text as Base64, Base64URL, URL, HTML entities, binary or Unico
 ```
 
 The routes in this build (server modes excluded, as `SERVER_TOOLS` was off):
