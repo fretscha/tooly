@@ -254,17 +254,63 @@ describe('XML character references', () => {
     }
   });
 
-  it('accepts references to allowed characters, and leaves comments and CDATA alone', () => {
-    const xml = '<a>&#9;&#10;&#13;&#32;&#xD7FF;&#xE000;&#xFFFD;&#x10000;&#x10FFFF;</a>';
-    expect(validateFormat('xml', xml).valid).toBe(true);
-    expect(validateFormat('xml', '<a><!-- &#0; --><![CDATA[&#x1;]]></a>').valid).toBe(true);
+  it.each([
+    ['a comment marker inside attribute values', '<a k="<!--">&#0;<b k="-->"/></a>'],
+    ['a CDATA marker inside attribute values', '<a k="<![CDATA[">&#0;<b k="]]>"/></a>'],
+    ['comment markers inside processing instructions', '<a><?pi <!-- ?>&#0;<?pi --> ?></a>'],
+    ['a reference after a comment', '<a><!-- c -->&#x1;</a>'],
+    ['a reference after CDATA', '<a><![CDATA[x]]>&#x1;</a>'],
+    ['a reference in a nested attribute', '<a><b><c k="&#xD800;"/></b></a>'],
+  ])('refuses a forbidden reference that hides behind %s', (_n, xml) => {
+    expect(() => conv('xml', 'json', xml)).toThrow(failure('invalid-xml'));
+    expect(() => conv('xml', 'xml', xml)).toThrow(failure('invalid-xml'));
+    expect(validateFormat('xml', xml).valid).toBe(false);
   });
 
-  it('reports the position of the reference without echoing it', () => {
+  it('accepts references to allowed characters in text and attributes', () => {
+    const refs = '&#x9; &#xA; &#xD; &#x10FFFF; &#65; &#x41; &#32;';
+    for (const xml of [`<a>${refs}</a>`, `<a k="${refs}"/>`, '<a>&#xD7FF;&#xE000;&#xFFFD;&#x10000;</a>']) {
+      expect(validateFormat('xml', xml)).toEqual({ valid: true, errors: [] });
+      expect(() => conv('xml', 'json', xml)).not.toThrow();
+      expect(() => conv('xml', 'xml', xml)).not.toThrow();
+    }
+  });
+
+  it('leaves comments, CDATA and processing instructions alone: their content is literal', () => {
+    for (const xml of [
+      '<a><!-- &#0; --><![CDATA[&#x1;]]></a>',
+      '<?pi &#0;?><a/>',
+      '<a><?pi &#x1; ?></a>',
+      '<?xml-stylesheet href="&#0;"?><a/>',
+    ]) {
+      expect(validateFormat('xml', xml)).toEqual({ valid: true, errors: [] });
+    }
+  });
+
+  it('reports the refusal without a position and without echoing the reference', () => {
     const result = validateFormat('xml', '<a>\n  &#x1;</a>');
-    expect(result.errors[0]).toMatchObject({ line: 2, column: 3 });
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]?.message).toMatch(/character reference/i);
     expect(result.errors[0]?.message).not.toContain('x1');
   });
+
+  it('stays linear on markers that used to make the scan quadratic', () => {
+    // 256 KB each; the old scan took about 8 s. The generous timeout only guards against a regression to that.
+    const hostile = [
+      `<a k="${'<!--'.repeat(64_000)}"/>`,
+      `<a k="${'<![CDATA['.repeat(28_000)}"/>`,
+      `<a>${'&#1'.repeat(80_000)}</a>`,
+      `<a>${'&#x'.repeat(80_000)};</a>`,
+    ];
+    for (const xml of hostile) {
+      validateFormat('xml', xml);
+      try {
+        conv('xml', 'json', xml);
+      } catch {
+        // Refusing is fine; only the time matters.
+      }
+    }
+  }, 3000);
 });
 
 describe('XML parser failures', () => {

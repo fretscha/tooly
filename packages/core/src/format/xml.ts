@@ -24,8 +24,8 @@ import {
  *   decoding parser is configured with entity limits (ENTITY_LIMITS) so that, were the check bypassed, a declared
  *   entity of more than one character, a second entity or a second expansion is refused; a single one-character
  *   entity can still expand once (accepted, pinned by a test). The order-preserving parser never decodes.
- * - Character references to characters XML forbids (&#x0;, &#xD800;, &#x110000;) are refused on their syntax; the
- *   library would silently drop or accept them.
+ * - Character references to characters XML forbids (&#x0;, &#xD800;, &#x110000;) are refused after parsing,
+ *   from the order-preserving tree's text and attribute values; the library would silently drop or accept them.
  * - Nesting beyond MAX_DEPTH is refused by the parser itself (`maxNestedTags`) before it builds the tree.
  * - Element names that name an Object.prototype member are refused in both directions instead of being renamed by
  *   the library; attribute names carry the `@_` prefix and so cannot collide.
@@ -152,9 +152,6 @@ const SYNTAX_MESSAGES: Record<string, string> = {
   InvalidTag: 'Invalid or mismatched tag',
 };
 
-// Comments and CDATA hold their text literally, so only references outside them are checked.
-const CHAR_REFERENCES = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|&#(?:x([0-9a-fA-F]+)|([0-9]+));/g;
-
 /** XML 1.0 Char: tab, LF, CR, U+0020-U+D7FF, U+E000-U+FFFD and U+10000-U+10FFFF. */
 function isXmlChar(code: number): boolean {
   return (
@@ -167,24 +164,61 @@ function isXmlChar(code: number): boolean {
   );
 }
 
+function isDigit(code: number, hex: boolean): boolean {
+  return (code >= 0x30 && code <= 0x39) || (hex && ((code >= 0x41 && code <= 0x46) || (code >= 0x61 && code <= 0x66)));
+}
+
 /**
- * The library drops references such as &#x0; or &#xD800; and accepts &#x110000;, so the references are checked on
- * their syntax here: a bounded scan over `&#...;` tokens, not a parser. It runs after the validator, which guarantees
- * that the comments and CDATA sections skipped over are closed.
+ * True when `value` holds a `&#...;` reference to a character XML forbids. One pass: every digit run is consumed once,
+ * and a run longer than eight digits is beyond U+10FFFF without being parsed.
  */
-function checkCharReferences(text: string): Diagnostic | undefined {
-  for (const match of text.matchAll(CHAR_REFERENCES)) {
-    const [, hex, decimal] = match;
-    if (hex === undefined && decimal === undefined) {
-      continue;
+function hasForbiddenReference(value: string): boolean {
+  for (let at = value.indexOf('&#'); at !== -1;) {
+    let end = at + 2;
+    const hex = value.charCodeAt(end) === 0x78;
+    if (hex) {
+      end++;
     }
-    const code = hex === undefined ? Number.parseInt(decimal ?? '', 10) : Number.parseInt(hex, 16);
-    if (!isXmlChar(code)) {
-      const { line, column } = lineAndColumn(text, match.index);
-      return diagnostic('Character reference to a character that XML does not allow', line, column);
+    const start = end;
+    while (end < value.length && isDigit(value.charCodeAt(end), hex)) {
+      end++;
     }
+    if (end > start && value.charCodeAt(end) === 0x3b) {
+      const code = end - start > 8 ? Number.POSITIVE_INFINITY : Number.parseInt(value.slice(start, end), hex ? 16 : 10);
+      if (!isXmlChar(code)) {
+        return true;
+      }
+    }
+    at = value.indexOf('&#', end);
   }
-  return undefined;
+  return false;
+}
+
+/**
+ * The library drops references such as &#x0; or &#xD800; and accepts &#x110000;. The order-preserving parser keeps
+ * references as written and has already told text and attribute values apart from comments, CDATA and processing
+ * instructions, whose content is literal, so only those two are checked, each string once. The tree has no source
+ * positions, so the error has none either.
+ */
+function checkCharReferences(nodes: XmlNode[]): Diagnostic | undefined {
+  const forbidden = (value: unknown): boolean => typeof value === 'string' && hasForbiddenReference(value);
+  const walk = (list: XmlNode[]): boolean =>
+    list.some((node) => {
+      const tag = tagOf(node);
+      if (tag === TEXT_KEY) {
+        return forbidden(node[TEXT_KEY]);
+      }
+      if (tag.startsWith('?') || tag === '#comment' || tag === '#cdata') {
+        return false;
+      }
+      const attributes = node[ATTRS_KEY];
+      if (attributes !== null && typeof attributes === 'object' && Object.values(attributes).some(forbidden)) {
+        return true;
+      }
+      const children = node[tag];
+      return Array.isArray(children) && walk(children as XmlNode[]);
+    });
+  return walk(nodes) ? diagnostic('Character reference to a character that XML does not allow') : undefined;
 }
 
 /** The validator's own messages quote tag and attribute names from the input, so only its code and position are used. */
@@ -197,7 +231,7 @@ function checkSyntax(text: string): Diagnostic | undefined {
   // eslint-disable-next-line @typescript-eslint/no-deprecated
   const result = XMLValidator.validate(text);
   if (result === true) {
-    return checkCharReferences(text);
+    return undefined;
   }
   return diagnostic(SYNTAX_MESSAGES[result.err.code] ?? 'Invalid XML', result.err.line, result.err.col);
 }
@@ -247,6 +281,7 @@ const ONE_ROOT = 'An XML document needs exactly one root element';
  * The parsing layer on its own, without the pre-check and validator, so a test can show that the library's limits
  * hold if those were bypassed. Never throws for bad input.
  */
+// Skips the pre-check, the validator and the character reference check; exported for tests only.
 export function parseXmlTree(text: string): { value: unknown } | { error: Diagnostic } {
   try {
     const parsed = new XMLParser(parserOptions(false)).parse(text) as unknown;
@@ -261,6 +296,7 @@ export function parseXmlTree(text: string): { value: unknown } | { error: Diagno
   }
 }
 
+// Skips the pre-check, the validator and the character reference check; exported for tests only.
 export function parseXmlOrderedTree(text: string): { nodes: XmlNode[] } | { error: Diagnostic } {
   try {
     const nodes = new XMLParser(parserOptions(true)).parse(text) as XmlNode[];
@@ -276,7 +312,21 @@ export function parseXmlOrderedTree(text: string): { nodes: XmlNode[] } | { erro
 
 /** Never throws for bad input. The tree is Maps, lists and strings, as the other readers return it. */
 export function readXml(text: string): { value: unknown } | { error: Diagnostic } {
-  return checkSyntax(text) ? { error: checkSyntax(text) as Diagnostic } : parseXmlTree(text);
+  const problem = checkSyntax(text);
+  if (problem) {
+    return { error: problem };
+  }
+  const tree = parseXmlTree(text);
+  if ('error' in tree) {
+    return tree;
+  }
+  // The decoded tree has lost the references, so the check reads the raw one.
+  const raw = parseXmlOrderedTree(text);
+  if ('error' in raw) {
+    return raw;
+  }
+  const forbidden = checkCharReferences(raw.nodes);
+  return forbidden ? { error: forbidden } : tree;
 }
 
 export function parseXml(text: string): unknown {
@@ -290,7 +340,15 @@ export function parseXml(text: string): unknown {
 /** The order-preserving form, for formatting. Never throws for bad input. */
 export function readXmlOrdered(text: string): { nodes: XmlNode[] } | { error: Diagnostic } {
   const problem = checkSyntax(text);
-  return problem ? { error: problem } : parseXmlOrderedTree(text);
+  if (problem) {
+    return { error: problem };
+  }
+  const tree = parseXmlOrderedTree(text);
+  if ('error' in tree) {
+    return tree;
+  }
+  const forbidden = checkCharReferences(tree.nodes);
+  return forbidden ? { error: forbidden } : tree;
 }
 
 function tagOf(node: XmlNode): string {
