@@ -20,7 +20,8 @@
     "openapi:write": "node scripts/write-openapi.ts",
     "vendor:scalar": "node scripts/vendor-scalar.ts",
     "licenses:check": "node scripts/check-licenses.ts",
-    "pins:check": "node scripts/check-exact-pins.ts"
+    "pins:check": "node scripts/check-exact-pins.ts",
+    "dockerfile:check": "node scripts/check-dockerfile-pins.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
