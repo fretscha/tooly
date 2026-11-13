@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { errorText } from './errorText.ts';
+import { errorText, fieldErrorText } from './errorText.ts';
 import { formatSize } from './formatSize.ts';
 
 describe('errorText', () => {
@@ -31,5 +31,22 @@ describe('formatSize', () => {
     expect(formatSize(512, 'en')).toBe('512 bytes');
     expect(formatSize(1_048_576, 'en')).toBe('1 MiB');
     expect(formatSize(1536, 'de')).toBe('1,5 KiB');
+  });
+});
+
+describe('fieldErrorText', () => {
+  const base = { ok: false, code: 'invalid-input', message: 'expected value <=8', field: 'n' } as const;
+
+  it('words a validation failure from its rule in the active locale', () => {
+    expect(fieldErrorText({ ...base, rule: 'value', expected: '<=8' }, 'n', 'de')).toBe('Erwarteter Wert: <=8');
+    expect(fieldErrorText({ ...base, rule: 'value', expected: '<=8' }, 'n', 'en')).toBe('Expected value: <=8');
+    expect(fieldErrorText({ ...base, rule: 'required' }, 'n', 'de')).toBe('Dieses Feld ist erforderlich.');
+  });
+
+  it('falls back to the message without a rule, and shows a custom message as is', () => {
+    expect(fieldErrorText(base, 'n', 'de')).toBe('Ungültiger Wert. expected value <=8');
+    expect(fieldErrorText({ ...base, rule: 'custom', message: 'Too big.' }, 'n', 'de')).toBe(
+      'Ungültiger Wert. Too big.',
+    );
   });
 });

@@ -31,20 +31,43 @@ export function issueField(issue: Issue): string | undefined {
   return v.getDotPath(issue) ?? undefined;
 }
 
+export type IssueRule = 'required' | 'type' | 'one-of' | 'length' | 'value' | 'format' | 'custom';
+
+/** `rule` and `expected` let a UI word the failure in its own language; `message` is the English wording. */
+export interface IssueSummary {
+  rule: IssueRule;
+  expected?: string;
+  message: string;
+}
+
 /**
- * Message for one issue, from structured data only. `allowed` lists a picklist's values in plain words when the
- * caller has them (the CLI does); without it the schema's own expectation is shown (`("base64" | "url")`).
+ * Structured description of one issue, from the schema only. `allowed` lists a picklist's values in plain words when
+ * the caller has them (the CLI does); without it the schema's own expectation is shown (`("base64" | "url")`).
+ * `expected` never contains anything from the received input.
  */
-export function describeIssue(issue: Issue, allowed?: readonly string[]): string {
-  if (issue.kind === 'schema' && issue.input === undefined) return 'is required';
-  if (issue.type === 'picklist' && allowed) return `expected one of ${allowed.join(', ')}`;
+export function summarizeIssue(issue: Issue, allowed?: readonly string[]): IssueSummary {
+  if (issue.kind === 'schema' && issue.input === undefined) return { rule: 'required', message: 'is required' };
+  if (issue.type === 'picklist') {
+    const expected = allowed ? allowed.join(', ') : (issue.expected ?? undefined);
+    const message = allowed
+      ? `expected one of ${allowed.join(', ')}`
+      : `expected ${issue.expected ?? 'a different value'}`;
+    return expected === undefined ? { rule: 'one-of', message } : { rule: 'one-of', expected, message };
+  }
   if (issue.kind === 'schema') {
-    return `expected ${SCHEMA_NOUNS[issue.type] ?? issue.expected ?? 'a different value'}`;
+    const expected = SCHEMA_NOUNS[issue.type] ?? issue.expected ?? 'a different value';
+    return { rule: 'type', expected, message: `expected ${expected}` };
   }
   if (issue.kind === 'validation' && issue.expected !== null) {
-    if (issue.type.endsWith('length') || issue.type === 'length') return `expected length ${issue.expected}`;
-    if (issue.type.endsWith('value') || issue.type === 'value') return `expected value ${issue.expected}`;
-    return `expected ${issue.expected}`;
+    const { expected } = issue;
+    if (issue.type.endsWith('length')) return { rule: 'length', expected, message: `expected length ${expected}` };
+    if (issue.type.endsWith('value')) return { rule: 'value', expected, message: `expected value ${expected}` };
+    return { rule: 'format', expected, message: `expected ${expected}` };
   }
-  return authorMessage(issue) ?? 'invalid value';
+  return { rule: 'custom', message: authorMessage(issue) ?? 'invalid value' };
+}
+
+/** Message for one issue, from structured data only. */
+export function describeIssue(issue: Issue, allowed?: readonly string[]): string {
+  return summarizeIssue(issue, allowed).message;
 }

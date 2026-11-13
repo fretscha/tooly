@@ -1,3 +1,4 @@
+import type { IssueRule } from '@tooly/tools/issues';
 import { url } from './config.ts';
 import { logWarning } from './log.ts';
 import { failure, type RunFailure, type RunResult } from './runResult.ts';
@@ -25,6 +26,8 @@ const FIXED: Record<string, string> = {
   network: 'The server could not be reached.',
   superseded: 'A newer request replaced this one.',
 };
+
+const RULES: readonly IssueRule[] = ['required', 'type', 'one-of', 'length', 'value', 'format', 'custom'];
 
 const fixed = (code: string): RunFailure => failure(code, FIXED[code] ?? code);
 
@@ -89,7 +92,11 @@ function fromProblem(response: Response, problem: Record<string, unknown>): RunF
     case 'validation': {
       const errors = Array.isArray(problem['errors']) ? (problem['errors'] as unknown[]) : [];
       const first = (errors[0] ?? {}) as Record<string, unknown>;
-      return failure('invalid-input', str(first['message']) ?? str(problem['detail']) ?? '', str(first['field']));
+      const rule = RULES.find((known) => known === first['rule']);
+      return failure('invalid-input', str(first['message']) ?? str(problem['detail']) ?? '', str(first['field']), {
+        rule,
+        expected: str(first['expected']),
+      });
     }
     case 'rate-limited': {
       const seconds = retryAfterSeconds(response);

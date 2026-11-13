@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { bytes } from './contract.ts';
-import { describeIssue, issueField } from './issues.ts';
+import { describeIssue, issueField, summarizeIssue } from './issues.ts';
 
 const MARKER = 'MARKER-91c2';
 
@@ -79,5 +79,52 @@ describe('describeIssue', () => {
     const [issue] = result.issues ?? [];
     expect(issue && issueField(issue)).toBeUndefined();
     expect(issue && describeIssue(issue)).toBe('expected an object');
+  });
+});
+
+describe('summarizeIssue', () => {
+  const rules = v.object({
+    n: v.pipe(v.number(), v.maxValue(8)),
+    c: v.picklist(['a', 'b']),
+    t: v.pipe(v.string(), v.maxLength(3)),
+    r: v.pipe(v.string(), v.regex(/^a+$/)),
+  });
+  const base = { n: 1, c: 'a', t: '', r: 'a' };
+  const first = (input: unknown, allowed?: readonly string[]) => {
+    const issue = v.safeParse(rules, input).issues?.[0];
+    if (!issue) throw new Error('expected a validation failure');
+    return summarizeIssue(issue, allowed);
+  };
+
+  it('classifies the rule and the schema-side expectation', () => {
+    expect(first({ ...base, n: undefined })).toMatchObject({ rule: 'required' });
+    expect(first({ ...base, n: 'x' })).toMatchObject({ rule: 'type', expected: 'a number' });
+    expect(first({ ...base, n: 9 })).toMatchObject({ rule: 'value', expected: '<=8' });
+    expect(first({ ...base, c: 'z' })).toMatchObject({ rule: 'one-of', expected: '("a" | "b")' });
+    expect(first({ ...base, c: 'z' }, ['a', 'b'])).toMatchObject({ rule: 'one-of', expected: 'a, b' });
+    expect(first({ ...base, t: 'toolong' })).toMatchObject({ rule: 'length', expected: '<=3' });
+    expect(first({ ...base, r: 'b' })).toMatchObject({ rule: 'format', expected: '/^a+$/' });
+  });
+
+  it('reports a custom check without an expectation', () => {
+    const issue = v.safeParse(
+      v.pipe(
+        v.string(),
+        v.check(() => false),
+      ),
+      'x',
+    ).issues?.[0];
+    expect(issue && summarizeIssue(issue)).toEqual({ rule: 'custom', message: 'invalid value' });
+  });
+
+  it('never contains the received value', () => {
+    for (const input of [
+      { ...base, t: MARKER },
+      { ...base, n: MARKER },
+      { ...base, c: MARKER },
+      { ...base, r: MARKER },
+    ]) {
+      expect(JSON.stringify(first(input))).not.toContain(MARKER);
+    }
   });
 });

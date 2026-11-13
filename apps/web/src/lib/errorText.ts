@@ -2,6 +2,29 @@ import { m } from '../paraglide/messages.js';
 import type { Locale } from './locale.ts';
 import type { RunFailure } from './runResult.ts';
 
+type Options = { locale: Locale };
+
+/** Localized wording of a validation failure from its rule; undefined when the failure carries none (custom text). */
+function ruleText(error: RunFailure, options: Options): string | undefined {
+  const expected = error.expected ?? '';
+  switch (error.rule) {
+    case 'required':
+      return m.error_rule_required({}, options);
+    case 'type':
+      return m.error_rule_type({ expected }, options);
+    case 'one-of':
+      return m.error_rule_one_of({ expected }, options);
+    case 'length':
+      return m.error_rule_length({ expected }, options);
+    case 'value':
+      return m.error_rule_value({ expected }, options);
+    case 'format':
+      return m.error_rule_format({ expected }, options);
+    default:
+      return undefined;
+  }
+}
+
 /**
  * Text shown for a failed run. Transport and server conditions get localized fixed text (nothing a server says is
  * shown for them); tool errors and validation messages are the tool's own words, rendered as text by the caller.
@@ -10,7 +33,7 @@ export function errorText(error: RunFailure, locale: Locale): string {
   const options = { locale };
   switch (error.code) {
     case 'invalid-input':
-      return m.error_invalid_input({ detail: error.message }, options);
+      return ruleText(error, options) ?? m.error_invalid_input({ detail: error.message }, options);
     case 'invalid-request':
       return m.error_invalid_request({}, options);
     case 'timeout':

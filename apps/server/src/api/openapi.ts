@@ -52,7 +52,16 @@ const PROBLEM_SCHEMA: JsonObject = {
       items: {
         type: 'object',
         required: ['field', 'message'],
-        properties: { field: { type: 'string' }, message: { type: 'string' } },
+        properties: {
+          field: { type: 'string' },
+          message: { type: 'string' },
+          rule: {
+            type: 'string',
+            enum: ['required', 'type', 'one-of', 'length', 'value', 'format', 'custom'],
+            description: 'Which kind of check failed, for clients that word the message themselves.',
+          },
+          expected: { type: 'string', description: 'What the schema expects, never the received value.' },
+        },
       },
     },
     code: { type: 'string', description: "The tool's own stable error code (status 422)." },

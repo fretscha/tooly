@@ -1,4 +1,4 @@
-import { describeIssue, issueField } from '@tooly/tools/issues';
+import { issueField, summarizeIssue } from '@tooly/tools/issues';
 import * as v from 'valibot';
 import { failure, type RunFailure } from './runResult.ts';
 
@@ -7,5 +7,6 @@ export function validateInput(schema: v.GenericSchema, raw: unknown): { ok: true
   const result = v.safeParse(schema, raw);
   if (result.success) return { ok: true, value: result.output };
   const [issue] = result.issues;
-  return failure('invalid-input', describeIssue(issue), issueField(issue));
+  const { rule, expected, message } = summarizeIssue(issue);
+  return failure('invalid-input', message, issueField(issue), { rule, expected });
 }

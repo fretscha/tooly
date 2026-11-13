@@ -1,5 +1,5 @@
 import { ToolError } from '@tooly/core';
-import { describeIssue, issueField, type Deps, type ModeDef, type ToolDef } from '@tooly/tools';
+import { issueField, summarizeIssue, type IssueRule, type Deps, type ModeDef, type ToolDef } from '@tooly/tools';
 import * as v from 'valibot';
 import { BusyError, type WorkerPool } from '../worker/pool.ts';
 import { truncateText } from './text.ts';
@@ -12,6 +12,9 @@ const MAX_MESSAGE_LENGTH = 200;
 export interface FieldError {
   field: string;
   message: string;
+  /** Lets a client word the failure in its own language; the message stays the English fallback. */
+  rule?: IssueRule;
+  expected?: string;
 }
 
 export class ValidationError extends Error {
@@ -77,10 +80,15 @@ export function parseInput(mode: ModeDef, rawInput: unknown): unknown {
   const result = v.safeParse(mode.input, rawInput);
   if (result.success) return result.output;
   throw new ValidationError(
-    result.issues.slice(0, MAX_ISSUES).map((issue) => ({
-      field: issueField(issue) ?? '',
-      message: truncateText(describeIssue(issue), MAX_MESSAGE_LENGTH),
-    })),
+    result.issues.slice(0, MAX_ISSUES).map((issue) => {
+      const { rule, expected, message } = summarizeIssue(issue);
+      return {
+        field: issueField(issue) ?? '',
+        message: truncateText(message, MAX_MESSAGE_LENGTH),
+        rule,
+        ...(expected === undefined ? {} : { expected: truncateText(expected, MAX_MESSAGE_LENGTH) }),
+      };
+    }),
   );
 }
 

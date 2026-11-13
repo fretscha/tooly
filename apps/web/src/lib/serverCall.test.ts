@@ -78,6 +78,22 @@ describe('serverCall outcome mapping', () => {
     });
   });
 
+  it('validation problem copies rule and expected into the failure, ignoring an unknown rule', async () => {
+    const send = async (entry: Record<string, unknown>) => {
+      mockFetch(problem(400, { type: 'urn:tooly:problem:validation', title: 't', detail: 'd', errors: [entry] }));
+      return serverCall('dns-lookup', 'lookup', {});
+    };
+    expect(await send({ field: 'n', message: 'expected value <=8', rule: 'value', expected: '<=8' })).toEqual({
+      ok: false,
+      code: 'invalid-input',
+      message: 'expected value <=8',
+      field: 'n',
+      rule: 'value',
+      expected: '<=8',
+    });
+    expect(await send({ field: 'n', message: 'm', rule: 'bogus' })).not.toHaveProperty('rule');
+  });
+
   it('tool-error problem → the tool code, its detail and field', async () => {
     mockFetch(
       problem(422, {

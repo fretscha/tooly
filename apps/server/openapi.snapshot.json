@@ -2105,6 +2105,23 @@
                 },
                 "message": {
                   "type": "string"
+                },
+                "rule": {
+                  "type": "string",
+                  "enum": [
+                    "required",
+                    "type",
+                    "one-of",
+                    "length",
+                    "value",
+                    "format",
+                    "custom"
+                  ],
+                  "description": "Which kind of check failed, for clients that word the message themselves."
+                },
+                "expected": {
+                  "type": "string",
+                  "description": "What the schema expects, never the received value."
                 }
               }
             }

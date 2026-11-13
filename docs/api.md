@@ -178,11 +178,14 @@ HTTP/1.1 400 Bad Request
 content-type: application/problem+json
 ...
 
-{"errors":[{"field":"codec","message":"expected (\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\")"}],"type":"urn:tooly:problem:validation","title":"Invalid input","status":400,"detail":"The input is invalid."}
+{"errors":[{"field":"codec","message":"expected (\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\")","rule":"one-of","expected":"(\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\")"}],"type":"urn:tooly:problem:validation","title":"Invalid input","status":400,"detail":"The input is invalid."}
 ```
 
 A message names what the schema expected and never the value received, on every mode: a request can carry a key
 or a megabyte of text in any field. The CLI and the web app word the same failure the same way.
+
+Each entry also carries `rule` (`required`, `type`, `one-of`, `length`, `value`, `format` or `custom`) and, where the
+schema states one, `expected`, so a client can word the failure in its own language. `message` stays the English text.
 
 **422 `tool-error`**: the input has the right shape but the tool cannot process it. `code` is the tool's stable error
 code, and `field` names the field when there is one:

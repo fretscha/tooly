@@ -31,6 +31,7 @@ describe('tool API', () => {
     const body = (await bad.json()) as Problem;
     expect(body.type).toBe('urn:tooly:problem:validation');
     expect((body.errors?.[0] as { field: string }).field).toBe('codec');
+    expect(body.errors?.[0]).toMatchObject({ rule: 'one-of' });
     expect((await post('/api/v1/codec/decode', { codec: 'base64', text: 'a$b' })).status).toBe(422);
     expect((await post('/api/v1/nope/x', {})).status).toBe(404);
   });

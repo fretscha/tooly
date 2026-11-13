@@ -1,3 +1,5 @@
+import type { IssueRule } from '@tooly/tools/issues';
+
 /**
  * The one result shape every tool run resolves to, whether it ran in the worker, inline or on the server. Runs
  * never throw: a UI only has to render `ok` or a failure.
@@ -16,6 +18,9 @@ export interface RunFailure {
   code: string;
   message: string;
   field?: string;
+  /** Which check failed and what it expected (validation failures), so the UI can word it in its own language. */
+  rule?: IssueRule;
+  expected?: string;
   /** Seconds, for `rate-limited`. */
   retryAfter?: number;
 }
@@ -37,6 +42,18 @@ export const TRANSPORT_CODES = [
   'server-error',
 ] as const;
 
-export function failure(code: string, message: string, field?: string): RunFailure {
-  return field === undefined ? { ok: false, code, message } : { ok: false, code, message, field };
+export function failure(
+  code: string,
+  message: string,
+  field?: string,
+  detail?: { rule?: IssueRule | undefined; expected?: string | undefined },
+): RunFailure {
+  return {
+    ok: false,
+    code,
+    message,
+    ...(field === undefined ? {} : { field }),
+    ...(detail?.rule === undefined ? {} : { rule: detail.rule }),
+    ...(detail?.expected === undefined ? {} : { expected: detail.expected }),
+  };
 }

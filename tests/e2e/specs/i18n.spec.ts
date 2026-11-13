@@ -59,4 +59,13 @@ test.describe('internationalisation', () => {
       }
     });
   }
+
+  test('a validation failure is worded in German next to its field', async ({ page, site }) => {
+    await site.gotoTool('id', {}, { locale: 'de' });
+    await page.locator('#id-count').fill('5000');
+    await page.getByRole('button', { name: de('id_generate'), exact: true }).click();
+    await expect(page.locator('#id-count-error')).toHaveText(
+      message('de', 'error_rule_value').replace('{expected}', '<=1000'),
+    );
+  });
 });
