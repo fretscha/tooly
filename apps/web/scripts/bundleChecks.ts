@@ -1,0 +1,53 @@
+/**
+ * Pure checks over the built JS chunks (paths like `_astro/x.js` mapped to their code), used by check-build.ts.
+ * They read minified Vite output, so the patterns match its shapes: `from"./x.js"`, `import"./x.js"` and
+ * dynamic `import(\`./x.js\`)`.
+ */
+
+const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*["'`]\.\/([^"'`]+\.js)["'`]/g;
+// A loader entry of the TOOL_UIS map: `codec:()=>M(()=>import(\`./UI.x.js\`)` or `"file-base64":()=>…`.
+const TOOL_UI_LOADER = /(?:"([a-z0-9-]+)"|([a-z0-9]+)):\(\)=>[\w$]+\(\(\)=>import\(`\.\/(UI\.[\w-]+\.js)`\)/g;
+
+/** Every chunk the entries import, statically or dynamically, transitively (the entries included). */
+export function reachableChunks(entries: string[], chunks: ReadonlyMap<string, string>): Set<string> {
+  const seen = new Set<string>();
+  const queue = [...entries];
+  while (queue.length > 0) {
+    const file = queue.pop() as string;
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const [, imported] of (chunks.get(file) ?? '').matchAll(RELATIVE_IMPORT))
+      if (imported) queue.push(`_astro/${imported}`);
+  }
+  return seen;
+}
+
+/**
+ * Problems for each library whose marker appears in a chunk outside `allowed`, or nowhere at all. Libraries belong
+ * to the worker: a copy anywhere else is a second download of the same code.
+ */
+export function librariesOutside(
+  markers: Record<string, string>,
+  chunks: ReadonlyMap<string, string>,
+  allowed: ReadonlySet<string>,
+): string[] {
+  const problems: string[] = [];
+  for (const [name, marker] of Object.entries(markers)) {
+    const carriers = [...chunks].filter(([, code]) => code.includes(marker)).map(([file]) => file);
+    if (carriers.length === 0) problems.push(`${name} was not found in any chunk (marker changed?)`);
+    for (const file of carriers)
+      if (!allowed.has(file)) problems.push(`${name} is in ${file}, which the worker entry does not reach`);
+  }
+  return problems;
+}
+
+/** Tool slug to the UI chunk its loader imports, read from the TOOL_UIS map in whichever chunk holds it. */
+export function toolUiChunks(chunks: ReadonlyMap<string, string>): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const code of chunks.values())
+    for (const [, quoted, bare, file] of code.matchAll(TOOL_UI_LOADER)) {
+      const slug = quoted ?? bare;
+      if (slug && file) result.set(slug, `_astro/${file}`);
+    }
+  return result;
+}

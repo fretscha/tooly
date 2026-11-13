@@ -60,12 +60,44 @@ export interface ToolDef {
   modes: ModeDef[];
 }
 
+/**
+ * A mode without its implementation: schemas and metadata only. The browser's main thread works from specs, so a
+ * tool's libraries load once, in the worker, instead of a second time with the UI.
+ */
+export type ModeSpec<I = unknown, O = unknown> = Omit<ModeDef<I, O>, 'run'>;
+
+export interface ToolSpec extends Omit<ToolDef, 'modes'> {
+  modes: ModeSpec[];
+}
+
 export function defineMode<I, O>(def: ModeDef<I, O>): ModeDef<I, O> {
   return def;
 }
 
 export function defineTool(def: ToolDef): ToolDef {
   return def;
+}
+
+export function defineModeSpec<I, O>(spec: ModeSpec<I, O>): ModeSpec<I, O> {
+  return spec;
+}
+
+export function defineToolSpec(spec: ToolSpec): ToolSpec {
+  return spec;
+}
+
+export function withRun<I, O>(spec: ModeSpec<I, O>, run: ModeDef<I, O>['run']): ModeDef<I, O> {
+  return { ...spec, run };
+}
+
+/** Throws when `modes` does not carry exactly the spec's mode ids in the spec's order. */
+export function implementTool(spec: ToolSpec, modes: ModeDef[]): ToolDef {
+  const expected = spec.modes.map((mode) => mode.id);
+  const actual = modes.map((mode) => mode.id);
+  if (actual.length !== expected.length || actual.some((id, index) => id !== expected[index])) {
+    throw new Error(`${spec.slug}: modes [${actual.join(', ')}] do not match the spec's [${expected.join(', ')}]`);
+  }
+  return { ...spec, modes };
 }
 
 /** The only schema allowed for binary fields. */
@@ -104,7 +136,7 @@ function coerceValue(type: string, value: string): unknown {
  * URL parameters, alias params and CLI flags all arrive as strings. Values that cannot be converted
  * are passed through unchanged so the schema reports a field-level error instead of us guessing.
  */
-export function coerceInput(mode: ModeDef, raw: Record<string, string>): Record<string, unknown> {
+export function coerceInput(mode: ModeSpec, raw: Record<string, string>): Record<string, unknown> {
   const root = unwrap(mode.input);
   const entries = 'entries' in root ? (root.entries as Record<string, AnySchema>) : {};
   const result: Record<string, unknown> = {};

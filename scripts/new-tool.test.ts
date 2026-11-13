@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   GenerateToolError,
   RESERVED_SLUGS,
+  addBrowserModesEntry,
+  addSpecsIndexEntry,
   addToolsIndexEntry,
   addWebIndexEntry,
   generateTool,
@@ -20,13 +22,23 @@ const cliPath = join(repoRoot, 'scripts', 'new-tool.ts');
 const toolsIndex = 'packages/tools/src/index.ts';
 const coreIndex = 'packages/core/src/index.ts';
 const webIndex = 'apps/web/src/tools/index.ts';
+const specsIndex = 'apps/web/src/tools/specs.ts';
+const browserModes = 'apps/web/src/lib/browserModes.ts';
 
 let root: string;
 
 /** A miniature workspace made of the real index and message files, so the anchors are the real ones. */
 function makeWorkspace(): string {
   const dir = mkdtempSync(join(tmpdir(), 'tooly-new-tool-'));
-  for (const file of [toolsIndex, coreIndex, webIndex, 'apps/web/messages/en.json', 'apps/web/messages/de.json']) {
+  for (const file of [
+    toolsIndex,
+    coreIndex,
+    webIndex,
+    specsIndex,
+    browserModes,
+    'apps/web/messages/en.json',
+    'apps/web/messages/de.json',
+  ]) {
     mkdirSync(join(dir, file, '..'), { recursive: true });
     cpSync(join(repoRoot, file), join(dir, file));
   }
@@ -72,11 +84,12 @@ afterEach(() => {
 });
 
 describe('generateTool', () => {
-  it('creates the six tool files and registers the tool in the three index files', () => {
+  it('creates the seven tool files and registers the tool in the five index files', () => {
     const result = generateTool({ root, slug: 'zz-generator-fixture', category: 'encode', server: false });
     for (const file of [
       'packages/core/src/zz-generator-fixture/zz-generator-fixture.ts',
       'packages/core/src/zz-generator-fixture/zz-generator-fixture.test.ts',
+      'packages/tools/src/tools/zz-generator-fixture/schema.ts',
       'packages/tools/src/tools/zz-generator-fixture/tool.ts',
       'packages/tools/src/tools/zz-generator-fixture/tool.test.ts',
       'apps/web/src/tools/zz-generator-fixture/UI.svelte',
@@ -93,25 +106,42 @@ describe('generateTool', () => {
     expect(read(coreIndex)).toContain(
       "export { zzGeneratorFixture } from './zz-generator-fixture/zz-generator-fixture.ts';",
     );
-    expect(result.modified).toEqual(expect.arrayContaining([toolsIndex, webIndex, coreIndex]));
-  });
-
-  it('writes the browser variant: runsOn browser, the category, and a manifest that imports core', () => {
-    generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false });
-    const manifest = read('packages/tools/src/tools/zz-generator-fixture/tool.ts');
-    expect(manifest).toContain("runsOn: 'browser'");
-    expect(manifest).toContain("category: 'text'");
-    expect(manifest).toContain("from '@tooly/core'");
-    expect(read('apps/web/src/tools/zz-generator-fixture/UI.svelte')).toContain(
-      "from '@tooly/tools/tools/zz-generator-fixture'",
+    expect(read(specsIndex)).toContain(
+      "'zz-generator-fixture': () => import('@tooly/tools/specs/zz-generator-fixture').then((m) => m.zzGeneratorFixtureSpec),",
+    );
+    expect(read(browserModes)).toContain(
+      "'zz-generator-fixture': () => import('@tooly/tools/tools/zz-generator-fixture').then((m) => m.zzGeneratorFixtureTool),",
+    );
+    expect(result.modified).toEqual(
+      expect.arrayContaining([toolsIndex, webIndex, coreIndex, specsIndex, browserModes]),
     );
   });
 
-  it('writes the server variant: runsOn server and a UI that imports neither the manifest nor core', () => {
+  it('writes the browser variant: a spec without core code, an implementation that imports core, a UI on the spec', () => {
+    generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false });
+    const schema = read('packages/tools/src/tools/zz-generator-fixture/schema.ts');
+    expect(schema).toContain("runsOn: 'browser'");
+    expect(schema).toContain("category: 'text'");
+    expect(schema).toContain('export const zzGeneratorFixtureSpec = defineToolSpec(');
+    expect(schema).not.toContain('@tooly/core');
+    const manifest = read('packages/tools/src/tools/zz-generator-fixture/tool.ts');
+    expect(manifest).toContain("from '@tooly/core'");
+    expect(manifest).toContain("from './schema.ts'");
+    expect(manifest).toContain('export const zzGeneratorFixtureTool = implementTool(');
+    const ui = read('apps/web/src/tools/zz-generator-fixture/UI.svelte');
+    expect(ui).toContain("from '@tooly/tools/specs/zz-generator-fixture'");
+    expect(ui).not.toContain('@tooly/tools/tools/');
+  });
+
+  it('writes the server variant: runsOn server, no spec loader, and a UI that imports no spec, manifest or core', () => {
     generateTool({ root, slug: 'zz-generator-fixture', category: 'network', server: true });
-    expect(read('packages/tools/src/tools/zz-generator-fixture/tool.ts')).toContain("runsOn: 'server'");
+    expect(read('packages/tools/src/tools/zz-generator-fixture/schema.ts')).toContain("runsOn: 'server'");
+    expect(read('packages/tools/src/tools/zz-generator-fixture/tool.ts')).toContain('implementTool(');
+    expect(read(specsIndex)).not.toContain('zz-generator-fixture');
+    expect(read(browserModes)).not.toContain('zz-generator-fixture');
     const ui = read('apps/web/src/tools/zz-generator-fixture/UI.svelte');
     expect(ui).not.toContain('@tooly/tools/tools/');
+    expect(ui).not.toContain('@tooly/tools/specs/');
     expect(ui).not.toContain('@tooly/core');
     expect(ui).toContain('ServerBadge');
     expect(ui).toContain('tool.serverModes');
@@ -137,9 +167,10 @@ describe('generateTool', () => {
     expect(read('packages/core/src/zz-generator-fixture/zz-generator-fixture.test.ts')).toContain('replace me');
   });
 
-  // The long slug makes the index lines wrap; the digit slug needs a prefixed identifier.
+  // The long slugs make the index lines wrap (two ways in specs.ts); the digit slug needs a prefixed identifier.
   it.each([
     ['zz-generator-fixture', false],
+    ['abcdefghij-abcdefghij-abc', false],
     ['zz-generator-fixture', true],
     ['abcdefghij-abcdefghij-abcdefghij-abcdefg', false],
     ['abcdefghij-abcdefghij-abcdefghij-abcdefg', true],
@@ -149,6 +180,7 @@ describe('generateTool', () => {
     for (const file of [
       `packages/core/src/${slug}/${slug}.ts`,
       `packages/core/src/${slug}/${slug}.test.ts`,
+      `packages/tools/src/tools/${slug}/schema.ts`,
       `packages/tools/src/tools/${slug}/tool.ts`,
       `packages/tools/src/tools/${slug}/tool.test.ts`,
       `apps/web/src/tools/${slug}/UI.svelte`,
@@ -156,6 +188,8 @@ describe('generateTool', () => {
       toolsIndex,
       coreIndex,
       webIndex,
+      specsIndex,
+      browserModes,
       'apps/web/messages/en.json',
       'apps/web/messages/de.json',
     ]) {
@@ -238,8 +272,12 @@ describe('generateTool', () => {
     expect(() => generateTool({ root, slug: 'define', category: 'text', server: false })).toThrow(/defineTool/);
   });
 
+  it('rejects a slug whose spec identifier (identifier plus Spec) clashes with a template name', () => {
+    expect(() => generateTool({ root, slug: 'run-mode', category: 'text', server: false })).toThrow(/runModeSpec/);
+  });
+
   it('detects an alias whatever the key order of the alias object', () => {
-    const file = join(root, 'packages/tools/src/tools/id/tool.ts');
+    const file = join(root, 'packages/tools/src/tools/id/schema.ts');
     writeFileSync(
       file,
       readFileSync(file, 'utf8') +
@@ -270,14 +308,24 @@ describe('generateTool', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it('rolls back every file it created or edited when a write fails halfway', () => {
+  it.each([
+    ['the eighth write', (_path: string, calls: number) => calls === 8],
+    ['the schema', (path: string) => path.endsWith('schema.ts')],
+    ['the spec loader index', (path: string) => path.endsWith(join('tools', 'specs.ts'))],
+    ['the worker loader index', (path: string) => path.endsWith('browserModes.ts')],
+  ])('rolls back every file it created or edited when %s fails', (_label, failsAt) => {
     const before = snapshot(root);
     let calls = 0;
+    // Only the first matching write fails; the rollback then rewrites the same paths.
+    let failed = false;
     const failing: FileIo = {
       mkdir: (path) => mkdirSync(path, { recursive: true }),
       writeFile: (path, content, flag) => {
         calls += 1;
-        if (calls === 8) throw new Error('disk full');
+        if (!failed && failsAt(path, calls)) {
+          failed = true;
+          throw new Error('disk full');
+        }
         writeFileSync(path, content, { flag });
       },
       readFile: (path) => readFileSync(path, 'utf8'),
@@ -300,7 +348,7 @@ describe('generateTool', () => {
     expect(() =>
       generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false, io: failing }),
     ).toThrow(/disk full.*rolled back/s);
-    expect(calls).toBeGreaterThanOrEqual(8);
+    expect(failed).toBe(true);
     expect(snapshot(root)).toEqual(before);
   });
 });
@@ -327,6 +375,26 @@ describe('index registration', () => {
     expect(addWebIndexEntry(source, 'a-b')).toContain("  'a-b': () => import('./a-b/UI.svelte'),");
     const twice = addWebIndexEntry(addWebIndexEntry(source, 'abc'), 'abc');
     expect(twice.match(/abc/g)).toHaveLength(2);
+  });
+
+  it('adds a spec loader line sorted, idempotently, wrapped the way Prettier wraps it', () => {
+    const source = readFileSync(join(repoRoot, specsIndex), 'utf8');
+    const once = addSpecsIndexEntry(source, 'abc');
+    expect(once).toContain("  abc: () => import('@tooly/tools/specs/abc').then((m) => m.abcSpec),");
+    expect(once.indexOf("'@tooly/tools/specs/abc'")).toBeLessThan(once.indexOf("'@tooly/tools/specs/codec'"));
+    expect(addSpecsIndexEntry(once, 'abc')).toBe(once);
+  });
+
+  it('adds a worker loader line the same way', () => {
+    const source = readFileSync(join(repoRoot, browserModes), 'utf8');
+    const once = addBrowserModesEntry(source, 'abc');
+    expect(once).toContain("  abc: () => import('@tooly/tools/tools/abc').then((m) => m.abcTool),");
+    expect(addBrowserModesEntry(once, 'abc')).toBe(once);
+  });
+
+  it('throws when a loader map anchor is missing', () => {
+    expect(() => addSpecsIndexEntry('export const OTHER = {};\n', 'abc')).toThrow(/anchor/);
+    expect(() => addBrowserModesEntry('const OTHER = {};\n', 'abc')).toThrow(/anchor/);
   });
 
   it('throws when the web index anchor is missing', () => {

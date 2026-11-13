@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatTool } from '@tooly/tools/tools/format';
+  import { formatSpec } from '@tooly/tools/specs/format';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
   import NumberField from '../../components/NumberField.svelte';
@@ -20,11 +20,11 @@
   }
   let { fields = $bindable(), status = $bindable() }: Props = $props();
   const { locale } = getToolEnv();
-  const mode = formatTool.modes.find((candidate) => candidate.id === 'convert');
+  const mode = formatSpec.modes.find((candidate) => candidate.id === 'convert');
 
   // Runs in the worker: large documents can take long, and a run over 5 s is stopped there.
   const run = createToolRun((input: Record<string, unknown>) =>
-    mode ? runMode(formatTool, mode, input) : Promise.resolve(failure('internal', 'missing mode')),
+    mode ? runMode(formatSpec, mode, input) : Promise.resolve(failure('internal', 'missing mode')),
   );
   $effect(() => {
     const input = {

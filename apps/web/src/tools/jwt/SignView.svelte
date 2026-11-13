@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { jwtTool } from '@tooly/tools/tools/jwt';
+  import { jwtSpec } from '@tooly/tools/specs/jwt';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
   import OutputPane from '../../components/OutputPane.svelte';
@@ -27,7 +27,7 @@
   }
   let { fields = $bindable(), status = $bindable() }: Props = $props();
   const { locale } = getToolEnv();
-  const mode = jwtTool.modes.find((candidate) => candidate.id === 'sign');
+  const mode = jwtSpec.modes.find((candidate) => candidate.id === 'sign');
   const algOptions = (mode ? (fieldOptions(fieldSchemas(mode.input)['alg'] ?? mode.input) ?? []) : []).map((value) => ({
     value,
     label: value,
@@ -35,7 +35,7 @@
 
   // Signing runs in the worker, in memory only (a secret mode: no URL, no storage, example-only API text).
   const run = createToolRun((input: Record<string, unknown>) =>
-    mode ? runMode(jwtTool, mode, input) : Promise.resolve(failure('internal', 'missing mode')),
+    mode ? runMode(jwtSpec, mode, input) : Promise.resolve(failure('internal', 'missing mode')),
   );
 
   const payload = $derived(parseObject(fields.payload));

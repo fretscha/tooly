@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
-import { jwtTool } from '@tooly/tools/tools/jwt';
+import { jwtSpec } from '@tooly/tools/specs/jwt';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { toolContextEntries } from '../../lib/toolContext.ts';
 import { uiProps } from '../testSupport.ts';
@@ -13,7 +13,7 @@ import { timeClaims } from './claims.ts';
 const encode = TextEncoder.prototype.encode.bind(new TextEncoder());
 TextEncoder.prototype.encode = (input?: string) => new Uint8Array(encode(input));
 
-const EXAMPLE = (jwtTool.modes[0]?.example as { token: string }).token;
+const EXAMPLE = (jwtSpec.modes[0]?.example as { token: string }).token;
 const b64url = (value: unknown) =>
   btoa(JSON.stringify(value)).replaceAll('=', '').replaceAll('+', '-').replaceAll('/', '_');
 const SECRET_TOKEN = `${b64url({ alg: 'HS256' })}.${b64url({ claim: 'TOKEN-PAYLOAD-SECRET' })}.c2ln`;

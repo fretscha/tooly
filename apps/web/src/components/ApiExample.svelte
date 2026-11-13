@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { ModeDef } from '@tooly/tools/contract';
+  import type { ModeSpec } from '@tooly/tools/contract';
   import { m } from '../paraglide/messages.js';
   import { apiExample } from '../lib/apiExample.ts';
   import { url } from '../lib/config.ts';
@@ -8,7 +8,7 @@
 
   interface Props {
     toolSlug: string;
-    mode: Pick<ModeDef, 'id' | 'example' | 'binary' | 'api' | 'runsOn'>;
+    mode: Pick<ModeSpec, 'id' | 'example' | 'binary' | 'api' | 'runsOn'>;
   }
   let { toolSlug, mode }: Props = $props();
   const env = getToolEnv();

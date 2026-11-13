@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fileBase64Tool } from '@tooly/tools/tools/file-base64';
+  import { fileBase64Spec } from '@tooly/tools/specs/file-base64';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
   import DownloadButton from '../../components/DownloadButton.svelte';
@@ -22,10 +22,10 @@
   }
   let { text = $bindable(), status = $bindable() }: Props = $props();
   const { locale } = getToolEnv();
-  const mode = fileBase64Tool.modes.find((candidate) => candidate.id === 'decode');
+  const mode = fileBase64Spec.modes.find((candidate) => candidate.id === 'decode');
 
   const run = createToolRun((value: string) =>
-    mode ? runMode(fileBase64Tool, mode, { text: value }) : Promise.resolve(failure('internal', 'missing mode')),
+    mode ? runMode(fileBase64Spec, mode, { text: value }) : Promise.resolve(failure('internal', 'missing mode')),
   );
   $effect(() => {
     if (text.trim() === '') run.reset();

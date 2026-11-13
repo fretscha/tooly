@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { jwtTool } from '@tooly/tools/tools/jwt';
+  import { jwtSpec } from '@tooly/tools/specs/jwt';
   import ToolFrame from '../../components/ToolFrame.svelte';
   import { createToolSession } from '../../lib/toolSession.svelte.ts';
   import type { ToolUiProps } from '../types.ts';
@@ -15,7 +15,7 @@
   let { tool, initialMode, initialParams }: ToolUiProps = $props();
   // The session reads the URL and storage once, when the UI mounts.
   // svelte-ignore state_referenced_locally
-  const session = createToolSession(jwtTool, initialMode, initialParams);
+  const session = createToolSession(jwtSpec, initialMode, initialParams);
 
   let token = $state('');
   let verifyKey = $state('');

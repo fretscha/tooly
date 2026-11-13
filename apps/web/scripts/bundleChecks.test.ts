@@ -1,0 +1,60 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { librariesOutside, reachableChunks, toolUiChunks } from './bundleChecks.ts';
+
+// Shapes copied from real minified output: static imports, and dynamic imports with template literals.
+const chunks = new Map([
+  ['_astro/modeWorker-A.js', 'const L={codec:()=>import(`./tool-codec.js`),jwt:()=>import(`./tool-jwt.js`)};'],
+  ['_astro/tool-codec.js', 'import{a as e}from"./shared-x.js";const he="HE_TABLE";'],
+  ['_astro/tool-jwt.js', 'class JWSSignatureVerificationFailed{}'],
+  ['_astro/shared-x.js', 'export const a=1;'],
+  [
+    '_astro/ToolLoader.B.js',
+    'N={codec:()=>M(()=>import(`./UI.c1.js`),__vite__mapDeps([0,1])),"file-base64":()=>M(()=>import(`./UI.f2.js`),__vite__mapDeps([2]))}',
+  ],
+  ['_astro/UI.c1.js', 'import"./shared-x.js";'],
+  ['_astro/UI.f2.js', ''],
+]);
+
+describe('reachableChunks', () => {
+  it('follows static and dynamic relative imports transitively', () => {
+    expect([...reachableChunks(['_astro/modeWorker-A.js'], chunks)].sort()).toEqual([
+      '_astro/modeWorker-A.js',
+      '_astro/shared-x.js',
+      '_astro/tool-codec.js',
+      '_astro/tool-jwt.js',
+    ]);
+  });
+});
+
+describe('librariesOutside', () => {
+  const worker = reachableChunks(['_astro/modeWorker-A.js'], chunks);
+
+  it('reports nothing when every marker sits in a worker chunk', () => {
+    expect(librariesOutside({ jose: 'JWSSignatureVerificationFailed' }, chunks, worker)).toEqual([]);
+  });
+
+  it('names the library and the chunk that carries it outside the worker', () => {
+    const leaked = new Map([...chunks, ['_astro/UI.c1.js', 'class JWSSignatureVerificationFailed{}']]);
+    expect(librariesOutside({ jose: 'JWSSignatureVerificationFailed' }, leaked, worker)).toEqual([
+      'jose is in _astro/UI.c1.js, which the worker entry does not reach',
+    ]);
+  });
+
+  it('reports a marker found nowhere, so a renamed marker cannot pass silently', () => {
+    expect(librariesOutside({ yaml: 'YAMLParseError' }, chunks, worker)).toEqual([
+      'yaml was not found in any chunk (marker changed?)',
+    ]);
+  });
+});
+
+describe('toolUiChunks', () => {
+  it('maps each tool slug to the chunk its loader imports', () => {
+    expect(toolUiChunks(chunks)).toEqual(
+      new Map([
+        ['codec', '_astro/UI.c1.js'],
+        ['file-base64', '_astro/UI.f2.js'],
+      ]),
+    );
+  });
+});

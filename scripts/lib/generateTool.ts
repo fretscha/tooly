@@ -67,6 +67,8 @@ const TOOLS_DIR = 'packages/tools/src/tools';
 const TOOLS_INDEX = 'packages/tools/src/index.ts';
 const CORE_INDEX = 'packages/core/src/index.ts';
 const WEB_INDEX = 'apps/web/src/tools/index.ts';
+const SPECS_INDEX = 'apps/web/src/tools/specs.ts';
+const BROWSER_MODES = 'apps/web/src/lib/browserModes.ts';
 const EN_MESSAGES = 'apps/web/messages/en.json';
 const DE_MESSAGES = 'apps/web/messages/de.json';
 
@@ -181,6 +183,62 @@ export function addWebIndexEntry(source: string, slug: string): string {
   return insertSorted(source, entries, slug, `  ${key}: () => import('./${slug}/UI.svelte'),`);
 }
 
+/** A lazy loader map of the web app keyed by slug: the main thread's specs or the worker's implementations. */
+interface LoaderMap {
+  file: string;
+  name: string;
+  /** Package subpath of the import: `specs` or `tools`. */
+  subpath: 'specs' | 'tools';
+  /** Suffix of the exported binding: `Spec` or `Tool`. */
+  suffix: 'Spec' | 'Tool';
+}
+
+const SPECS_MAP: LoaderMap = { file: SPECS_INDEX, name: 'SPECS', subpath: 'specs', suffix: 'Spec' };
+const BROWSER_MODES_MAP: LoaderMap = { file: BROWSER_MODES, name: 'LOADERS', subpath: 'tools', suffix: 'Tool' };
+
+/** One loader entry, laid out the way Prettier lays it out at its length (one, two or four lines). */
+function loaderEntry(map: LoaderMap, slug: string): string {
+  const key = /^[A-Za-z_$][\w$]*$/.test(slug) ? slug : `'${slug}'`;
+  const load = `import('@tooly/tools/${map.subpath}/${slug}')`;
+  const pick = `(m) => m.${camelCase(slug)}${map.suffix}`;
+  const oneLine = `  ${key}: () => ${load}.then(${pick}),`;
+  if (oneLine.length <= PRINT_WIDTH) return oneLine;
+  const second = `    ${load}.then(${pick}),`;
+  if (second.length <= PRINT_WIDTH) return `  ${key}: () =>\n${second}`;
+  return `  ${key}: () =>\n    ${load}.then(\n      ${pick},\n    ),`;
+}
+
+function addLoaderEntry(map: LoaderMap, source: string, slug: string): string {
+  if (!new RegExp(`\\bconst ${map.name}\\b`).test(source)) throw anchorError(map.file, `the "${map.name}" map`);
+  const pattern = new RegExp(
+    String.raw`^ {2}(?:'[^']+'|[A-Za-z_$][\w$]*): \(\) =>\s+import\('@tooly\/tools\/${map.subpath}\/([^']+)'\)\.then\(\s*\(m\) => m\.[\w$]+,?\s*\),$`,
+    'gm',
+  );
+  const entries = [...source.matchAll(pattern)].map((match) => ({
+    key: match[1] ?? '',
+    start: match.index,
+    end: match.index + match[0].length,
+  }));
+  if (entries.length === 0) {
+    throw anchorError(
+      map.file,
+      `entries of the form 'x': () => import('@tooly/tools/${map.subpath}/x').then((m) => m.x${map.suffix}),`,
+    );
+  }
+  if (entries.some((entry) => entry.key === slug)) return source;
+  return insertSorted(source, entries, slug, loaderEntry(map, slug));
+}
+
+/** Browser tools only: a server tool's UI works from build-time metadata and must not load its spec. */
+export function addSpecsIndexEntry(source: string, slug: string): string {
+  return addLoaderEntry(SPECS_MAP, source, slug);
+}
+
+/** Browser tools only: the worker loads the implementation of a browser mode from this map. */
+export function addBrowserModesEntry(source: string, slug: string): string {
+  return addLoaderEntry(BROWSER_MODES_MAP, source, slug);
+}
+
 export function addCoreIndexEntry(source: string, slug: string): string {
   if (!/^export /m.test(source)) throw anchorError(CORE_INDEX, 'at least one export line');
   const from = `./${slug}/${slug}.ts`;
@@ -234,11 +292,14 @@ function existingSlugs(io: FileIo, toolsDir: string): { tools: string[]; aliases
   }
   const aliases = new Map<string, string>();
   for (const tool of tools) {
-    const manifest = join(toolsDir, tool, 'tool.ts');
-    if (!io.exists(manifest)) continue;
-    // Any key order: every `slug: '...'` inside an aliases array is an alias slug.
-    for (const block of aliasBlocks(io.readFile(manifest))) {
-      for (const match of block.matchAll(/\bslug:\s*'([^']+)'/g)) aliases.set(match[1] ?? '', tool);
+    // The spec declares the aliases; tool.ts is read too, for a manifest not yet split into spec and tool.
+    for (const file of ['schema.ts', 'tool.ts']) {
+      const path = join(toolsDir, tool, file);
+      if (!io.exists(path)) continue;
+      // Any key order: every `slug: '...'` inside an aliases array is an alias slug.
+      for (const block of aliasBlocks(io.readFile(path))) {
+        for (const match of block.matchAll(/\bslug:\s*'([^']+)'/g)) aliases.set(match[1] ?? '', tool);
+      }
     }
   }
   return { tools, aliases };
@@ -260,6 +321,14 @@ const TEMPLATE_NAMES = [
   'v',
   'defineMode',
   'defineTool',
+  'defineModeSpec',
+  'defineToolSpec',
+  'implementTool',
+  'withRun',
+  'runModeSpec',
+  'spec',
+  'run',
+  'transform',
   'ToolError',
   'ToolDef',
   'createFixedDeps',
@@ -295,8 +364,7 @@ export function exportedNames(source: string): Set<string> {
 }
 
 function validateIdentifier(slug: string, ident: string, coreIndexSource: string): void {
-  const manifest = `${ident}Tool`;
-  for (const name of [ident, manifest]) {
+  for (const name of [ident, `${ident}Tool`, `${ident}Spec`]) {
     if (RESERVED_WORDS.has(name)) {
       throw new GenerateToolError(
         `slug "${slug}" would generate the identifier "${name}", which is a reserved word; choose another name`,
@@ -349,6 +417,7 @@ function plan(options: GenerateOptions, io: FileIo): Plan {
   const create = [
     { segments: ['packages', 'core', 'src', slug, `${slug}.ts`], content: set.core(vars) },
     { segments: ['packages', 'core', 'src', slug, `${slug}.test.ts`], content: set.coreTest(vars) },
+    { segments: [...TOOLS_DIR.split('/'), slug, 'schema.ts'], content: set.schema(vars) },
     { segments: [...TOOLS_DIR.split('/'), slug, 'tool.ts'], content: set.tool(vars) },
     { segments: [...TOOLS_DIR.split('/'), slug, 'tool.test.ts'], content: set.toolTest(vars) },
     { segments: ['apps', 'web', 'src', 'tools', slug, 'UI.svelte'], content: set.ui(vars) },
@@ -367,10 +436,15 @@ function plan(options: GenerateOptions, io: FileIo): Plan {
 
   const english = set.messages(vars);
   const german = Object.fromEntries(Object.entries(english).map(([key, value]) => [key, `${DE_MARKER}${value}`]));
+  const browserOnly: Array<[string, (source: string) => string]> = [
+    [SPECS_INDEX, (source) => addSpecsIndexEntry(source, slug)],
+    [BROWSER_MODES, (source) => addBrowserModesEntry(source, slug)],
+  ];
   const transforms: Array<[string, (source: string) => string]> = [
     [TOOLS_INDEX, (source) => addToolsIndexEntry(source, slug)],
     [CORE_INDEX, (source) => addCoreIndexEntry(source, slug)],
     [WEB_INDEX, (source) => addWebIndexEntry(source, slug)],
+    ...(server ? [] : browserOnly),
     [EN_MESSAGES, (source) => addMessages(source, EN_MESSAGES, english)],
     [DE_MESSAGES, (source) => addMessages(source, DE_MESSAGES, german)],
   ];

@@ -1,7 +1,9 @@
 # Adding a tool
 
-A tool is one manifest. From it the project derives the web UI's tabs, the HTTP API route and OpenAPI entry, and the
-CLI command. You write the logic as a pure function, describe it in the manifest, and give it a UI.
+A tool is one manifest, split in two files: the spec (`schema.ts`: schemas and metadata) and the implementation
+(`tool.ts`: the spec plus a `run` function per mode). From them the project derives the web UI's tabs, the HTTP API
+route and OpenAPI entry, and the CLI command. You write the logic as a pure function, describe it in the spec, attach
+it in the implementation, and give the tool a UI.
 
 Read [CONTRIBUTING.md](../CONTRIBUTING.md) first. Two rules apply to everything below:
 
@@ -34,13 +36,15 @@ overwrites. It creates:
 | --- | --- |
 | `packages/core/src/<slug>/<slug>.ts` | The logic: a pure function. |
 | `packages/core/src/<slug>/<slug>.test.ts` | Its test. **Fails on purpose** ("replace me"). |
-| `packages/tools/src/tools/<slug>/tool.ts` | The manifest. |
+| `packages/tools/src/tools/<slug>/schema.ts` | The spec: schemas and metadata, no implementation. |
+| `packages/tools/src/tools/<slug>/tool.ts` | The manifest: the spec with a `run` function per mode. |
 | `packages/tools/src/tools/<slug>/tool.test.ts` | Checks the manifest and runs every example. |
 | `apps/web/src/tools/<slug>/UI.svelte` | The web UI. |
 | `apps/web/src/tools/<slug>/UI.test.ts` | A first UI test. |
 
 and it adds the tool to `packages/core/src/index.ts`, `packages/tools/src/index.ts` and
-`apps/web/src/tools/index.ts`, and the keys `tool_<slug>_name`, `tool_<slug>_description` and `tool_<slug>_mode_run`
+`apps/web/src/tools/index.ts`, for a browser tool also to `apps/web/src/tools/specs.ts` (the spec loaders) and
+`apps/web/src/lib/browserModes.ts` (the worker's implementation loaders), and the keys `tool_<slug>_name`, `tool_<slug>_description` and `tool_<slug>_mode_run`
 (plus `_server_note` and `_submit` with `--server`) to `apps/web/messages/en.json` and `de.json`. The German texts
 start with `[TODO de]` so they are easy to find and cannot be mistaken for a translation.
 
@@ -100,7 +104,15 @@ not change it later. Never throw a bare `Error` for something a user can cause.
 
 ## 4. The manifest
 
-`defineTool` takes the tool; each entry of `modes` is a `defineMode`.
+The manifest lives in two files, so the browser's main thread can load a tool's schemas without its libraries:
+
+- `schema.ts` exports the spec. `defineToolSpec` takes the tool; each entry of `modes` is a `defineModeSpec`, also
+  exported by name (`runModeSpec` for the generated `run` mode). It holds every field below except `run`. It may
+  import types from `@tooly/core` but no value (lint enforces it): a constant the schema needs, such as an allowed
+  list, lives in the schema file.
+- `tool.ts` exports `<ident>Tool = implementTool(spec, [withRun(modeSpec, run), ...])`. `implementTool` throws
+  unless the modes carry exactly the spec's mode ids, in the spec's order. The server, the CLI, the worker and the
+  tests use this manifest; the web UI imports the spec (`@tooly/tools/specs/<slug>`), never `tool.ts` or core.
 
 | Tool field | Meaning |
 | --- | --- |
@@ -116,7 +128,7 @@ not change it later. Never throw a bare `Error` for something a user can cause.
 | `id`, `title` | The id is part of the API path and the CLI command; the title is the English tab label. |
 | `input` | A valibot object schema. It is validated in the browser, on the server and in the CLI, and it drives the API documentation and the CLI flags. Bound every string and number (`v.maxLength`, `v.maxValue`). |
 | `output` | A valibot schema of the result. |
-| `run(input, deps)` | Receives the parsed input and `Deps`; returns the output or a promise of it. |
+| `run(input, deps)` | In `tool.ts` (`withRun`). Receives the parsed input and `Deps`; returns the output or a promise of it. |
 | `example` | A raw input that passes `input`. It feeds the docs, the "Use via API" panel and the contract tests, and registry validation rejects a manifest whose example does not parse. Use harmless sample data only. |
 | `runsOn` | `'browser'` or `'server'`. |
 | `api` | Default `true`. See "When a mode may be `api: false`". |
@@ -134,7 +146,8 @@ and tell the user in the UI: server tools show a badge and a note that the input
 
 Server tools exist only when the operator enables `SERVER_TOOLS`. Rules for them:
 
-- The UI must not import the manifest or `@tooly/core` (the implementation would end up in the browser bundle). It
+- The UI must not import the spec, the manifest or `@tooly/core` (the implementation would end up in the browser
+  bundle). It
   reads what it needs from `tool.serverModes`, the metadata the page build passes in, and calls the server through
   `runMode`. Copy the structure of `apps/web/src/tools/dns-lookup/UI.svelte`; the generated UI for `--server` already
   has it.

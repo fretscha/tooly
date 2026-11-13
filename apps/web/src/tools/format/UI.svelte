@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatTool } from '@tooly/tools/tools/format';
+  import { formatSpec } from '@tooly/tools/specs/format';
   import ToolFrame from '../../components/ToolFrame.svelte';
   import { createToolSession } from '../../lib/toolSession.svelte.ts';
   import type { ToolUiProps } from '../types.ts';
@@ -10,7 +10,7 @@
   let { tool, initialMode, initialParams }: ToolUiProps = $props();
   // The session reads the URL and storage once, when the UI mounts.
   // svelte-ignore state_referenced_locally
-  const session = createToolSession(formatTool, initialMode, initialParams);
+  const session = createToolSession(formatSpec, initialMode, initialParams);
 
   const start = session.initial('convert');
   let convert = $state<ConvertFields>({

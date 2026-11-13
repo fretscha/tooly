@@ -62,7 +62,8 @@ try {
   console.log(`
 Next steps:
   1. Write the first real test in packages/core/src/${slug}/${slug}.test.ts (it fails on purpose: "replace me"), then implement.
-  2. Fill in name, description, keywords, aliases, schemas and example in packages/tools/src/tools/${slug}/tool.ts.
+  2. Fill in name, description, keywords, aliases, schemas and example in packages/tools/src/tools/${slug}/schema.ts,
+     and the run functions in packages/tools/src/tools/${slug}/tool.ts.
   3. Add an end-to-end driver for the tool to tests/e2e/drivers.ts (the smoke spec fails without one).
   4. Replace the "[TODO de]" German texts in apps/web/messages/de.json.
   5. Run "pnpm openapi:write" to refresh apps/server/openapi.snapshot.json.

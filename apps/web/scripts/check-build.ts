@@ -8,6 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { registry } from '@tooly/tools';
+import { librariesOutside, reachableChunks, toolUiChunks } from './bundleChecks.ts';
 import { PLACEHOLDER, checkCss, checkHtml, type HtmlReport } from './htmlChecks.ts';
 
 const LOCALE_PREFIXES = ['', 'de/'];
@@ -112,9 +113,11 @@ const LIBRARIES: Record<string, string> = {
   yaml: 'YAMLParseError',
   'lossless-json': 'LosslessNumber',
 };
-const libraryChunks = new Map(
-  Object.entries(LIBRARIES).map(([name, marker]) => [name, jsFiles.filter((f) => jsText.get(f)?.includes(marker))]),
-);
+const workerChunks = reachableChunks(workers, jsText);
+for (const problem of librariesOutside(LIBRARIES, jsText, workerChunks)) problems.push(problem);
+const uiChunks = toolUiChunks(jsText);
+for (const tool of registry.tools)
+  if (!uiChunks.has(tool.slug)) problems.push(`no UI chunk found for ${tool.slug} (loader layout changed?)`);
 
 // --- Sizes ---------------------------------------------------------------------------------------------------
 function sizeOf(file: string): { raw: number; gzip: number } {
@@ -161,17 +164,18 @@ for (const file of homeJs) console.log(`    ${file}`);
 const toolPageJs = jsClosure(reports.get('codec.html')?.scriptUrls ?? []);
 console.log('  codec.html initial JS (before the lazy tool chunk):');
 for (const file of toolPageJs) console.log(`    ${file}`);
-const lazyOnly = new Set([...workers, ...[...libraryChunks.values()].flat()]);
-for (const file of jsFiles) if (/\/(UI|tool)[.-][\w-]+\.js$/.test(file)) lazyOnly.add(file);
+const lazyOnly = new Set([...workerChunks, ...uiChunks.values()]);
 for (const [page, closure] of [
   ['index.html', homeJs],
   ['codec.html', toolPageJs],
 ] as const)
   for (const file of closure) if (lazyOnly.has(file)) problems.push(`${page} loads the tool chunk ${file} initially`);
-for (const [name, chunks] of libraryChunks) {
-  console.log(`  ${name} is in: ${chunks.join(', ') || '(nowhere)'}`);
-  if (chunks.length === 0) problems.push(`${name} was not found in any chunk (marker changed?)`);
-}
+console.log('  tool UI chunks (gzip):');
+for (const [slug, file] of [...uiChunks].sort(([a], [b]) => a.localeCompare(b)))
+  console.log(`    ${slug.padEnd(20)} ${file.padEnd(40)} ${kb(sizeOf(file).gzip).padStart(10)}`);
+console.log('  worker chunks (gzip):');
+for (const file of [...workerChunks].sort())
+  console.log(`    ${file.padEnd(61)} ${kb(sizeOf(file).gzip).padStart(10)}`);
 console.log(`  mode worker: ${workers.join(', ')}`);
 const total = files.reduce((sum, f) => sum + statSync(join(dir, f)).size, 0);
 console.log(`  dist total: ${kb(total)} in ${String(files.length)} files`);

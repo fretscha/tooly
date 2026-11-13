@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { idTool } from '@tooly/tools/tools/id';
+  import { idSpec } from '@tooly/tools/specs/id';
   import { onMount } from 'svelte';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
@@ -21,8 +21,8 @@
   const announce = getAnnouncer();
   // The session reads the URL and storage once, when the UI mounts.
   // svelte-ignore state_referenced_locally
-  const session = createToolSession(idTool, initialMode, initialParams);
-  const generateMode = idTool.modes.find((mode) => mode.id === 'generate');
+  const session = createToolSession(idSpec, initialMode, initialParams);
+  const generateMode = idSpec.modes.find((mode) => mode.id === 'generate');
 
   const start = session.initial('generate');
   let fields = $state<GenerateFields>({
@@ -41,7 +41,7 @@
 
   // Generating is an explicit action (click, first load): new random ids on every keystroke would be noise.
   const generation = createToolRun((input: Record<string, unknown>) =>
-    generateMode ? runMode(idTool, generateMode, input) : Promise.resolve(failure('internal', 'missing mode')),
+    generateMode ? runMode(idSpec, generateMode, input) : Promise.resolve(failure('internal', 'missing mode')),
   );
 
   $effect(() => {

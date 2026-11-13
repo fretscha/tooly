@@ -1,4 +1,4 @@
-import type { ModeDef, ToolDef } from '@tooly/tools/contract';
+import type { ModeSpec, ToolSpec } from '@tooly/tools/contract';
 import { onDestroy } from 'svelte';
 import { createSettingsWriter, resolveInitialState } from './toolState.ts';
 import { writeUrlState } from './urlState.ts';
@@ -6,7 +6,7 @@ import { writeUrlState } from './urlState.ts';
 export interface ToolSession {
   /** The active mode id (rune state). */
   mode: string;
-  readonly modeDef: ModeDef;
+  readonly modeSpec: ModeSpec;
   /** Initial values of a mode's fields: persisted settings overridden by the URL. Validated, may be partial. */
   initial(modeId: string): Record<string, unknown>;
   /** Mirrors the current input to the URL (urlFields only) and to storage (persistFields only, debounced). */
@@ -15,7 +15,7 @@ export interface ToolSession {
 
 /** Shared start-up and sync logic of the browser-side tool UIs; the rules live in urlState.ts and toolState.ts. */
 export function createToolSession(
-  tool: ToolDef,
+  tool: ToolSpec,
   initialMode: string | undefined,
   params: URLSearchParams,
 ): ToolSession {
@@ -31,7 +31,7 @@ export function createToolSession(
   });
   const first = tool.modes[0];
   let mode = $state(start.mode);
-  const findMode = (id: string): ModeDef => tool.modes.find((m) => m.id === id) ?? (first as ModeDef);
+  const findMode = (id: string): ModeSpec => tool.modes.find((m) => m.id === id) ?? (first as ModeSpec);
 
   return {
     get mode() {
@@ -40,7 +40,7 @@ export function createToolSession(
     set mode(id: string) {
       if (tool.modes.some((m) => m.id === id)) mode = id;
     },
-    get modeDef() {
+    get modeSpec() {
       return findMode(mode);
     },
     initial: (modeId) => ({ ...start.fields[modeId] }),

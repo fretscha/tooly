@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fileBase64Tool } from '@tooly/tools/tools/file-base64';
+  import { fileBase64Spec } from '@tooly/tools/specs/file-base64';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
   import CheckboxField from '../../components/CheckboxField.svelte';
@@ -22,11 +22,11 @@
   }
   let { dataUri = $bindable(), status = $bindable() }: Props = $props();
   const { locale } = getToolEnv();
-  const mode = fileBase64Tool.modes.find((candidate) => candidate.id === 'encode');
+  const mode = fileBase64Spec.modes.find((candidate) => candidate.id === 'encode');
 
   let file = $state.raw<PickedFile | undefined>();
   const run = createToolRun((input: Record<string, unknown>) =>
-    mode ? runMode(fileBase64Tool, mode, input) : Promise.resolve(failure('internal', 'missing mode')),
+    mode ? runMode(fileBase64Spec, mode, input) : Promise.resolve(failure('internal', 'missing mode')),
   );
   $effect(() => {
     if (!file) return;

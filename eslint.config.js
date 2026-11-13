@@ -136,6 +136,66 @@ export default tseslint.config(
     },
   },
   {
+    // The main thread works from specs (schemas and metadata). Implementations, and the libraries they pull in, load
+    // only in the worker; importing them here would ship those libraries a second time, in the UI chunk.
+    files: ['apps/web/src/**/*.ts', 'apps/web/src/**/*.svelte'],
+    ignores: [
+      // Worker side.
+      'apps/web/src/lib/browserModes.ts',
+      'apps/web/src/lib/modeWorker.ts',
+      // Build time (Astro frontmatter and the pages).
+      'apps/web/src/lib/toolMeta.ts',
+      'apps/web/src/lib/catalog.ts',
+      'apps/web/src/pages/**',
+      // Tests run the real tools.
+      'apps/web/src/**/*.test.ts',
+      'apps/web/src/tools/testSupport.ts',
+    ],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@tooly/core',
+              allowTypeImports: true,
+              message: 'Main-thread code must not load core implementations; import types only.',
+            },
+            {
+              name: '@tooly/tools',
+              allowTypeImports: true,
+              message: 'The registry loads every implementation; use @tooly/tools/specs/<slug> or types only.',
+            },
+          ],
+          patterns: [
+            {
+              group: ['@tooly/tools/tools/*'],
+              message: 'Import the spec (@tooly/tools/specs/<slug>); only lib/browserModes.ts loads implementations.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
+    // A schema is what the browser's main thread loads, so it may use core's types but none of its code.
+    files: ['packages/tools/src/tools/*/schema.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@tooly/core',
+              allowTypeImports: true,
+              message: 'A schema must not load core code; import types only and keep constants in the schema.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Core is pure: time and randomness are injected through Deps.
     files: ['packages/core/**/*.ts'],
     rules: {

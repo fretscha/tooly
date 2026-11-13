@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatTool } from '@tooly/tools/tools/format';
+  import { formatSpec } from '@tooly/tools/specs/format';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
   import SelectField from '../../components/SelectField.svelte';
@@ -19,10 +19,10 @@
   }
   let { format = $bindable(), text = $bindable(), status = $bindable() }: Props = $props();
   const { locale } = getToolEnv();
-  const mode = formatTool.modes.find((candidate) => candidate.id === 'validate');
+  const mode = formatSpec.modes.find((candidate) => candidate.id === 'validate');
 
   const run = createToolRun((input: { format: Format; text: string }) =>
-    mode ? runMode(formatTool, mode, input) : Promise.resolve(failure('internal', 'missing mode')),
+    mode ? runMode(formatSpec, mode, input) : Promise.resolve(failure('internal', 'missing mode')),
   );
   $effect(() => {
     if (text.trim() === '') run.reset();

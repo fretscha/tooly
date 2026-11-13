@@ -9,6 +9,7 @@
     "./deps": "./src/deps.ts",
     "./issues": "./src/issues.ts",
     "./tools/*": "./src/tools/*/tool.ts",
+    "./specs/*": "./src/tools/*/schema.ts",
     "./node": "./src/node/index.ts",
     "./json-schema": "./src/jsonSchema.ts"
   },

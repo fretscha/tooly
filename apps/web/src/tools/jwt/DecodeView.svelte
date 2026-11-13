@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { jwtTool } from '@tooly/tools/tools/jwt';
+  import { jwtSpec } from '@tooly/tools/specs/jwt';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
   import TextInput from '../../components/TextInput.svelte';
@@ -17,10 +17,10 @@
   }
   let { token = $bindable(), status = $bindable() }: Props = $props();
   const { locale } = getToolEnv();
-  const mode = jwtTool.modes.find((candidate) => candidate.id === 'decode');
+  const mode = jwtSpec.modes.find((candidate) => candidate.id === 'decode');
 
   const run = createToolRun((value: string) =>
-    mode ? runMode(jwtTool, mode, { token: value }) : Promise.resolve(failure('internal', 'missing mode')),
+    mode ? runMode(jwtSpec, mode, { token: value }) : Promise.resolve(failure('internal', 'missing mode')),
   );
   $effect(() => {
     if (token.trim() === '') run.reset();

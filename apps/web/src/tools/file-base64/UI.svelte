@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { fileBase64Tool } from '@tooly/tools/tools/file-base64';
+  import { fileBase64Spec } from '@tooly/tools/specs/file-base64';
   import ToolFrame from '../../components/ToolFrame.svelte';
   import { createToolSession } from '../../lib/toolSession.svelte.ts';
   import type { ToolUiProps } from '../types.ts';
@@ -9,7 +9,7 @@
   let { tool, initialMode, initialParams }: ToolUiProps = $props();
   // The session reads the URL and storage once, when the UI mounts.
   // svelte-ignore state_referenced_locally
-  const session = createToolSession(fileBase64Tool, initialMode, initialParams);
+  const session = createToolSession(fileBase64Spec, initialMode, initialParams);
 
   let dataUri = $state(session.initial('encode')['dataUri'] === true);
   let text = $state('');

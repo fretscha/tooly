@@ -3,7 +3,7 @@
 
 export interface TemplateVars {
   slug: string;
-  /** camelCase of the slug; the core function is named after it and the manifest after it plus "Tool". */
+  /** camelCase of the slug; the core function is named after it, the spec after it plus "Spec" and the manifest plus "Tool". */
   ident: string;
   /** Human readable, e.g. "Tmp check". */
   name: string;
@@ -15,6 +15,7 @@ export interface TemplateVars {
 interface TemplateSet {
   core(vars: TemplateVars): string;
   coreTest(vars: TemplateVars): string;
+  schema(vars: TemplateVars): string;
   tool(vars: TemplateVars): string;
   toolTest(vars: TemplateVars): string;
   ui(vars: TemplateVars): string;
@@ -81,36 +82,40 @@ describe('__SLUG__ manifest', () => {
 });
 `;
 
-const toolBody = (
-  runsOn: 'browser' | 'server',
-  note: string,
-): string => String.raw`import { __IDENT__ } from '@tooly/core';
-import * as v from 'valibot';
-import { defineMode, defineTool } from '../../contract.ts';
+const schemaBody = (runsOn: 'browser' | 'server', note: string): string => String.raw`import * as v from 'valibot';
+import { defineModeSpec, defineToolSpec } from '../../contract.ts';
 
-export const __IDENT__Tool = defineTool({
+export const runModeSpec = defineModeSpec({
+  id: 'run',
+  title: 'Run',
+  input: v.object({ text: v.pipe(v.string(), v.maxLength(1_000_000)) }),
+  output: v.object({ text: v.string() }),
+${note}  runsOn: '${runsOn}',
+  example: { text: 'hello' },
+});
+
+export const __IDENT__Spec = defineToolSpec({
   slug: '__SLUG__',
   name: '__NAME__',
   description: 'TODO: describe what __NAME__ does in one sentence.',
   category: '__CATEGORY__',
   keywords: ['__SLUG__'],
   aliases: [],
-  modes: [
-    defineMode({
-      id: 'run',
-      title: 'Run',
-      input: v.object({ text: v.pipe(v.string(), v.maxLength(1_000_000)) }),
-      output: v.object({ text: v.string() }),
-${note}      runsOn: '${runsOn}',
-      example: { text: 'hello' },
-      run: ({ text }) => ({ text: __IDENT__(text) }),
-    }),
-  ],
+  modes: [runModeSpec],
 });
 `;
 
+const toolBody = String.raw`import { __IDENT__ as transform } from '@tooly/core';
+import { implementTool, withRun } from '../../contract.ts';
+import { __IDENT__Spec as spec, runModeSpec } from './schema.ts';
+
+const run = withRun(runModeSpec, ({ text }) => ({ text: transform(text) }));
+
+export const __IDENT__Tool = implementTool(spec, [run]);
+`;
+
 const browserUi = String.raw`<script lang="ts">
-  import { __IDENT__Tool as manifest } from '@tooly/tools/tools/__SLUG__';
+  import { __IDENT__Spec as spec } from '@tooly/tools/specs/__SLUG__';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
   import OutputPane from '../../components/OutputPane.svelte';
@@ -128,12 +133,12 @@ const browserUi = String.raw`<script lang="ts">
   const { locale } = getToolEnv();
   // The session reads the URL and storage once, when the UI mounts.
   // svelte-ignore state_referenced_locally
-  const session = createToolSession(manifest, initialMode, initialParams);
+  const session = createToolSession(spec, initialMode, initialParams);
 
   let text = $state('');
 
   const run = createToolRun((job: { mode: string; input: { text: string } }) =>
-    runMode(manifest, manifest.modes.find((mode) => mode.id === job.mode) ?? session.modeDef, job.input),
+    runMode(spec, spec.modes.find((mode) => mode.id === job.mode) ?? session.modeSpec, job.input),
   );
 
   $effect(() => {
@@ -177,7 +182,7 @@ const browserUi = String.raw`<script lang="ts">
   </div>
   {#if run.pending}<span class="text-base-content/60 text-sm">{m.ui_working({}, { locale })}</span>{/if}
   <ToolErrorBanner message={banner} />
-  <ApiExample toolSlug="__SLUG__" mode={session.modeDef} />
+  <ApiExample toolSlug="__SLUG__" mode={session.modeSpec} />
 </ToolFrame>
 `;
 
@@ -197,9 +202,9 @@ const serverUi = String.raw`<script lang="ts">
   import type { ToolUiProps } from '../types.ts';
 
   /**
-   * Server-side tool: this UI works from the build-time metadata in tool.serverModes and never imports the
-   * manifest or the core package, so the tool's implementation stays out of the browser bundle. Validation happens on
-   * the server; the call runs on submit only.
+   * Server-side tool: this UI works from the build-time metadata in tool.serverModes and never imports the spec,
+   * the manifest or the core package, so the tool's implementation stays out of the browser bundle. Validation
+   * happens on the server; the call runs on submit only.
    */
   let { tool }: ToolUiProps = $props();
   const { locale } = getToolEnv();
@@ -322,7 +327,8 @@ export const templates: { browser: TemplateSet; server: TemplateSet } = {
   browser: {
     core: (vars) => fill(core, vars),
     coreTest: (vars) => fill(coreTest, vars),
-    tool: (vars) => fill(toolBody('browser', ''), vars),
+    schema: (vars) => fill(schemaBody('browser', ''), vars),
+    tool: (vars) => fill(toolBody, vars),
     toolTest: (vars) => fill(toolTest, vars),
     ui: (vars) => fill(browserUi, vars),
     uiTest: (vars) => fill(browserUiTest, vars),
@@ -331,14 +337,15 @@ export const templates: { browser: TemplateSet; server: TemplateSet } = {
   server: {
     core: (vars) => fill(core, vars),
     coreTest: (vars) => fill(coreTest, vars),
-    tool: (vars) =>
+    schema: (vars) =>
       fill(
-        toolBody(
+        schemaBody(
           'server',
-          '      // Server modes receive their input over HTTP. Any network access must go through the guarded connect\n      // helpers of the server (see docs/security-model.md), never fetch or net directly.\n',
+          '  // Server modes receive their input over HTTP. Any network access must go through the guarded connect\n  // helpers of the server (see docs/security-model.md), never fetch or net directly.\n',
         ),
         vars,
       ),
+    tool: (vars) => fill(toolBody, vars),
     toolTest: (vars) => fill(toolTest, vars),
     ui: (vars) => fill(serverUi, vars),
     uiTest: (vars) => fill(serverUiTest, vars),

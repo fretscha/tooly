@@ -1,4 +1,4 @@
-import type { ModeDef, ToolDef } from '@tooly/tools/contract';
+import type { ModeDef, ModeSpec, ToolSpec } from '@tooly/tools/contract';
 import { createDefaultDeps } from '@tooly/tools/deps';
 import { executeMode } from './executeMode.ts';
 import { logWarning } from './log.ts';
@@ -130,25 +130,48 @@ function workerRunner(): ModeRunner {
   return defaultRunner;
 }
 
-function isServerMode(mode: ModeDef | ServerModeMeta): boolean {
+/** Loads a browser mode's implementation for running it on the main thread. */
+export type InlineModeLoader = (toolSlug: string, modeId: string) => Promise<ModeDef | undefined>;
+
+let inlineModeLoader: InlineModeLoader | undefined;
+
+/**
+ * Where browser modes come from when there is no Worker. The app sets none on purpose: loading implementations on
+ * the main thread would ship their libraries a second time, outside the worker bundle, so a browser without module
+ * workers gets an error instead. The web test setup (jsdom has no Worker) sets lib/browserModes.ts.
+ */
+export function setInlineModeLoader(loader: InlineModeLoader | undefined): void {
+  inlineModeLoader = loader;
+}
+
+async function runInline(toolSlug: string, modeId: string, parsedInput: unknown): Promise<RunResult> {
+  const mode = await inlineModeLoader?.(toolSlug, modeId);
+  if (!mode) {
+    logWarning('runMode', `no Worker and no inline implementation for ${toolSlug}/${modeId}`);
+    return failure('internal', 'The tool could not be started.');
+  }
+  return await executeMode(mode, parsedInput, createDefaultDeps());
+}
+
+function isServerMode(mode: ModeSpec | ServerModeMeta): boolean {
   return mode.runsOn === 'server';
 }
 
 /**
- * Runs one mode and never throws or rejects. Browser modes are validated here (cheap, and field errors need no
- * worker round trip), then run in the worker; without Worker support (old browsers, tests) they run inline.
- * Server modes go to the same-origin internal endpoint, which validates on its side.
+ * Runs one mode and never throws or rejects. Browser modes are validated here against the spec (cheap, and field
+ * errors need no worker round trip), then run in the worker, which alone loads the implementation. Server modes go
+ * to the same-origin internal endpoint, which validates on its side.
  */
 export async function runMode(
-  tool: Pick<ToolDef, 'slug'>,
-  mode: ModeDef | ServerModeMeta,
+  tool: Pick<ToolSpec, 'slug'>,
+  mode: ModeSpec | ServerModeMeta,
   rawInput: unknown,
 ): Promise<RunResult> {
   try {
     if (isServerMode(mode) || !('input' in mode)) return await serverCall(tool.slug, mode.id, rawInput);
     const parsed = validateInput(mode.input, rawInput);
     if (!parsed.ok) return parsed;
-    if (typeof Worker === 'undefined') return await executeMode(mode, parsed.value, createDefaultDeps());
+    if (typeof Worker === 'undefined') return await runInline(tool.slug, mode.id, parsed.value);
     return await workerRunner().run(tool.slug, mode.id, parsed.value);
   } catch (error) {
     logWarning('runMode', `running ${tool.slug}/${mode.id} failed`, error);

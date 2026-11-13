@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { codecTool } from '@tooly/tools/tools/codec';
+  import { codecSpec } from '@tooly/tools/specs/codec';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
   import OutputPane from '../../components/OutputPane.svelte';
@@ -19,14 +19,14 @@
   const { locale } = getToolEnv();
   // The session reads the URL and storage once, when the UI mounts.
   // svelte-ignore state_referenced_locally
-  const session = createToolSession(codecTool, initialMode, initialParams);
+  const session = createToolSession(codecSpec, initialMode, initialParams);
 
   const startCodec = session.initial(session.mode)['codec'];
   let codec = $state<Codec>(isCodec(startCodec) ? startCodec : 'base64');
   let text = $state('');
 
   const run = createToolRun((job: { mode: string; input: { codec: Codec; text: string } }) =>
-    runMode(codecTool, codecTool.modes.find((mode) => mode.id === job.mode) ?? session.modeDef, job.input),
+    runMode(codecSpec, codecSpec.modes.find((mode) => mode.id === job.mode) ?? session.modeSpec, job.input),
   );
 
   $effect(() => {
@@ -92,5 +92,5 @@
     {#if run.pending}<span class="text-base-content/60 text-sm">{m.ui_working({}, { locale })}</span>{/if}
   </div>
   <ToolErrorBanner message={banner} />
-  <ApiExample toolSlug="codec" mode={session.modeDef} />
+  <ApiExample toolSlug="codec" mode={session.modeSpec} />
 </ToolFrame>

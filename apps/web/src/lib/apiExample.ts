@@ -1,4 +1,4 @@
-import type { ModeDef, ToolDef } from '@tooly/tools/contract';
+import type { ModeSpec, ToolSpec } from '@tooly/tools/contract';
 import { BASE } from './config.ts';
 
 /** POSIX single quoting: nothing inside '…' is expanded; a ' closes, adds an escaped quote and reopens. */
@@ -18,8 +18,8 @@ function isScalar(value: unknown): value is string | number | boolean {
  * contents) can never end up in text that is meant to be copied around.
  */
 export function apiExample(
-  tool: Pick<ToolDef, 'slug'>,
-  mode: Pick<ModeDef, 'id' | 'example' | 'binary'>,
+  tool: Pick<ToolSpec, 'slug'>,
+  mode: Pick<ModeSpec, 'id' | 'example' | 'binary'>,
   origin: string,
 ): string {
   let endpoint = `${origin}${BASE}/api/v1/${tool.slug}/${mode.id}`;

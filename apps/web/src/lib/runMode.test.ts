@@ -1,32 +1,32 @@
-import { defineMode, defineTool, registry } from '@tooly/tools';
+import { defineModeSpec, withRun, type ModeSpec, type ToolSpec } from '@tooly/tools';
+import { codecSpec, decodeModeSpec, encodeModeSpec } from '@tooly/tools/specs/codec';
+import { encodeModeSpec as fileEncodeModeSpec, fileBase64Spec } from '@tooly/tools/specs/file-base64';
+import { generateModeSpec, idSpec } from '@tooly/tools/specs/id';
+import { jwtSpec, signModeSpec } from '@tooly/tools/specs/jwt';
 import * as v from 'valibot';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createModeRunner, runMode, type WorkerLike } from './runMode.ts';
-
-function found(tool: string, id: string) {
-  const result = registry.getMode(tool, id);
-  if (!result) throw new Error(`registry has no mode ${tool}/${id}`);
-  return result;
-}
-const { tool: codecTool, mode: encodeMode } = found('codec', 'encode');
-const decodeMode = found('codec', 'decode').mode;
+import { loadBrowserMode } from './browserModes.ts';
+import { createModeRunner, runMode, setInlineModeLoader, type WorkerLike } from './runMode.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
+  // The web test setup installs this loader; a test that replaces it must not leak into the next one.
+  setInlineModeLoader(loadBrowserMode);
 });
 
 describe('runMode for browser modes (inline: jsdom has no Worker)', () => {
-  it('runs the mode and returns its output', async () => {
+  it('runs the mode from its spec and returns its output', async () => {
     expect(typeof globalThis.Worker).toBe('undefined');
-    expect(await runMode(codecTool, encodeMode, { codec: 'base64', text: 'hi' })).toEqual({
+    expect('run' in encodeModeSpec).toBe(false);
+    expect(await runMode(codecSpec, encodeModeSpec, { codec: 'base64', text: 'hi' })).toEqual({
       ok: true,
       output: { text: 'aGk=' },
     });
   });
 
   it('returns the tool error code', async () => {
-    expect(await runMode(codecTool, decodeMode, { codec: 'base64', text: 'a$b' })).toMatchObject({
+    expect(await runMode(codecSpec, decodeModeSpec, { codec: 'base64', text: 'a$b' })).toMatchObject({
       ok: false,
       code: 'invalid-base64',
     });
@@ -34,55 +34,68 @@ describe('runMode for browser modes (inline: jsdom has no Worker)', () => {
 
   it('never touches the network for browser modes', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    await runMode(codecTool, encodeMode, { codec: 'base64', text: 'hi' });
+    await runMode(codecSpec, encodeModeSpec, { codec: 'base64', text: 'hi' });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('validates on the main thread and names the field without echoing the received value', async () => {
-    const result = await runMode(codecTool, encodeMode, { codec: 'rot13-SECRETVALUE', text: 'x' });
+    const loader = vi.fn(loadBrowserMode);
+    setInlineModeLoader(loader);
+    const result = await runMode(codecSpec, encodeModeSpec, { codec: 'rot13-SECRETVALUE', text: 'x' });
     expect(result).toMatchObject({ ok: false, code: 'invalid-input', field: 'codec' });
     expect(JSON.stringify(result)).not.toContain('SECRETVALUE');
+    expect(loader).not.toHaveBeenCalled();
   });
 
   it('words a wrong-typed secret-mode field by its expectation, never by the received value', async () => {
-    const { tool, mode } = found('jwt', 'sign');
     const marker = 'MARKER-7f3a-SECRET';
-    const result = await runMode(tool, mode, { payload: `${marker}-as-string`, key: 'k', alg: 'HS256' });
+    const result = await runMode(jwtSpec, signModeSpec, { payload: `${marker}-as-string`, key: 'k', alg: 'HS256' });
     expect(result).toMatchObject({ ok: false, code: 'invalid-input', field: 'payload', message: 'expected an object' });
     expect(JSON.stringify(result)).not.toContain(marker);
   });
 
   it('applies schema defaults before running (id generate count defaults to 1)', async () => {
-    const { tool, mode } = found('id', 'generate');
-    const result = await runMode(tool, mode, { kind: 'uuid-v4' });
+    const result = await runMode(idSpec, generateModeSpec, { kind: 'uuid-v4' });
     expect(result.ok && (result.output as { ids: string[] }).ids).toHaveLength(1);
   });
 
   it('passes Uint8Array input through', async () => {
-    const { tool, mode } = found('file-base64', 'encode');
-    expect(await runMode(tool, mode, { data: new Uint8Array([104, 105]), dataUri: false })).toEqual({
+    expect(
+      await runMode(fileBase64Spec, fileEncodeModeSpec, { data: new Uint8Array([104, 105]), dataUri: false }),
+    ).toEqual({
       ok: true,
       output: { text: 'aGk=' },
     });
   });
 
   it('never rejects, even when a mode throws something that is not a ToolError', async () => {
-    const broken = defineMode({
+    const brokenSpec = defineModeSpec({
       id: 'boom',
       title: 'Boom',
       input: v.object({}),
       output: v.object({}),
       runsOn: 'browser',
       example: {},
-      run: () => {
-        throw new TypeError('internal detail');
-      },
     });
-    const tool = defineTool({ ...codecTool, slug: 'broken', modes: [broken] });
+    const broken = withRun(brokenSpec, () => {
+      throw new TypeError('internal detail');
+    });
+    const tool: ToolSpec = { ...codecSpec, slug: 'broken', modes: [brokenSpec] };
+    setInlineModeLoader(() => Promise.resolve(broken));
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const result = await runMode(tool, broken, {});
+    const result = await runMode(tool, brokenSpec, {});
     expect(result).toMatchObject({ ok: false, code: 'internal' });
     expect(JSON.stringify(result)).not.toContain('internal detail');
+  });
+
+  it('fails as internal when no inline loader is set, which is the case in the app', async () => {
+    setInlineModeLoader(undefined);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const mode: ModeSpec = encodeModeSpec;
+    expect(await runMode(codecSpec, mode, { codec: 'base64', text: 'hi' })).toMatchObject({
+      ok: false,
+      code: 'internal',
+    });
   });
 });
 

@@ -1,4 +1,4 @@
-import { coerceInput, type ModeDef, type ToolDef } from '@tooly/tools/contract';
+import { coerceInput, type ModeSpec, type ToolSpec } from '@tooly/tools/contract';
 import * as v from 'valibot';
 import { pickValidFields } from './modeFields.ts';
 import { readStored, writeStored } from './storage.ts';
@@ -19,7 +19,7 @@ export interface InitialState {
   fields: Record<string, Record<string, unknown>>;
 }
 
-type ToolLike = Pick<ToolDef, 'slug' | 'modes'>;
+type ToolLike = Pick<ToolSpec, 'slug' | 'modes'>;
 
 export const SETTINGS_DELAY_MS = 300;
 
@@ -32,7 +32,7 @@ const StoredShape = v.object({
   fields: v.optional(v.record(v.string(), v.unknown())),
 });
 
-function storableMode(tool: ToolLike, id: unknown): ModeDef | undefined {
+function storableMode(tool: ToolLike, id: unknown): ModeSpec | undefined {
   return tool.modes.find((mode) => mode.id === id && !mode.secret);
 }
 

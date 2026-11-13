@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { jwtTool } from '@tooly/tools/tools/jwt';
+  import { jwtSpec } from '@tooly/tools/specs/jwt';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
   import SecretInput from '../../components/SecretInput.svelte';
@@ -18,11 +18,11 @@
   }
   let { token = $bindable(), key = $bindable(), status = $bindable() }: Props = $props();
   const { locale } = getToolEnv();
-  const mode = jwtTool.modes.find((candidate) => candidate.id === 'verify');
+  const mode = jwtSpec.modes.find((candidate) => candidate.id === 'verify');
 
   // Verification runs in the worker, in memory only; the key is never written anywhere.
   const run = createToolRun((input: { token: string; key: string }) =>
-    mode ? runMode(jwtTool, mode, input) : Promise.resolve(failure('internal', 'missing mode')),
+    mode ? runMode(jwtSpec, mode, input) : Promise.resolve(failure('internal', 'missing mode')),
   );
   $effect(() => {
     if (token.trim() === '' || key === '') run.reset();

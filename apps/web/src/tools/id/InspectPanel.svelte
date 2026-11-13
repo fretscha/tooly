@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { idTool } from '@tooly/tools/tools/id';
+  import { idSpec } from '@tooly/tools/specs/id';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
   import TextInput from '../../components/TextInput.svelte';
@@ -15,10 +15,10 @@
   }
   let { value = $bindable() }: Props = $props();
   const { locale } = getToolEnv();
-  const inspectMode = idTool.modes.find((mode) => mode.id === 'inspect');
+  const inspectMode = idSpec.modes.find((mode) => mode.id === 'inspect');
 
   const run = createToolRun((id: string) =>
-    inspectMode ? runMode(idTool, inspectMode, { id }) : Promise.resolve(failure('internal', 'missing mode')),
+    inspectMode ? runMode(idSpec, inspectMode, { id }) : Promise.resolve(failure('internal', 'missing mode')),
   );
   $effect(() => {
     if (value.trim() === '') run.reset();

@@ -1,0 +1,14 @@
+import type { ToolSpec } from '@tooly/tools/contract';
+
+/**
+ * Specs (schemas and metadata, no implementation) of the tools with a browser mode, one lazy chunk each. The main
+ * thread validates with these; only the worker (lib/browserModes.ts) loads the implementations and their libraries.
+ * Server-only tools are absent: their UIs work from build-time metadata.
+ */
+export const SPECS: Record<string, () => Promise<ToolSpec>> = {
+  codec: () => import('@tooly/tools/specs/codec').then((m) => m.codecSpec),
+  'file-base64': () => import('@tooly/tools/specs/file-base64').then((m) => m.fileBase64Spec),
+  format: () => import('@tooly/tools/specs/format').then((m) => m.formatSpec),
+  id: () => import('@tooly/tools/specs/id').then((m) => m.idSpec),
+  jwt: () => import('@tooly/tools/specs/jwt').then((m) => m.jwtSpec),
+};
