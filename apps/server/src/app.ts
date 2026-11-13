@@ -113,7 +113,7 @@ export function createApp(d: AppDeps): Hono {
   const base = new Hono<AppEnv>();
   mountApiGroups(base, d);
   d.extend?.(base as unknown as Hono);
-  if (d.assets) mountStatic(base, { config, registry: d.registry, assets: d.assets });
+  if (d.assets) mountStatic(base, { config, registry: d.registry, assets: d.assets, logger });
   else base.all('*', (c) => problem(c, 404, 'not-found', 'No such resource.'));
   app.route(config.basePath || '/', base);
 

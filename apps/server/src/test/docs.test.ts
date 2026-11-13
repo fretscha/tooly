@@ -380,3 +380,29 @@ describe('document and mounted routes', () => {
     expect(documented.size).toBeLessThan(everything.length);
   });
 });
+
+describe('docs bundle compression', () => {
+  it('serves the Scalar bundle compressed, with a distinct ETag per encoding', async () => {
+    const { brotliDecompressSync, gunzipSync } = await import('node:zlib');
+    const { request } = buildApp(pool);
+    const original = readFileSync(bundlePath);
+    const identity = await request('/api/docs/scalar.js');
+    const br = await request('/api/docs/scalar.js', { headers: { 'accept-encoding': 'br, gzip' } });
+    const gz = await request('/api/docs/scalar.js', { headers: { 'accept-encoding': 'gzip' } });
+    expect(br.headers.get('content-encoding')).toBe('br');
+    expect(gz.headers.get('content-encoding')).toBe('gzip');
+    expect(br.headers.get('vary')).toContain('Accept-Encoding');
+    const brBody = Buffer.from(await br.arrayBuffer());
+    expect(br.headers.get('content-length')).toBe(String(brBody.byteLength));
+    expect(brBody.byteLength).toBeLessThan(original.byteLength);
+    expect(brotliDecompressSync(brBody).equals(original)).toBe(true);
+    expect(gunzipSync(Buffer.from(await gz.arrayBuffer())).equals(original)).toBe(true);
+    const tags = [identity, br, gz].map((r) => r.headers.get('etag'));
+    expect(new Set(tags).size).toBe(3);
+    const again = await request('/api/docs/scalar.js', {
+      headers: { 'accept-encoding': 'br', 'if-none-match': tags[1] ?? '' },
+    });
+    expect(again.status).toBe(304);
+    expect(again.headers.get('content-security-policy')).toBe(EXPECTED_CSP);
+  });
+});

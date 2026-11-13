@@ -58,6 +58,7 @@ export function mountApiGroups(base: Hono<AppEnv>, d: AppDeps): void {
     // The document and the docs page are public but registered first, with the same flood limiter, so that they
     // are throttled per client like everything else yet never reach the token check below.
     mountDocs(base, {
+      logger: d.logger,
       guard: async (c, next) => {
         await identify(c, () => Promise.resolve());
         return floodLimit(c, next);

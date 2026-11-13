@@ -338,7 +338,8 @@ describe('rule 12: locale redirect', () => {
   it('never redirects for default locale en', async () => {
     const r = await (await appAt('/tools')).request('/tools/');
     expect(r.status).toBe(200);
-    expect(r.headers.get('vary')).toBeNull();
+    // Vary: Accept-Encoding is expected (compression); the locale cookie must not vary the response.
+    expect(r.headers.get('vary')).not.toContain('Cookie');
   });
 });
 

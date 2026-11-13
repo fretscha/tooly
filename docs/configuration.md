@@ -38,6 +38,16 @@ shown.
 The reference table is checked against `apps/server/src/config.ts` by a test
 (`apps/server/src/test/configDocs.test.ts`), so a variable cannot be added or removed without updating this page.
 
+## Compression and memory
+
+The server compresses static files (text, JavaScript, JSON, SVG, XML above 1 KiB) with brotli or gzip, depending on
+the browser's `Accept-Encoding`, and the API documentation bundle (about 5 MB) the same way. API responses are never
+compressed. Each compressed copy is made on first request and then kept in memory, so the main thread holds up to
+about one more copy of every compressible file per coding (typically a fraction of the build's size, plus about
+1 MB for the documentation bundle). This is part of the "loaded web build" budget in
+[Docker: memory](docker.md#memory). A reverse proxy that compresses itself should forward the header untouched or
+strip it; it does not need to compress these files again.
+
 ## Limits are per process
 
 The rate limit, the failed-authentication throttle and the heavy-call cap all live in the memory of one server

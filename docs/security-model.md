@@ -40,6 +40,13 @@ contributor has to follow so the model keeps holding. To report a vulnerability,
 - **The CLI** runs the same tool code inside the `tooly` process on your machine. It does not talk to a server. Only
   the DNS lookup makes network requests, to the resolvers in `DNS_SERVERS`.
 
+## Compression
+
+Only static files and the vendored API-docs bundle are compressed. The handlers for those two apply it themselves;
+there is no app-wide compression middleware, so API, `/internal`, `/config.json`, `/healthz` and error responses
+never carry a `Content-Encoding`. Compressing a response that mixes a secret with attacker-chosen input would open a
+BREACH-style side channel; static files contain neither.
+
 ## Content Security Policy
 
 The static pages carry their policy in a `<meta http-equiv="content-security-policy">` tag that the build writes, so

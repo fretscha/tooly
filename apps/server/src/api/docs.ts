@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import type { Context, Hono, MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../app.ts';
 import { SERVER_PACKAGE_DIR } from '../paths.ts';
+import type { Logger } from '../logger.ts';
 import { problem } from '../problem.ts';
+import { createCompressor, variantEtag } from '../static/compress.ts';
 import type { OpenApiDocument } from './openapi.ts';
 
 /**
@@ -105,6 +107,7 @@ function matchesEtag(header: string | undefined, etag: string): boolean {
 export interface DocsOptions {
   /** Runs before every docs route: client identification and the IP flood limiter. */
   guard: MiddlewareHandler<AppEnv>;
+  logger?: Logger;
   document: OpenApiDocument & { servers: Array<{ url: string }> };
 }
 
@@ -118,6 +121,9 @@ export function mountDocs(base: Hono<AppEnv>, options: DocsOptions): void {
   const page = docsPageHtml();
   const bundle = loadScalarBundle();
   const etag = `"${createHash('sha256').update(bundle).digest('base64url')}"`;
+  // Only the bundle is compressed here; the OpenAPI document and the API stay uncompressed on purpose (BREACH).
+  const compressor = createCompressor(options.logger ? { logger: options.logger } : {});
+  const BUNDLE_TYPE = 'text/javascript; charset=utf-8';
 
   const notAllowed = (c: Context<AppEnv>) => {
     c.header('Allow', 'GET, HEAD');
@@ -140,17 +146,23 @@ export function mountDocs(base: Hono<AppEnv>, options: DocsOptions): void {
     c.header('Location', '../docs');
     return c.body(null, 308);
   });
-  base.get('/api/docs/scalar.js', guard, (c) => {
-    const headers = {
-      ETag: etag,
+  base.get('/api/docs/scalar.js', guard, async (c) => {
+    const acceptEncoding = c.req.header('accept-encoding');
+    c.header('Vary', 'Accept-Encoding');
+    const planned = compressor.select(BUNDLE_TYPE, bundle.byteLength, acceptEncoding);
+    const headers: Record<string, string> = {
+      ETag: variantEtag(etag, planned),
       'Cache-Control': BUNDLE_CACHE_CONTROL,
       'Content-Security-Policy': DOCS_CSP,
     };
-    if (matchesEtag(c.req.header('if-none-match'), etag)) return c.body(null, 304, headers);
-    return c.body(bundle as unknown as Uint8Array<ArrayBuffer>, 200, {
-      ...headers,
-      'Content-Type': 'text/javascript; charset=utf-8',
-    });
+    if (matchesEtag(c.req.header('if-none-match'), headers.ETag as string)) return c.body(null, 304, headers);
+    const { body, encoding } = await compressor.encode('/api/docs/scalar.js', bundle, BUNDLE_TYPE, acceptEncoding);
+    headers.ETag = variantEtag(etag, encoding);
+    headers['Content-Length'] = String(body.byteLength);
+    if (encoding !== undefined) headers['Content-Encoding'] = encoding;
+    headers['Content-Type'] = BUNDLE_TYPE;
+    if (c.req.method === 'HEAD') return c.body(null, 200, headers);
+    return c.body(body as Uint8Array<ArrayBuffer>, 200, headers);
   });
   base.all('/api/docs', guard, notAllowed);
   base.all('/api/docs/', guard, notAllowed);
