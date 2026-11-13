@@ -140,11 +140,32 @@ describe('licence text fallbacks', () => {
     expect(() => renderLicenseFile([pkg('textless', 'MIT', null)], [], [bad])).toThrow(/entry/i);
   });
 
-  it('ships @nodable/entities only as an exact, reviewed entry', async () => {
+  it('lists @nodable/entities with its exact version, licence and the author copyright line', async () => {
     const { LICENSE_FALLBACKS } = await import('../build/licenseFallbacks.ts');
+    expect(LICENSE_FALLBACKS).toContainEqual(
+      expect.objectContaining({
+        name: '@nodable/entities',
+        version: '3.1.0',
+        license: 'MIT',
+        copyright: 'Copyright (c) Amit Gupta',
+      }),
+    );
     for (const e of LICENSE_FALLBACKS) {
       expect(e.version).toMatch(/^\d+\.\d+\.\d+$/);
       expect(e.name).not.toContain('*');
+      expect(e.license).toBe('MIT');
     }
   });
+
+  it('rejects an entry with an empty name', () => {
+    expect(() => renderLicenseFile([pkg('textless', 'MIT', null)], [], [{ ...entry, name: '' }])).toThrow(/entry/i);
+  });
+
+  it.each(['ISC', 'Apache-2.0', 'BSD-3-Clause'])(
+    'rejects an entry for %s: the only text the fallback can supply is MIT',
+    (license) => {
+      const other = { ...entry, license } as unknown as typeof entry;
+      expect(() => renderLicenseFile([pkg('textless', license, null)], [], [other])).toThrow(/entry.*MIT|MIT.*entry/i);
+    },
+  );
 });

@@ -26,7 +26,8 @@ function checkEntry(e: LicenseFallback): void {
   const label = `Licence fallback entry "${e.name}@${e.version}"`;
   if (!e.name || e.name.includes('*')) throw new Error(`${label} must name one package, without wildcards.`);
   if (!EXACT_VERSION.test(e.version)) throw new Error(`${label} must give one exact version, not a range.`);
-  if (!isAllowedLicense(e.license)) throw new Error(`${label} names the licence "${e.license}", which is not allowed.`);
+  // MIT is the only text this file can supply, so another allowed licence would be given the wrong terms.
+  if ((e.license as string) !== 'MIT') throw new Error(`${label} must name the licence "MIT", not "${e.license}".`);
   if (!e.copyright.trim() || !e.reason.trim()) throw new Error(`${label} needs a copyright line and a reason.`);
 }
 
