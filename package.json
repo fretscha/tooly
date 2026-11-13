@@ -18,11 +18,12 @@
     "e2e": "pnpm build && pnpm --filter @tooly/e2e test",
     "new-tool": "node scripts/new-tool.ts",
     "openapi:write": "node scripts/write-openapi.ts",
-    "vendor:scalar": "node scripts/vendor-scalar.ts"
+    "vendor:scalar": "node scripts/vendor-scalar.ts",
+    "pins:check": "node scripts/check-exact-pins.ts"
   },
   "devDependencies": {
-    "@eslint/js": "^10.0.1",
-    "@types/node": "^26.6.6",
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.6",
     "eslint": "10.14.0",
     "eslint-plugin-astro": "3.2.1",
     "eslint-plugin-svelte": "3.24.1",
@@ -31,8 +32,8 @@
     "prettier-plugin-astro": "1.1.2",
     "prettier-plugin-svelte": "4.1.1",
     "svelte": "5.57.3",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
-    "typescript-eslint": "^8.72.2",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
+    "typescript-eslint": "8.72.2",
     "typescript7": "npm:typescript@7.0.2",
     "vitest": "5.1.0"
   }
