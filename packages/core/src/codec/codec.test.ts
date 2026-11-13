@@ -108,11 +108,34 @@ describe('nato', () => {
     expect(decodeText('nato', 'Hotel hello')).toBe('Hhello');
   });
 
-  it('refuses output that would be too large, without echoing the input', () => {
-    expect(() => encodeText('nato', 'w'.repeat(700_000))).toThrow(
+  it('encodes the largest input the tool accepts', () => {
+    // 1,000,000 characters of the longest code word is the worst case the schema allows.
+    expect(encodeText('nato', 'w'.repeat(1_000_000))).toHaveLength(1_000_000 * 8 - 1);
+  });
+
+  it('refuses output above the shared write limit, without echoing the input', () => {
+    expect(() => encodeText('nato', 'w'.repeat(2_100_000))).toThrow(
       expect.objectContaining({ code: 'output-too-large' }),
     );
-    expect(encodeText('nato', 'w'.repeat(1000))).toHaveLength(1000 * 8 - 1);
+  });
+
+  it('keeps leading and trailing whitespace as a space word', () => {
+    expect(encodeText('nato', ' a')).toBe('(space) Alfa');
+    expect(encodeText('nato', 'a ')).toBe('Alfa (space)');
+  });
+
+  it('rejects lone surrogates like the other codecs', () => {
+    expect(() => encodeText('nato', 'a\ud800')).toThrow(expect.objectContaining({ code: 'invalid-unicode' }));
+  });
+
+  it('decodes to the upper-cased input with whitespace runs collapsed', () => {
+    const piece = fc.oneof(fc.stringMatching(/^[A-Za-z0-9!?.,-]{1,6}$/), fc.stringMatching(/^[ \t\n]{1,3}$/));
+    fc.assert(
+      fc.property(fc.array(piece, { maxLength: 8 }), (pieces) => {
+        const s = pieces.join('');
+        return decodeText('nato', encodeText('nato', s)) === s.toUpperCase().replace(/\s+/g, ' ');
+      }),
+    );
   });
 
   it('round-trips upper-case letters, digits, punctuation and single spaces', () => {

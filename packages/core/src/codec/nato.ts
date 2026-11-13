@@ -1,4 +1,5 @@
 import { ToolError } from '../errors.ts';
+import { MAX_WRITTEN_LENGTH } from '../format/limits.ts';
 
 const LETTERS = [
   'Alfa',
@@ -31,9 +32,6 @@ const LETTERS = [
 const DIGITS = ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 const SPACE_WORD = '(space)';
 
-// Longest code word is 8 characters plus a separator, so 1 MB of input could otherwise become ~9 MB of output.
-const MAX_OUTPUT_LENGTH = 5_000_000;
-
 const WORD_BY_CHAR = new Map<string, string>([
   ...LETTERS.map((word, i): [string, string] => [String.fromCharCode(65 + i), word]),
   ...DIGITS.map((word, i): [string, string] => [String(i), word]),
@@ -51,9 +49,10 @@ const CHAR_BY_WORD = new Map<string, string>([
 export function encodeNato(text: string): string {
   const words: string[] = [];
   let length = 0;
+  // Code words are up to 8 characters, so the output can be ~9x the input; check before building it.
   const push = (word: string): void => {
     length += word.length + 1;
-    if (length > MAX_OUTPUT_LENGTH) {
+    if (length > MAX_WRITTEN_LENGTH) {
       throw new ToolError('output-too-large', 'The NATO spelling of the text is too large.');
     }
     words.push(word);

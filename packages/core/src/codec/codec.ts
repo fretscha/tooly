@@ -105,6 +105,7 @@ export function encodeText(codec: CodecId, text: string): string {
     case 'unicode-escape':
       return encodeUnicodeEscape(text);
     case 'nato':
+      assertWellFormed(text);
       return encodeNato(text);
   }
 }
