@@ -36,7 +36,6 @@ export interface PublicConfig {
   apiEnabled: boolean;
   toolsDisabled: string[];
   customLinks: CustomLink[];
-  defaultLocale: 'en' | 'de';
 }
 
 export const DEFAULT_CONFIG: Readonly<PublicConfig> = Object.freeze({
@@ -45,7 +44,6 @@ export const DEFAULT_CONFIG: Readonly<PublicConfig> = Object.freeze({
   apiEnabled: false,
   toolsDisabled: [],
   customLinks: [],
-  defaultLocale: 'en',
 });
 
 const MAX_CUSTOM_LINKS = 20;
@@ -86,7 +84,6 @@ const ConfigSchema = v.object({
     ),
     () => [],
   ),
-  defaultLocale: v.fallback(v.picklist(['en', 'de']), 'en'),
 });
 
 export function parsePublicConfig(raw: unknown): PublicConfig {

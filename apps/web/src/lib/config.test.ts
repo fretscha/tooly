@@ -41,7 +41,8 @@ describe('base path helpers', () => {
 });
 
 describe('parsePublicConfig', () => {
-  it('accepts a complete config and ignores unknown keys', () => {
+  // defaultLocale is sent by the server but only the server acts on it (root redirect), so the client drops it too.
+  it('accepts a complete config and ignores unknown keys, defaultLocale among them', () => {
     const parsed = parsePublicConfig({
       basePath: '/tools',
       serverTools: true,
@@ -57,7 +58,6 @@ describe('parsePublicConfig', () => {
       apiEnabled: true,
       toolsDisabled: ['jwt'],
       customLinks: [{ label: 'Wiki', url: 'https://wiki.example.com/' }],
-      defaultLocale: 'de',
     });
   });
 
