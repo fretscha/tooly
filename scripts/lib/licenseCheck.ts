@@ -1,8 +1,37 @@
 // Pure core of `pnpm licenses:check`; scripts/check-licenses.ts does the I/O. Erasable TypeScript (run by Node).
+import * as v from 'valibot';
 import { isAllowedLicense } from '../../apps/server/src/build/licensePolicy.ts';
 
 export class LicenseCheckError extends Error {
   override name = 'LicenseCheckError';
+}
+
+// Unknown keys are an error, so a misspelt key cannot silently turn an exception into something it was not meant to be.
+// A wildcard is allowed only as the end of a scoped name (`@scope/prefix-*`): on an unscoped name it could match
+// packages nobody reviewed.
+const ExceptionsSchema = v.array(
+  v.strictObject({
+    name: v.pipe(
+      v.string(),
+      v.regex(
+        /^(?:@[a-z0-9][a-z0-9._-]*\/(?:[a-z0-9._-]+\*?|\*)|[a-z0-9][a-z0-9._-]*)$/,
+        'must be an exact package name, or a scoped name that ends in "*"',
+      ),
+    ),
+    license: v.pipe(v.string(), v.minLength(1)),
+    reason: v.pipe(v.string(), v.trim(), v.minLength(1, 'must say why the exception is safe')),
+  }),
+);
+
+/** Validates the parsed contents of scripts/license-exceptions.json. */
+export function parseExceptions(value: unknown): LicenseException[] {
+  const result = v.safeParse(ExceptionsSchema, value);
+  if (!result.success) {
+    const issue = result.issues[0];
+    const where = (issue.path ?? []).map((p) => String(p.key)).join('.');
+    throw new LicenseCheckError(`license-exceptions.json is invalid at "${where}": ${issue.message}`);
+  }
+  return result.output;
 }
 
 /** A reviewed, named exception to the allowlist. `name` is exact, or a prefix when it ends in `*`. */
@@ -122,6 +151,7 @@ export function checkLicenses(raw: string, options: { exceptions?: LicenseExcept
 interface ManifestDependencies {
   path: string;
   dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
 }
 
 /**
@@ -133,7 +163,7 @@ export function findUncoveredDependencies(
   covered: Set<string>,
 ): { path: string; name: string }[] {
   return manifests.flatMap((m) =>
-    Object.entries(m.dependencies ?? {})
+    Object.entries({ ...m.dependencies, ...m.optionalDependencies })
       .filter(([name, spec]) => !spec.startsWith('workspace:') && !covered.has(name))
       .map(([name]) => ({ path: m.path, name })),
   );

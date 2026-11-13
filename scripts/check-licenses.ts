@@ -1,6 +1,6 @@
 // Run with `pnpm licenses:check`. Node strips the types, so this file must stay erasable TypeScript.
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import {
@@ -9,8 +9,9 @@ import {
   checkVendoredLicense,
   findUncoveredDependencies,
   listedNames,
-  type LicenseException,
+  parseExceptions,
 } from './lib/licenseCheck.ts';
+import { listManifestPaths, parseWorkspaceFile } from './lib/workspace.ts';
 
 const root = new URL('../', import.meta.url).pathname;
 const run = promisify(execFile);
@@ -23,17 +24,17 @@ function readJson(path: string): unknown {
   }
 }
 
-/** Root plus every `packages/*`, `apps/*` and `tests/*` workspace, matching pnpm-workspace.yaml. */
-function workspaceManifests(): { path: string; dependencies?: Record<string, string> }[] {
-  const manifests = [{ path: 'package.json', ...(readJson(join(root, 'package.json')) as object) }];
-  for (const group of ['packages', 'apps', 'tests']) {
-    for (const entry of readdirSync(join(root, group), { withFileTypes: true })) {
-      const path = `${group}/${entry.name}/package.json`;
-      if (entry.isDirectory() && existsSync(join(root, path)))
-        manifests.push({ path, ...(readJson(join(root, path)) as object) });
-    }
-  }
-  return manifests;
+/** Every manifest of the workspace, from the globs in pnpm-workspace.yaml. */
+function workspaceManifests(): {
+  path: string;
+  dependencies?: Record<string, string>;
+  optionalDependencies?: Record<string, string>;
+}[] {
+  const workspace = parseWorkspaceFile(readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8'));
+  return listManifestPaths(root, workspace.packages).map((path) => ({
+    path,
+    ...(readJson(join(root, path)) as object),
+  }));
 }
 
 async function pnpmListing(): Promise<string> {
@@ -55,7 +56,7 @@ async function pnpmListing(): Promise<string> {
 }
 
 async function main(): Promise<number> {
-  const exceptions = readJson(join(root, 'scripts', 'license-exceptions.json')) as LicenseException[];
+  const exceptions = parseExceptions(readJson(join(root, 'scripts', 'license-exceptions.json')));
   const raw = await pnpmListing();
   const result = checkLicenses(raw, { exceptions });
   console.log(result.report);

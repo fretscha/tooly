@@ -10,9 +10,59 @@
     "reason": "CSS transformer used by vite and tailwind while @tooly/web builds. File-level copyleft that applies to its own source, not to the CSS it emits; not in the image."
   },
   {
-    "name": "lightningcss-*",
+    "name": "lightningcss-android-arm64",
     "license": "MPL-2.0",
-    "reason": "The per-platform native binaries of lightningcss; same reason."
+    "reason": "Per-platform native binary of lightningcss (the platform list is the one in pnpm-lock.yaml); same reason."
+  },
+  {
+    "name": "lightningcss-darwin-arm64",
+    "license": "MPL-2.0",
+    "reason": "Per-platform native binary of lightningcss (the platform list is the one in pnpm-lock.yaml); same reason."
+  },
+  {
+    "name": "lightningcss-darwin-x64",
+    "license": "MPL-2.0",
+    "reason": "Per-platform native binary of lightningcss (the platform list is the one in pnpm-lock.yaml); same reason."
+  },
+  {
+    "name": "lightningcss-freebsd-x64",
+    "license": "MPL-2.0",
+    "reason": "Per-platform native binary of lightningcss (the platform list is the one in pnpm-lock.yaml); same reason."
+  },
+  {
+    "name": "lightningcss-linux-arm-gnueabihf",
+    "license": "MPL-2.0",
+    "reason": "Per-platform native binary of lightningcss (the platform list is the one in pnpm-lock.yaml); same reason."
+  },
+  {
+    "name": "lightningcss-linux-arm64-gnu",
+    "license": "MPL-2.0",
+    "reason": "Per-platform native binary of lightningcss (the platform list is the one in pnpm-lock.yaml); same reason."
+  },
+  {
+    "name": "lightningcss-linux-arm64-musl",
+    "license": "MPL-2.0",
+    "reason": "Per-platform native binary of lightningcss (the platform list is the one in pnpm-lock.yaml); same reason."
+  },
+  {
+    "name": "lightningcss-linux-x64-gnu",
+    "license": "MPL-2.0",
+    "reason": "Per-platform native binary of lightningcss (the platform list is the one in pnpm-lock.yaml); same reason."
+  },
+  {
+    "name": "lightningcss-linux-x64-musl",
+    "license": "MPL-2.0",
+    "reason": "Per-platform native binary of lightningcss (the platform list is the one in pnpm-lock.yaml); same reason."
+  },
+  {
+    "name": "lightningcss-win32-arm64-msvc",
+    "license": "MPL-2.0",
+    "reason": "Per-platform native binary of lightningcss (the platform list is the one in pnpm-lock.yaml); same reason."
+  },
+  {
+    "name": "lightningcss-win32-x64-msvc",
+    "license": "MPL-2.0",
+    "reason": "Per-platform native binary of lightningcss (the platform list is the one in pnpm-lock.yaml); same reason."
   },
   {
     "name": "@bytecodealliance/*",

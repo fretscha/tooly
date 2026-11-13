@@ -46,3 +46,17 @@ export function findInexactPins(path: string, manifest: Record<string, unknown>)
   collect(path, 'overrides', manifest['overrides'], found);
   return found;
 }
+
+/** `overrides` and catalogs in pnpm-workspace.yaml decide what gets installed just like a manifest does. */
+export function findInexactWorkspaceSettings(path: string, workspace: Record<string, unknown>): InexactPin[] {
+  const found: InexactPin[] = [];
+  collect(path, 'overrides', workspace['overrides'], found);
+  collect(path, 'catalog', workspace['catalog'], found);
+  const catalogs = workspace['catalogs'];
+  if (typeof catalogs === 'object' && catalogs !== null) {
+    for (const [name, entries] of Object.entries(catalogs as Record<string, unknown>)) {
+      collect(path, `catalogs.${name}`, entries, found);
+    }
+  }
+  return found;
+}

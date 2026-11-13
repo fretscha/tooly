@@ -1,25 +1,16 @@
 // Run with `pnpm pins:check`. Node strips the types, so this file must stay erasable TypeScript.
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { findInexactPins, type InexactPin } from './lib/exactPins.ts';
+import { parse } from 'yaml';
+import { findInexactPins, findInexactWorkspaceSettings, type InexactPin } from './lib/exactPins.ts';
+import { listManifestPaths, parseWorkspaceFile } from './lib/workspace.ts';
 
 const root = new URL('../', import.meta.url).pathname;
 
-function manifestPaths(): string[] {
-  const paths = ['package.json'];
-  // Same globs as pnpm-workspace.yaml.
-  for (const group of ['packages', 'apps', 'tests']) {
-    for (const entry of readdirSync(join(root, group), { withFileTypes: true })) {
-      const path = `${group}/${entry.name}/package.json`;
-      if (entry.isDirectory() && existsSync(join(root, path))) paths.push(path);
-    }
-  }
-  return paths;
-}
-
 try {
   const found: InexactPin[] = [];
-  const paths = manifestPaths();
+  const workspaceText = readFileSync(join(root, 'pnpm-workspace.yaml'), 'utf8');
+  const paths = listManifestPaths(root, parseWorkspaceFile(workspaceText).packages);
   for (const path of paths) {
     let manifest: Record<string, unknown>;
     try {
@@ -29,6 +20,7 @@ try {
     }
     found.push(...findInexactPins(path, manifest));
   }
+  found.push(...findInexactWorkspaceSettings('pnpm-workspace.yaml', parse(workspaceText) as Record<string, unknown>));
   for (const pin of found)
     console.error(`${pin.path}: ${pin.section}.${pin.name} is "${pin.specifier}", not an exact version.`);
   console.log(`${String(paths.length)} manifests checked, ${String(found.length)} inexact specifier(s).`);

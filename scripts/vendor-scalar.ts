@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { scanBanners, uncoveredLicenseMarkers, type Banner } from './lib/banners.ts';
+import { declaredLicense } from './lib/vendorRecord.ts';
 
 const PACKAGE = '@scalar/api-reference';
 const BUNDLE = 'dist/browser/standalone.js';
@@ -219,17 +220,12 @@ async function main(): Promise<void> {
     }
 
     // Recorded so that `pnpm licenses:check` can verify the vendored file's licence without a package tree.
-    const manifest = JSON.parse((files.get('package/package.json') ?? Buffer.alloc(0)).toString('utf8') || '{}') as {
-      license?: unknown;
-    };
-    if (typeof manifest.license !== 'string' || manifest.license === '') {
-      throw new Error(`${spec}: package.json declares no licence.`);
-    }
+    const license = declaredLicense(files.get('package/package.json'), spec);
 
     const record = {
       package: PACKAGE,
       version,
-      license: manifest.license,
+      license,
       file: BUNDLE,
       sha256: createHash('sha256').update(bundle).digest('hex'),
       tarballIntegrity: integrity,

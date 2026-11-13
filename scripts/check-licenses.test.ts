@@ -4,6 +4,7 @@ import {
   checkLicenses,
   checkVendoredLicense,
   findUncoveredDependencies,
+  parseExceptions,
   type LicenseException,
 } from './lib/licenseCheck.ts';
 
@@ -174,5 +175,39 @@ describe('checkVendoredLicense', () => {
     );
     expect(checkVendoredLicense({ licenseText: 'x', vendored: { package: 'p' } })[0]).toMatch(/declares no licence/);
     expect(checkVendoredLicense({ licenseText: 'x', vendored: null })[0]).toMatch(/VENDORED.json/);
+  });
+});
+
+describe('parseExceptions', () => {
+  const entry = { name: '@scope/pkg-*', license: 'MPL-2.0', reason: 'build tool' };
+
+  it('accepts exact names, scoped prefixes and the shipped file', async () => {
+    const { readFileSync } = await import('node:fs');
+    expect(parseExceptions([entry, { ...entry, name: 'plain' }])).toHaveLength(2);
+    const shipped: unknown = JSON.parse(readFileSync(new URL('./license-exceptions.json', import.meta.url), 'utf8'));
+    expect(parseExceptions(shipped).length).toBeGreaterThan(0);
+  });
+
+  it('refuses a wildcard on an unscoped name, and a bare star', () => {
+    expect(() => parseExceptions([{ ...entry, name: 'lightningcss-*' }])).toThrow(LicenseCheckError);
+    expect(() => parseExceptions([{ ...entry, name: '*' }])).toThrow(LicenseCheckError);
+    expect(() => parseExceptions([{ ...entry, name: '@scope/*' }])).not.toThrow();
+    expect(() => parseExceptions([{ ...entry, name: '@*' }])).toThrow(LicenseCheckError);
+    expect(() => parseExceptions([{ ...entry, name: 'a*b' }])).toThrow(LicenseCheckError);
+  });
+
+  it('refuses unknown keys, missing keys and the wrong shape', () => {
+    expect(() => parseExceptions([{ ...entry, extra: 1 }])).toThrow(LicenseCheckError);
+    expect(() => parseExceptions([{ name: 'a', license: 'MIT' }])).toThrow(LicenseCheckError);
+    expect(() => parseExceptions([{ ...entry, reason: ' ' }])).toThrow(LicenseCheckError);
+    expect(() => parseExceptions({})).toThrow(LicenseCheckError);
+    expect(() => parseExceptions([{ ...entry, license: 3 }])).toThrow(LicenseCheckError);
+  });
+});
+
+describe('findUncoveredDependencies with optional dependencies', () => {
+  it('also requires optionalDependencies to be in the listing', () => {
+    const manifests = [{ path: 'a/package.json', optionalDependencies: { native: '1.0.0' } }];
+    expect(findUncoveredDependencies(manifests, new Set())).toEqual([{ path: 'a/package.json', name: 'native' }]);
   });
 });
