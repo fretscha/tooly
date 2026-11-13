@@ -15,11 +15,22 @@ The workflow is `.github/workflows/ci.yml`. It runs on every pull request and on
 | `e2e` | the Playwright suite against the built app, on Playwright's own Chromium | `pnpm --filter @tooly/e2e exec playwright install --with-deps chromium && pnpm e2e` |
 | `image` | every base image is pinned by digest; the image builds, runs read-only as an arbitrary user and passes `docker/verify.sh`; Trivy finds no fixable HIGH or CRITICAL vulnerability in it and no HIGH or CRITICAL misconfiguration in `docker/` | `pnpm dockerfile:check`, `docker build -f docker/Dockerfile -t tooly:ci .`, `docker/verify.sh tooly:ci` |
 
-`pnpm licenses:check` lets a few build-time-only packages through (sharp-libvips, lightningcss, jco: LGPL, MPL or a
-`WITH` exception, none of them in the image). They are listed, each with its reason, in
-`scripts/license-exceptions.json`; an exception matches one package name and one licence, so a new package with the
-same licence still fails. Anything shipped in the image has to be on the plain allowlist, which the image build also
-enforces.
+`pnpm licenses:check` lets a few build-time-only packages through (sharp-libvips, lightningcss and its per-platform
+binaries, jco: LGPL, MPL or a `WITH` exception). Each is listed with its reason in `scripts/license-exceptions.json`.
+An exception matches one package name and one licence; a wildcard is accepted only at the end of a scoped name
+(`@scope/prefix-*`), the unscoped lightningcss binaries are listed one by one, and the file is validated (unknown keys
+are an error). A new package with the same licence still fails.
+
+What enforces what: the image build checks only what the **server bundle** inlines (and the copied piscina and Scalar
+licences); it does not look at `apps/web/dist`. Third-party code in the web bundle is covered by `licenses:check`, which
+is the check that has the exceptions. None of the excepted packages is in the web output: on 2026-11-13,
+`grep -rlE 'lightningcss|bytecodealliance|sharp-libvips|libvips' apps/web/dist` matched no file. Re-check after a
+dependency change with the same command after `pnpm build`.
+
+Release binaries are pinned by the SHA-256 asset digest that GitHub publishes. That proves the file is the one the
+release holds (integrity), not that the maintainers built it (authenticity). Verifying the release's sigstore bundle with
+cosign once, when a pin is chosen, would close that gap; **this has not been done yet** for oasdiff, gitleaks or Trivy
+and is a manual step for whoever next changes a pin.
 
 ## The `image` job is red on purpose today
 
@@ -33,7 +44,8 @@ To fix it, resolve the multi-arch index digest as described in [docker.md](docke
 - Every action is pinned to a full commit SHA with the version in a comment. The only other `uses:` are the local
   composite actions in `.github/actions`.
 - Tools that are downloaded (oasdiff, gitleaks, Trivy) are pinned by version and by the SHA-256 of the release archive,
-  which `.github/actions/install-binary` verifies before unpacking. Nothing is piped into a shell.
+  which `.github/actions/install-binary` verifies before unpacking only the one named executable into a directory of its own.
+  The version is at least a week old when pinned (oasdiff 1.35.0, because 1.37.0 was younger), like the Dependabot cooldown. Nothing is piped into a shell.
 - The workflow has `contents: read` and no job asks for more. Checkout drops the token (`persist-credentials: false`).
 - Nothing from the event is interpolated into a script; branch names reach scripts through `env:`.
 - pnpm comes from the `packageManager` field (installed with npm at exactly that version), dependencies from
