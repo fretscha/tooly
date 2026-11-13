@@ -19,8 +19,13 @@ import {
 
 /**
  * XML is hostile input, so the rules are enforced here rather than trusted to library defaults:
- * - Any `<!ENTITY` is refused before parsing (entity bombs, external entities); the parser's entity processing
- *   therefore only ever sees the five predefined entities and character references. Nothing is fetched.
+ * - Any `<!ENTITY` is refused before parsing (entity bombs, external entities), so the parser's entity processing
+ *   only ever sees the five predefined entities and character references. Nothing is fetched. Behind that, the
+ *   decoding parser is configured with entity limits (ENTITY_LIMITS) so that, were the check bypassed, a declared
+ *   entity of more than one character, a second entity or a second expansion is refused; a single one-character
+ *   entity can still expand once (accepted, pinned by a test). The order-preserving parser never decodes.
+ * - Character references to characters XML forbids (&#x0;, &#xD800;, &#x110000;) are refused on their syntax; the
+ *   library would silently drop or accept them.
  * - Nesting beyond MAX_DEPTH is refused by the parser itself (`maxNestedTags`) before it builds the tree.
  * - Element names that name an Object.prototype member are refused in both directions instead of being renamed by
  *   the library; attribute names carry the `@_` prefix and so cannot collide.
@@ -31,7 +36,7 @@ import {
  *
  * Known library limits, accepted: text is trimmed and whitespace-only text between elements is dropped; the DOCTYPE
  * is dropped and the data of a processing instruction that is not attribute-shaped (`<?pi data?>`) is lost when
- * formatting; an undefined entity (`&foo;`) and control characters pass validation and are kept as written.
+ * formatting; an undefined entity (`&foo;`) and literal control characters pass the validator and are kept as written.
  * Output is built by fast-xml-builder, the package fast-xml-parser's own builder moved to.
  */
 
@@ -58,7 +63,14 @@ const RESERVED_NAMES = new Set([
   '__lookupSetter__',
 ]);
 
-const NAME_PATTERN = /^[\p{L}_][\p{L}\p{N}_.-]*(?::[\p{L}_][\p{L}\p{N}_.-]*)?$/u;
+// XML 1.0 (fifth edition) Name: NameStartChar followed by NameChars. Written as strings so no formatter rewrites the
+// escapes.
+const NAME_START =
+  ':A-Z_a-z\\u00C0-\\u00D6\\u00D8-\\u00F6\\u00F8-\\u02FF\\u0370-\\u037D\\u037F-\\u1FFF\\u200C-\\u200D' +
+  '\\u2070-\\u218F\\u2C00-\\u2FEF\\u3001-\\uD7FF\\uF900-\\uFDCF\\uFDF0-\\uFFFD\\u{10000}-\\u{EFFFF}';
+// The combining range U+0300-U+036F is a NameChar on purpose.
+// eslint-disable-next-line no-misleading-character-class
+const NAME_PATTERN = new RegExp(`^[${NAME_START}][${NAME_START}\\-.0-9\\u00B7\\u0300-\\u036F\\u203F-\\u2040]*$`, 'u');
 
 /** XML 1.0 Char: no control characters except tab, LF and CR, no U+FFFE or U+FFFF, no lone surrogates. */
 function hasInvalidChars(text: string): boolean {
@@ -79,6 +91,22 @@ class ReservedNameError extends Error {}
 /** One node of the library's order-preserving form: `{ tag: children, ':@': attributes }` or `{ '#text': text }`. */
 export type XmlNode = Record<string, unknown>;
 
+/**
+ * Second layer behind the `<!ENTITY` pre-check, for the decoding parser. The library cannot switch DOCTYPE entities
+ * off while it still decodes the predefined ones, and it raises every limit below to at least 1; so a declared
+ * entity may be at most one character, there may be one, and it may expand once. `appliesTo: 'external'` keeps these
+ * caps off the predefined entities and character references, which stay unlimited. The order-preserving parser does
+ * not decode, so a declared entity is never expanded there.
+ */
+const ENTITY_LIMITS = {
+  enabled: true,
+  maxEntitySize: 1,
+  maxEntityCount: 1,
+  maxTotalExpansions: 1,
+  maxExpandedLength: 1,
+  appliesTo: 'external',
+} as const;
+
 function parserOptions(ordered: boolean): X2jOptions {
   return {
     ignoreAttributes: false,
@@ -97,7 +125,7 @@ function parserOptions(ordered: boolean): X2jOptions {
     },
     ...(ordered
       ? { preserveOrder: true, commentPropName: '#comment', cdataPropName: '#cdata', processEntities: false }
-      : { ignoreDeclaration: true, ignorePiTags: true }),
+      : { ignoreDeclaration: true, ignorePiTags: true, processEntities: ENTITY_LIMITS }),
   };
 }
 
@@ -124,6 +152,41 @@ const SYNTAX_MESSAGES: Record<string, string> = {
   InvalidTag: 'Invalid or mismatched tag',
 };
 
+// Comments and CDATA hold their text literally, so only references outside them are checked.
+const CHAR_REFERENCES = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|&#(?:x([0-9a-fA-F]+)|([0-9]+));/g;
+
+/** XML 1.0 Char: tab, LF, CR, U+0020-U+D7FF, U+E000-U+FFFD and U+10000-U+10FFFF. */
+function isXmlChar(code: number): boolean {
+  return (
+    code === 0x9 ||
+    code === 0xa ||
+    code === 0xd ||
+    (code >= 0x20 && code <= 0xd7ff) ||
+    (code >= 0xe000 && code <= 0xfffd) ||
+    (code >= 0x10000 && code <= 0x10ffff)
+  );
+}
+
+/**
+ * The library drops references such as &#x0; or &#xD800; and accepts &#x110000;, so the references are checked on
+ * their syntax here: a bounded scan over `&#...;` tokens, not a parser. It runs after the validator, which guarantees
+ * that the comments and CDATA sections skipped over are closed.
+ */
+function checkCharReferences(text: string): Diagnostic | undefined {
+  for (const match of text.matchAll(CHAR_REFERENCES)) {
+    const [, hex, decimal] = match;
+    if (hex === undefined && decimal === undefined) {
+      continue;
+    }
+    const code = hex === undefined ? Number.parseInt(decimal ?? '', 10) : Number.parseInt(hex, 16);
+    if (!isXmlChar(code)) {
+      const { line, column } = lineAndColumn(text, match.index);
+      return diagnostic('Character reference to a character that XML does not allow', line, column);
+    }
+  }
+  return undefined;
+}
+
 /** The validator's own messages quote tag and attribute names from the input, so only its code and position are used. */
 function checkSyntax(text: string): Diagnostic | undefined {
   const declaration = /<!ENTITY/i.exec(text);
@@ -134,13 +197,13 @@ function checkSyntax(text: string): Diagnostic | undefined {
   // eslint-disable-next-line @typescript-eslint/no-deprecated
   const result = XMLValidator.validate(text);
   if (result === true) {
-    return undefined;
+    return checkCharReferences(text);
   }
   return diagnostic(SYNTAX_MESSAGES[result.err.code] ?? 'Invalid XML', result.err.line, result.err.col);
 }
 
-function fromParserFailure(cause: unknown): Diagnostic {
-  if (cause instanceof DepthError || cause instanceof RangeError) {
+export function fromParserFailure(cause: unknown): Diagnostic {
+  if (cause instanceof DepthError || (cause instanceof RangeError && /call stack/i.test(cause.message))) {
     return depthDiagnostic();
   }
   if (cause instanceof ReservedNameError) {
@@ -153,6 +216,10 @@ function fromParserFailure(cause: unknown): Diagnostic {
     }
     if (/SECURITY/.test(cause.message)) {
       return diagnostic('This element name is not supported');
+    }
+    // The entity limits above; their messages name the entity.
+    if (/entit/i.test(cause.message)) {
+      return diagnostic('Entity declarations are not supported');
     }
   }
   return diagnostic('Invalid XML');
@@ -176,12 +243,11 @@ function toTree(root: unknown): unknown {
 
 const ONE_ROOT = 'An XML document needs exactly one root element';
 
-/** Never throws for bad input. The tree is Maps, lists and strings, as the other readers return it. */
-export function readXml(text: string): { value: unknown } | { error: Diagnostic } {
-  const problem = checkSyntax(text);
-  if (problem) {
-    return { error: problem };
-  }
+/**
+ * The parsing layer on its own, without the pre-check and validator, so a test can show that the library's limits
+ * hold if those were bypassed. Never throws for bad input.
+ */
+export function parseXmlTree(text: string): { value: unknown } | { error: Diagnostic } {
   try {
     const parsed = new XMLParser(parserOptions(false)).parse(text) as unknown;
     const roots = parsed !== null && typeof parsed === 'object' ? Object.entries(parsed) : [];
@@ -195,6 +261,24 @@ export function readXml(text: string): { value: unknown } | { error: Diagnostic 
   }
 }
 
+export function parseXmlOrderedTree(text: string): { nodes: XmlNode[] } | { error: Diagnostic } {
+  try {
+    const nodes = new XMLParser(parserOptions(true)).parse(text) as XmlNode[];
+    const roots = nodes.filter((node) => !/^[?#]/.test(tagOf(node)));
+    if (roots.length !== 1) {
+      return { error: diagnostic(ONE_ROOT) };
+    }
+    return { nodes };
+  } catch (cause) {
+    return { error: fromParserFailure(cause) };
+  }
+}
+
+/** Never throws for bad input. The tree is Maps, lists and strings, as the other readers return it. */
+export function readXml(text: string): { value: unknown } | { error: Diagnostic } {
+  return checkSyntax(text) ? { error: checkSyntax(text) as Diagnostic } : parseXmlTree(text);
+}
+
 export function parseXml(text: string): unknown {
   const result = readXml(text);
   if ('error' in result) {
@@ -206,19 +290,7 @@ export function parseXml(text: string): unknown {
 /** The order-preserving form, for formatting. Never throws for bad input. */
 export function readXmlOrdered(text: string): { nodes: XmlNode[] } | { error: Diagnostic } {
   const problem = checkSyntax(text);
-  if (problem) {
-    return { error: problem };
-  }
-  try {
-    const nodes = new XMLParser(parserOptions(true)).parse(text) as XmlNode[];
-    const roots = nodes.filter((node) => !/^[?#]/.test(tagOf(node)));
-    if (roots.length !== 1) {
-      return { error: diagnostic(ONE_ROOT) };
-    }
-    return { nodes };
-  } catch (cause) {
-    return { error: fromParserFailure(cause) };
-  }
+  return problem ? { error: problem } : parseXmlOrderedTree(text);
 }
 
 function tagOf(node: XmlNode): string {

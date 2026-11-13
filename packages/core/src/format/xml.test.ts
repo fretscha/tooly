@@ -2,7 +2,14 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { estimateWrittenLength } from './estimate.ts';
 import { convertFormat, validateFormat, type FormatId } from './format.ts';
-import { estimateXmlLength, readXmlOrdered, stringifyXml } from './xml.ts';
+import {
+  estimateXmlLength,
+  fromParserFailure,
+  parseXmlOrderedTree,
+  parseXmlTree,
+  readXmlOrdered,
+  stringifyXml,
+} from './xml.ts';
 
 const conv = (from: FormatId, to: FormatId, text: string, indent = 0) => convertFormat({ from, to, text, indent });
 const failure = (code: string) => expect.objectContaining({ code }) as unknown;
@@ -187,6 +194,97 @@ describe('XML input errors', () => {
     const xml = '<a>'.repeat(250) + '</a>'.repeat(250);
     expect(validateFormat('xml', xml).valid).toBe(true);
     expect(conv('xml', 'xml', xml)).toBe(`${'<a>'.repeat(249)}<a/>${'</a>'.repeat(249)}`);
+  });
+});
+
+describe('XML parsing layer without the entity pre-check', () => {
+  // These call the parser as readXml does after the pre-check, but without it, so the library's own limits are what
+  // is under test: a declared entity must not expand, in either parser mode.
+  const declared = '<!DOCTYPE r [<!ENTITY x "EXPANDED">]><r a="&x;">&x;&amp;&#65;</r>';
+  const bomb = '<!DOCTYPE l [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;">]><l>&b;</l>';
+
+  const show = (value: unknown): string =>
+    JSON.stringify(value, (_key, item: unknown) =>
+      item instanceof Map ? (Object.fromEntries(item) as unknown) : item,
+    );
+
+  it.each([
+    ['json tree', parseXmlTree],
+    ['ordered tree', parseXmlOrderedTree],
+  ] as const)('does not expand a declared entity (%s)', (_mode, parse) => {
+    expect(show(parse(declared))).not.toContain('EXPANDED');
+    expect(show(parse(bomb))).not.toContain('aaaa');
+  });
+
+  it('refuses a declared entity longer than one character and a second expansion of any', () => {
+    expect(parseXmlTree(declared)).toHaveProperty('error');
+    expect(parseXmlTree('<!DOCTYPE r [<!ENTITY x "E">]><r>&x;&x;</r>')).toHaveProperty('error');
+    expect(parseXmlTree('<!DOCTYPE r [<!ENTITY x "E"><!ENTITY y "F">]><r/>')).toHaveProperty('error');
+  });
+
+  it('known library limit: one single-character declared entity can still expand once at this layer', () => {
+    expect(parseXmlTree('<!DOCTYPE r [<!ENTITY x "E">]><r>&x;</r>')).toEqual({ value: new Map([['r', 'E']]) });
+  });
+
+  it('still decodes the predefined entities and character references without limit', () => {
+    const many = `<r>${'&amp;&#65;&lt;'.repeat(50_000)}</r>`;
+    expect(parseXmlTree(many)).toHaveProperty('value');
+    expect(parseXmlTree('<r>&amp;&#65;</r>')).toEqual({ value: new Map([['r', '&A']]) });
+  });
+});
+
+describe('XML character references', () => {
+  it.each([
+    '&#x0;',
+    '&#0;',
+    '&#x1;',
+    '&#8;',
+    '&#xB;',
+    '&#x1F;',
+    '&#xD800;',
+    '&#xDFFF;',
+    '&#xFFFE;',
+    '&#x110000;',
+    '&#99999999999;',
+  ])('%s is refused in text and attributes, on every path', (ref) => {
+    for (const xml of [`<a>${ref}</a>`, `<a k="${ref}"/>`]) {
+      expect(() => conv('xml', 'json', xml)).toThrow(failure('invalid-xml'));
+      expect(() => conv('xml', 'xml', xml)).toThrow(failure('invalid-xml'));
+      expect(validateFormat('xml', xml).valid).toBe(false);
+    }
+  });
+
+  it('accepts references to allowed characters, and leaves comments and CDATA alone', () => {
+    const xml = '<a>&#9;&#10;&#13;&#32;&#xD7FF;&#xE000;&#xFFFD;&#x10000;&#x10FFFF;</a>';
+    expect(validateFormat('xml', xml).valid).toBe(true);
+    expect(validateFormat('xml', '<a><!-- &#0; --><![CDATA[&#x1;]]></a>').valid).toBe(true);
+  });
+
+  it('reports the position of the reference without echoing it', () => {
+    const result = validateFormat('xml', '<a>\n  &#x1;</a>');
+    expect(result.errors[0]).toMatchObject({ line: 2, column: 3 });
+    expect(result.errors[0]?.message).not.toContain('x1');
+  });
+});
+
+describe('XML parser failures', () => {
+  it('maps only a stack overflow to the depth error', () => {
+    expect(fromParserFailure(new RangeError('Maximum call stack size exceeded')).message).toMatch(/depth/i);
+    expect(fromParserFailure(new RangeError('Invalid string length')).message).toBe('Invalid XML');
+  });
+});
+
+describe('XML names', () => {
+  it('round-trips names with combining accents and other NameChar characters', () => {
+    const xml = '<cafe\u0301 a\u00b7b="1" x\u203fy="2"><\u00e9l\u00e8ve/></cafe\u0301>';
+    const json = conv('xml', 'json', xml);
+    expect(JSON.parse(conv('xml', 'json', conv('json', 'xml', json)))).toEqual(JSON.parse(json));
+  });
+
+  it('refuses names that XML does not allow', () => {
+    for (const name of ['-a', '.a', '1a', 'a b', 'a<b', '\u00b7a']) {
+      expect(() => conv('json', 'xml', JSON.stringify({ [name]: 1 }))).toThrow(failure('unrepresentable-value'));
+    }
   });
 });
 
