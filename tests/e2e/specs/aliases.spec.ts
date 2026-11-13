@@ -8,6 +8,7 @@ const PARAM_LABELS: Record<string, string> = {
   to: 'To',
   indent: 'Indent',
   kind: 'Kind',
+  escapeFormulas: 'Neutralise formulas',
 };
 
 const cases = registry.tools.flatMap((tool) =>

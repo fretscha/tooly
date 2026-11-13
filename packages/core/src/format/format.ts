@@ -1,4 +1,5 @@
 import { ToolError } from '../errors.ts';
+import { stringifyCsv } from './csv.ts';
 import { assertWritable } from './estimate.ts';
 import { readJson, parseJson, stringifyJson } from './json.ts';
 import { MAX_ERRORS, inspectTree, type Diagnostic } from './limits.ts';
@@ -6,6 +7,7 @@ import { parseToml, readToml, stringifyToml } from './toml.ts';
 import { parseYaml, readYaml, stringifyYaml } from './yaml.ts';
 
 export type FormatId = 'json' | 'yaml' | 'toml';
+export type OutputFormatId = FormatId | 'csv';
 
 /**
  * Number handling per path:
@@ -15,12 +17,21 @@ export type FormatId = 'json' | 'yaml' | 'toml';
  * - YAML → JSON / YAML → YAML: big integers are bigint (exact); floats are doubles.
  * - TOML: integers beyond 2^53 are bigint (exact); floats are doubles; date-times become strings. TOML output
  *   ignores `indent`, keeps date-times to millisecond precision (`.000` is added when there is no fraction), has no null, and needs an object at the root.
+ * - CSV (output only): needs a non-empty list of objects; the header is the union of keys in first-seen order, nested
+ *   values are written as JSON text, null and missing cells are empty, and `indent` is ignored. With `escapeFormulas`,
+ *   text cells (and header names) that start with = + - @ tab or carriage return get a leading apostrophe.
  * Mappings are Maps, so key order is the input's order on every path except TOML input, whose library builds plain
  * objects: integer-like keys such as "10" come first there.
  * Every path estimates the written size first: indentation can turn a small, deep input into gigabytes, and
  * building that text before refusing it is what exhausts memory.
  */
-export function convertFormat(input: { from: FormatId; to: FormatId; text: string; indent: number }): string {
+export function convertFormat(input: {
+  from: FormatId;
+  to: OutputFormatId;
+  text: string;
+  indent: number;
+  escapeFormulas?: boolean;
+}): string {
   const { from, to, text, indent } = input;
   if (from === 'json' && to === 'json') {
     const value = parseJson(text, 'lossless');
@@ -53,6 +64,8 @@ export function convertFormat(input: { from: FormatId; to: FormatId; text: strin
       return stringifyToml(value);
     case 'yaml':
       return stringifyYaml(value, indent);
+    case 'csv':
+      return stringifyCsv(value, { escapeFormulas: input.escapeFormulas ?? false });
   }
 }
 

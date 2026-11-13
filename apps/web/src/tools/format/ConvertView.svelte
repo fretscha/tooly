@@ -2,6 +2,7 @@
   import { formatSpec } from '@tooly/tools/specs/format';
   import { m } from '../../paraglide/messages.js';
   import ApiExample from '../../components/ApiExample.svelte';
+  import CheckboxField from '../../components/CheckboxField.svelte';
   import NumberField from '../../components/NumberField.svelte';
   import OutputPane from '../../components/OutputPane.svelte';
   import SelectField from '../../components/SelectField.svelte';
@@ -12,7 +13,7 @@
   import { failure } from '../../lib/runResult.ts';
   import { getToolEnv } from '../../lib/toolContext.ts';
   import { createToolRun } from '../../lib/toolRun.svelte.ts';
-  import { FORMAT_OPTIONS, type ConvertFields } from './formats.ts';
+  import { FORMAT_OPTIONS, OUTPUT_FORMAT_OPTIONS, isFormat, type ConvertFields } from './formats.ts';
 
   interface Props {
     fields: ConvertFields;
@@ -32,6 +33,7 @@
       to: fields.to,
       text: fields.text,
       ...(fields.indent === undefined || Number.isNaN(fields.indent) ? {} : { indent: fields.indent }),
+      ...(fields.to === 'csv' ? { escapeFormulas: fields.escapeFormulas } : {}),
     };
     if (fields.text.trim() === '') run.reset();
     else run.schedule(input);
@@ -40,13 +42,15 @@
   const output = $derived(
     typeof run.output === 'object' && run.output !== null ? String((run.output as { text: unknown }).text) : '',
   );
-  const banner = $derived(bannerErrorText(run.error, ['from', 'to', 'indent', 'text'], locale));
+  const banner = $derived(bannerErrorText(run.error, ['from', 'to', 'indent', 'escapeFormulas', 'text'], locale));
   $effect(() => {
     status = banner;
   });
 
   function swap(): void {
     if (run.stale || output === '') return;
+    // CSV is output only, so there is nothing to swap it with.
+    if (!isFormat(fields.to)) return;
     fields = { ...fields, from: fields.to, to: fields.from, text: output };
   }
 </script>
@@ -63,7 +67,7 @@
     id="format-to"
     label={m.format_to({}, { locale })}
     bind:value={fields.to}
-    options={FORMAT_OPTIONS}
+    options={OUTPUT_FORMAT_OPTIONS}
     error={fieldErrorText(run.error, 'to', locale)}
   />
   <NumberField
@@ -76,6 +80,13 @@
     error={fieldErrorText(run.error, 'indent', locale)}
   />
 </div>
+{#if fields.to === 'csv'}
+  <CheckboxField
+    id="format-escape-formulas"
+    label={m.format_escape_formulas({}, { locale })}
+    bind:checked={fields.escapeFormulas}
+  />
+{/if}
 <div class="grid min-w-0 gap-4 lg:grid-cols-2">
   <TextInput
     id="format-input"
@@ -95,7 +106,7 @@
   />
 </div>
 <div class="flex flex-wrap items-center gap-3">
-  <button type="button" class="btn btn-sm" disabled={run.stale || output === ''} onclick={swap}>
+  <button type="button" class="btn btn-sm" disabled={run.stale || output === '' || !isFormat(fields.to)} onclick={swap}>
     {m.ui_swap({}, { locale })}
   </button>
   {#if run.pending}<span class="text-base-content/60 text-sm">{m.ui_working({}, { locale })}</span>{/if}

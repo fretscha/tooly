@@ -120,7 +120,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'ipv4-subnet-calculator',
   'ipv6-ula-generator',
   'json-diff',
-  'json-to-csv',
   'json-to-xml',
   'keycode-info',
   'list-converter',

@@ -31,7 +31,7 @@ describe('format manifest', () => {
   it('marks convert as heavy and exposes indent in URL and persistence', () => {
     const convert = modeOf('convert');
     expect(convert.heavy).toBe(true);
-    expect(convert.urlFields).toEqual(['from', 'to', 'indent']);
+    expect(convert.urlFields).toEqual(['from', 'to', 'indent', 'escapeFormulas']);
     expect(convert.persistFields).toEqual(['indent']);
   });
 
@@ -43,6 +43,7 @@ describe('format manifest', () => {
       { slug: 'toml-to-json', mode: 'convert', params: { from: 'toml', to: 'json' } },
       { slug: 'toml-to-yaml', mode: 'convert', params: { from: 'toml', to: 'yaml' } },
       { slug: 'yaml-to-toml', mode: 'convert', params: { from: 'yaml', to: 'toml' } },
+      { slug: 'json-to-csv', mode: 'convert', params: { from: 'json', to: 'csv' } },
       { slug: 'json-minify', mode: 'convert', params: { from: 'json', to: 'json', indent: '0' } },
       { slug: 'json-viewer', mode: 'convert', params: { from: 'json', to: 'json' } },
       { slug: 'json-prettify', mode: 'convert', params: { from: 'json', to: 'json' } },
@@ -81,6 +82,17 @@ describe('format manifest', () => {
     const validate = modeOf('validate');
     const bad = v.parse(validate.input, { format: 'toml', text: 'a = = 1' });
     expect(await validate.run(bad, createFixedDeps())).toMatchObject({ valid: false, errors: [{ line: 1 }] });
+  });
+
+  it('converts to CSV, with formula escaping off unless asked', async () => {
+    const convert = modeOf('convert');
+    const base = { from: 'json', to: 'csv', text: '[{"a":"=1+1"}]' };
+    const plain = v.parse(convert.input, base);
+    expect(await convert.run(plain, createFixedDeps())).toEqual({ text: 'a\r\n=1+1' });
+    const escaped = v.parse(convert.input, { ...base, escapeFormulas: true });
+    expect(await convert.run(escaped, createFixedDeps())).toEqual({ text: "a\r\n'=1+1" });
+    expect(() => v.parse(convert.input, { ...base, from: 'csv' })).toThrow();
+    expect(() => v.parse(modeOf('validate').input, { format: 'csv', text: '' })).toThrow();
   });
 
   it('enforces input bounds', () => {

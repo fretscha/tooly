@@ -1,8 +1,9 @@
 import { isLosslessNumber } from 'lossless-json';
 import { ToolError } from '../errors.ts';
+import { toTable } from './csv.ts';
 import { MAX_DATE_LENGTH, MAX_DEPTH, MAX_WRITTEN_LENGTH } from './limits.ts';
 
-export type Writer = 'json' | 'yaml' | 'toml';
+export type Writer = 'json' | 'yaml' | 'toml' | 'csv';
 
 /**
  * Cost of a subtree placed `d` levels deep: `fixed + step * d * lines`. Indentation is the only part that grows
@@ -117,6 +118,9 @@ function jsonString(value: string): number {
 export function estimateWrittenLength(value: unknown, writer: Writer, indent: number): number {
   if (writer === 'toml') {
     return estimateTomlLength(value);
+  }
+  if (writer === 'csv') {
+    return estimateCsvLength(value);
   }
   const yaml = writer === 'yaml';
   // The yaml library refuses an indent below 2 (stringifyYaml raises it); sequences nest by 2, mappings by step.
@@ -354,6 +358,39 @@ function estimateTomlLength(value: unknown): number {
     throw new ToolError('unrepresentable-value', 'TOML needs an object at the top level.');
   }
   return table(value).fixed + 1;
+}
+
+/**
+ * Upper bound of what `stringifyCsv` returns: every cell is counted as quoted with each character doubled and an
+ * apostrophe in front, nested values at twice their minified JSON length, plus a separator for every cell the table
+ * has (missing ones too: a few wide rows against many narrow ones multiply into the output).
+ */
+function estimateCsvLength(value: unknown): number {
+  const { fields, rows } = toTable(value);
+  const nested = new Map<object, number>();
+  const cell = (item: unknown): number => {
+    if (item === undefined) return 0;
+    if (typeof item === 'string') return 2 * item.length + 3;
+    if (typeof item === 'object' && item !== null) {
+      const known = nested.get(item);
+      if (known !== undefined) return known;
+      const size = 2 * estimateWrittenLength(item, 'json', 0) + 2;
+      nested.set(item, size);
+      return size;
+    }
+    return 2 * estimateWrittenLength(item, 'json', 0) + 2;
+  };
+  let total = 0;
+  for (const field of fields) {
+    total += cell(field);
+  }
+  for (const row of rows) {
+    for (const item of row.values()) {
+      total += cell(item);
+    }
+  }
+  // Per line: one separator per cell and a line break (the last line has none; counting it keeps the bound simple).
+  return total + (rows.length + 1) * (fields.length + 2);
 }
 
 /** Refuses a conversion whose output could exceed MAX_WRITTEN_LENGTH, before the writer builds any of it. */

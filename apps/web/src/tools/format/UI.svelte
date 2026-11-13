@@ -5,7 +5,7 @@
   import type { ToolUiProps } from '../types.ts';
   import ConvertView from './ConvertView.svelte';
   import ValidateView from './ValidateView.svelte';
-  import { isFormat, type ConvertFields, type Format } from './formats.ts';
+  import { isFormat, isOutputFormat, type ConvertFields, type Format } from './formats.ts';
 
   let { tool, initialMode, initialParams }: ToolUiProps = $props();
   // The session reads the URL and storage once, when the UI mounts.
@@ -15,8 +15,9 @@
   const start = session.initial('convert');
   let convert = $state<ConvertFields>({
     from: isFormat(start['from']) ? start['from'] : 'json',
-    to: isFormat(start['to']) ? start['to'] : 'yaml',
+    to: isOutputFormat(start['to']) ? start['to'] : 'yaml',
     indent: typeof start['indent'] === 'number' ? start['indent'] : 2,
+    escapeFormulas: start['escapeFormulas'] === true,
     text: '',
   });
   let validateFormat = $state<Format>(isFormat(start['from']) ? start['from'] : 'json');
@@ -25,7 +26,13 @@
   $effect(() => {
     session.sync(
       session.mode === 'convert'
-        ? { from: convert.from, to: convert.to, indent: convert.indent, text: convert.text }
+        ? {
+            from: convert.from,
+            to: convert.to,
+            indent: convert.indent,
+            escapeFormulas: convert.escapeFormulas,
+            text: convert.text,
+          }
         : { format: validateFormat, text: convert.text },
     );
   });

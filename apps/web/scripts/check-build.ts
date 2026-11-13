@@ -113,6 +113,7 @@ const LIBRARIES: Record<string, string> = {
   yaml: 'YAMLParseError',
   'smol-toml': 'document contains an unsafe property',
   'lossless-json': 'LosslessNumber',
+  papaparse: 'Unable to auto-detect delimiting character',
 };
 const workerChunks = reachableChunks(workers, jsText);
 for (const problem of librariesOutside(LIBRARIES, jsText, workerChunks)) problems.push(problem);

@@ -24,7 +24,7 @@
     },
     {
       "name": "Format Studio",
-      "description": "Convert, format, minify and validate JSON, YAML and TOML. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON; TOML output ignores indent."
+      "description": "Convert, format, minify and validate JSON, YAML and TOML, and write lists of objects as CSV. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON; TOML output ignores indent; so does CSV."
     },
     {
       "name": "ID generator",
@@ -907,7 +907,7 @@
       "post": {
         "operationId": "format_convert",
         "summary": "Convert",
-        "description": "Convert, format, minify and validate JSON, YAML and TOML. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON; TOML output ignores indent.",
+        "description": "Convert, format, minify and validate JSON, YAML and TOML, and write lists of objects as CSV. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON; TOML output ignores indent; so does CSV.",
         "tags": [
           "Format Studio"
         ],
@@ -930,7 +930,8 @@
                     "enum": [
                       "json",
                       "yaml",
-                      "toml"
+                      "toml",
+                      "csv"
                     ],
                     "type": "string"
                   },
@@ -943,6 +944,10 @@
                     "minimum": 0,
                     "maximum": 8,
                     "default": 2
+                  },
+                  "escapeFormulas": {
+                    "type": "boolean",
+                    "default": false
                   }
                 },
                 "required": [
@@ -1076,7 +1081,7 @@
       "post": {
         "operationId": "format_validate",
         "summary": "Validate",
-        "description": "Convert, format, minify and validate JSON, YAML and TOML. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON; TOML output ignores indent.",
+        "description": "Convert, format, minify and validate JSON, YAML and TOML, and write lists of objects as CSV. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON; TOML output ignores indent; so does CSV.",
         "tags": [
           "Format Studio"
         ],
