@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { librariesOutside, reachableChunks, toolUiChunks } from './bundleChecks.ts';
+import { formToolChunk, librariesOutside, reachableChunks, toolUiChunks } from './bundleChecks.ts';
 
 // Shapes copied from real minified output: static imports, and dynamic imports with template literals.
 const chunks = new Map([
@@ -10,10 +10,11 @@ const chunks = new Map([
   ['_astro/shared-x.js', 'export const a=1;'],
   [
     '_astro/ToolLoader.B.js',
-    'N={codec:()=>M(()=>import(`./UI.c1.js`),__vite__mapDeps([0,1])),"file-base64":()=>M(()=>import(`./UI.f2.js`),__vite__mapDeps([2]))}',
+    'N={codec:()=>M(()=>import(`./UI.c1.js`),__vite__mapDeps([0,1])),"file-base64":()=>M(()=>import(`./UI.f2.js`),__vite__mapDeps([2]))};function L(e){const t=Object.hasOwn(N,e)?N[e]:void 0;return t?t():M(()=>import(`./FormTool.k9-x.js`),__vite__mapDeps([3]))}',
   ],
   ['_astro/UI.c1.js', 'import"./shared-x.js";'],
   ['_astro/UI.f2.js', ''],
+  ['_astro/FormTool.k9-x.js', ''],
 ]);
 
 describe('reachableChunks', () => {
@@ -56,5 +57,15 @@ describe('toolUiChunks', () => {
         ['file-base64', '_astro/UI.f2.js'],
       ]),
     );
+  });
+});
+
+describe('formToolChunk', () => {
+  it('finds the chunk of the generic form UI that the loader imports', () => {
+    expect(formToolChunk(chunks)).toBe('_astro/FormTool.k9-x.js');
+  });
+
+  it('is undefined when no chunk imports it', () => {
+    expect(formToolChunk(new Map([['_astro/a.js', 'import(`./UI.c1.js`)']]))).toBeUndefined();
   });
 });

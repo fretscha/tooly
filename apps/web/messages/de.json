@@ -116,6 +116,7 @@
   "ui_api_docs": "API-Dokumentation",
   "ui_api_example_label": "Beispielanfrage",
   "ui_error_title": "Fehler",
+  "ui_run": "Ausführen",
   "error_invalid_input": "Ungültiger Wert. {detail}",
   "error_rule_required": "Dieses Feld ist erforderlich.",
   "error_rule_type": "Erwartet: {expected}",

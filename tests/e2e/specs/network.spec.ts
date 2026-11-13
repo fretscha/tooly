@@ -1,6 +1,7 @@
 import { registry } from '@tooly/tools';
-import { drivers, outputText } from '../drivers.ts';
+import { outputText } from '../drivers.ts';
 import { expect, test } from '../fixtures.ts';
+import { driverFor } from '../formDriver.ts';
 
 test.describe('browser-side tools stay on this origin', () => {
   for (const tool of registry.tools) {
@@ -8,7 +9,7 @@ test.describe('browser-side tools stay on this origin', () => {
       if (mode.runsOn !== 'browser') continue;
       test(`${tool.slug}/${mode.id}: only same-origin GETs`, async ({ page, site, requests }) => {
         await site.gotoTool(tool.slug, { mode: mode.id });
-        const output = await drivers[tool.slug]?.({ page, mode, example: mode.example as Record<string, unknown> });
+        const output = await driverFor(tool)?.({ page, mode, example: mode.example as Record<string, unknown> });
         expect(output, `driver for ${tool.slug}`).toBeDefined();
         await expect.poll(async () => (await outputText((output ?? page.locator('body')).first())).trim()).not.toBe('');
 

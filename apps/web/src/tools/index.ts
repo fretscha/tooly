@@ -15,3 +15,12 @@ export const TOOL_UIS: Readonly<Record<string, () => Promise<ToolUiModule>>> = {
   id: () => import('./id/UI.svelte'),
   jwt: () => import('./jwt/UI.svelte'),
 };
+
+/**
+ * The UI chunk of a tool: its own when TOOL_UIS lists one, else the generic form built from its mode schemas. The
+ * form is one shared lazy chunk, loaded like a tool UI, after the runtime config allowed the tool.
+ */
+export function loadToolUi(slug: string): Promise<ToolUiModule> {
+  const custom = Object.hasOwn(TOOL_UIS, slug) ? TOOL_UIS[slug] : undefined;
+  return custom ? custom() : import('../components/FormTool.svelte');
+}

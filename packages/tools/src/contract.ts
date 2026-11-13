@@ -24,6 +24,13 @@ export interface BinarySpec {
   output?: { field: string; mimeField: string };
 }
 
+/** Hints for the generic form UI of the web app; tools with a custom UI ignore them. */
+export interface ModeUi {
+  /** 'live' runs 150 ms after a change; 'submit' runs on a button. Default: 'submit' for secret and server modes, else 'live'. */
+  run?: 'live' | 'submit';
+  fields?: Record<string, { widget?: 'textarea' | 'secret' }>;
+}
+
 export interface ModeDef<I = unknown, O = unknown> {
   id: string;
   title: string;
@@ -42,6 +49,7 @@ export interface ModeDef<I = unknown, O = unknown> {
   binary?: BinarySpec;
   urlFields?: string[];
   persistFields?: string[];
+  ui?: ModeUi;
 }
 
 export interface Alias {

@@ -54,6 +54,8 @@ export interface GenerateOptions {
   slug: string;
   category: string;
   server: boolean;
+  /** 'form' (default): no UI files, the tool renders through the generic form. 'custom': a UI.svelte of its own. */
+  ui?: 'form' | 'custom';
   io?: FileIo;
 }
 
@@ -414,14 +416,18 @@ function plan(options: GenerateOptions, io: FileIo): Plan {
     category,
   };
   const set = server ? templates.server : templates.browser;
+  const custom = options.ui === 'custom';
+  const uiFiles = [
+    { segments: ['apps', 'web', 'src', 'tools', slug, 'UI.svelte'], content: set.ui(vars) },
+    { segments: ['apps', 'web', 'src', 'tools', slug, 'UI.test.ts'], content: set.uiTest(vars) },
+  ];
   const create = [
     { segments: ['packages', 'core', 'src', slug, `${slug}.ts`], content: set.core(vars) },
     { segments: ['packages', 'core', 'src', slug, `${slug}.test.ts`], content: set.coreTest(vars) },
     { segments: [...TOOLS_DIR.split('/'), slug, 'schema.ts'], content: set.schema(vars) },
     { segments: [...TOOLS_DIR.split('/'), slug, 'tool.ts'], content: set.tool(vars) },
     { segments: [...TOOLS_DIR.split('/'), slug, 'tool.test.ts'], content: set.toolTest(vars) },
-    { segments: ['apps', 'web', 'src', 'tools', slug, 'UI.svelte'], content: set.ui(vars) },
-    { segments: ['apps', 'web', 'src', 'tools', slug, 'UI.test.ts'], content: set.uiTest(vars) },
+    ...(custom ? uiFiles : []),
   ];
   // The directories count too: an empty leftover directory would otherwise be silently adopted.
   const targets = [
@@ -434,16 +440,20 @@ function plan(options: GenerateOptions, io: FileIo): Plan {
     if (io.exists(join(root, ...segments))) throw new GenerateToolError(`${segments.join('/')} already exists`);
   }
 
-  const english = set.messages(vars);
+  const english = custom ? set.messages(vars) : templates.formMessages(vars);
   const german = Object.fromEntries(Object.entries(english).map(([key, value]) => [key, `${DE_MARKER}${value}`]));
   const browserOnly: Array<[string, (source: string) => string]> = [
     [SPECS_INDEX, (source) => addSpecsIndexEntry(source, slug)],
     [BROWSER_MODES, (source) => addBrowserModesEntry(source, slug)],
   ];
+  // A form tool is one without a TOOL_UIS entry, so only a custom UI is registered there.
+  const customUiOnly: Array<[string, (source: string) => string]> = [
+    [WEB_INDEX, (source) => addWebIndexEntry(source, slug)],
+  ];
   const transforms: Array<[string, (source: string) => string]> = [
     [TOOLS_INDEX, (source) => addToolsIndexEntry(source, slug)],
     [CORE_INDEX, (source) => addCoreIndexEntry(source, slug)],
-    [WEB_INDEX, (source) => addWebIndexEntry(source, slug)],
+    ...(custom ? customUiOnly : []),
     ...(server ? [] : browserOnly),
     [EN_MESSAGES, (source) => addMessages(source, EN_MESSAGES, english)],
     [DE_MESSAGES, (source) => addMessages(source, DE_MESSAGES, german)],

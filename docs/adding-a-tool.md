@@ -1,9 +1,9 @@
 # Adding a tool
 
 A tool is one manifest, split in two files: the spec (`schema.ts`: schemas and metadata) and the implementation
-(`tool.ts`: the spec plus a `run` function per mode). From them the project derives the web UI's tabs, the HTTP API
-route and OpenAPI entry, and the CLI command. You write the logic as a pure function, describe it in the spec, attach
-it in the implementation, and give the tool a UI.
+(`tool.ts`: the spec plus a `run` function per mode). From them the project derives the web UI, the HTTP API route and
+OpenAPI entry, and the CLI command. You write the logic as a pure function, describe it in the spec and attach it in
+the implementation. Most tools need no UI code: the generic form UI renders them from their schemas (see "5. The UI").
 
 Read [CONTRIBUTING.md](../CONTRIBUTING.md) first. Two rules apply to everything below:
 
@@ -15,7 +15,7 @@ Read [CONTRIBUTING.md](../CONTRIBUTING.md) first. Two rules apply to everything 
 ## 1. Generate the skeleton
 
 ```sh
-pnpm new-tool <slug> --category <category> [--server]
+pnpm new-tool <slug> --category <category> [--server] [--ui custom]
 ```
 
 - `<slug>` is kebab-case (`url-parser`), at most 40 characters. It must not be an existing tool, an existing alias or
@@ -27,6 +27,8 @@ pnpm new-tool <slug> --category <category> [--server]
   `devops`, `validate` (the list lives in `packages/tools/src/contract.ts`).
 - `--server` makes the tool run on the server (see "Browser or server" below). Without it the tool runs in the
   browser.
+- `--ui custom` gives the tool a UI of its own (`UI.svelte`). Without it the tool renders through the generic form UI;
+  see "5. The UI" for when a custom UI is worth it.
 
 The generator checks everything first and writes nothing if anything is wrong (bad slug, collision, a missing anchor in
 an index file). If a write fails half way, it removes what it created and restores the edited files. It never
@@ -39,14 +41,19 @@ overwrites. It creates:
 | `packages/tools/src/tools/<slug>/schema.ts` | The spec: schemas and metadata, no implementation. |
 | `packages/tools/src/tools/<slug>/tool.ts` | The manifest: the spec with a `run` function per mode. |
 | `packages/tools/src/tools/<slug>/tool.test.ts` | Checks the manifest and runs every example. |
-| `apps/web/src/tools/<slug>/UI.svelte` | The web UI. |
-| `apps/web/src/tools/<slug>/UI.test.ts` | A first UI test. |
+| `apps/web/src/tools/<slug>/UI.svelte` | The web UI (`--ui custom` only). |
+| `apps/web/src/tools/<slug>/UI.test.ts` | A first UI test (`--ui custom` only). |
 
-and it adds the tool to `packages/core/src/index.ts`, `packages/tools/src/index.ts` and
-`apps/web/src/tools/index.ts`, for a browser tool also to `apps/web/src/tools/specs.ts` (the spec loaders) and
-`apps/web/src/lib/browserModes.ts` (the worker's implementation loaders), and the keys `tool_<slug>_name`, `tool_<slug>_description` and `tool_<slug>_mode_run`
-(plus `_server_note` and `_submit` with `--server`) to `apps/web/messages/en.json` and `de.json`. The German texts
-start with `[TODO de]` so they are easy to find and cannot be mistaken for a translation.
+and it adds the tool to `packages/core/src/index.ts` and `packages/tools/src/index.ts`, for a browser tool also to
+`apps/web/src/tools/specs.ts` (the spec loaders) and `apps/web/src/lib/browserModes.ts` (the worker's implementation
+loaders), with `--ui custom` also to `TOOL_UIS` in `apps/web/src/tools/index.ts`, and these keys to
+`apps/web/messages/en.json` and `de.json`:
+
+- always `tool_<slug>_name`, `tool_<slug>_description` and `tool_<slug>_mode_run`;
+- for the form UI, the labels of the placeholder mode: `tool_<slug>_field_text` and `tool_<slug>_out_text`;
+- with `--ui custom --server`, also `_server_note` and `_submit`, which the generated server UI uses.
+
+The German texts start with `[TODO de]` so they are easy to find and cannot be mistaken for a translation.
 
 The generated tool is a placeholder (one `run` mode that echoes its text). Rename the mode, replace the schema and
 write the real logic as described below.
@@ -55,9 +62,11 @@ write the real logic as described below.
 
 1. **Make the core test real.** Replace the "replace me" test with the first behaviour you want (see "The TDD loop").
    `pnpm test` stays red until you do; that is deliberate, so an untested tool cannot be merged.
-2. **Add an end-to-end driver.** The smoke test of `tests/e2e` fails when a tool in the registry has no entry in
-   `tests/e2e/drivers.ts`. A driver fills the tool's UI from the mode's `example` and returns the element that must
-   show output:
+2. **Label the form, or add an end-to-end driver.** A form tool needs a label for every input and output field in
+   both catalogues (see "5. The UI"); a test fails while one is missing. The e2e smoke test then drives it with the
+   generic `tests/e2e/formDriver.ts`, which fills the form from the mode's `example`. A tool with a custom UI instead
+   needs an entry in `tests/e2e/drivers.ts`; the smoke test fails without one. A driver fills the tool's UI from the
+   mode's `example` and returns the element that must show output:
 
    ```ts
    'url-parser': async ({ page, example }) => {
@@ -137,6 +146,7 @@ The manifest lives in two files, so the browser's main thread can load a tool's 
 | `binary` | Names the `Uint8Array` fields (`{ input: 'data' }`, `{ output: { field, mimeField } }`) so the UI, the API and the CLI treat them as files. Use `bytes()` from `contract.ts` as their schema; it is the only schema allowed for binary fields. |
 | `urlFields` | Fields written to the page URL, so a state can be shared. |
 | `persistFields` | Fields remembered in browser storage between visits. |
+| `ui` | Hints for the generic form UI: when it runs and which widget a string field gets. See "5. The UI". |
 
 ### Browser or server
 
@@ -147,10 +157,9 @@ and tell the user in the UI: server tools show a badge and a note that the input
 Server tools exist only when the operator enables `SERVER_TOOLS`. Rules for them:
 
 - The UI must not import the spec, the manifest or `@tooly/core` (the implementation would end up in the browser
-  bundle). It
-  reads what it needs from `tool.serverModes`, the metadata the page build passes in, and calls the server through
-  `runMode`. Copy the structure of `apps/web/src/tools/dns-lookup/UI.svelte`; the generated UI for `--server` already
-  has it.
+  bundle). The form UI already works from `tool.serverModes`, the metadata the page build passes in. A custom UI does
+  the same and calls the server through `runMode`: copy the structure of `apps/web/src/tools/dns-lookup/UI.svelte`;
+  the generated UI for `--server --ui custom` already has it.
 - Any network access, to a host the caller names, must go through the guarded connect helpers in
   `apps/server/src/netguard/`, never `fetch`, `net` or `tls` directly. See [security-model.md](security-model.md).
 - Do not log inputs or outputs.
@@ -191,12 +200,61 @@ Do not mark ordinary data `secret`: it removes shareable links and remembered se
 
 ## 5. The UI
 
-Compose the UI from the shared components in `apps/web/src/components` (`ToolFrame`, `TextInput`, `OutputPane`,
+A tool without an entry in `TOOL_UIS` (`apps/web/src/tools/index.ts`) renders through the generic form UI,
+`apps/web/src/components/FormTool.svelte`. It builds one control per input field from the mode's schema
+(`apps/web/src/lib/formModel.ts`), runs the mode, shows the output, and handles the URL, remembered settings, secret
+rules, errors, mode tabs and "Use via API" the same way the custom UIs do. Browser modes get their schemas from the
+spec; server modes from metadata computed when the page is built, so the browser never loads a server tool's spec.
+
+| Input field schema | Control |
+| --- | --- |
+| `v.string()` with `v.maxLength(n)`, n <= 200 | single-line text |
+| `v.string()` with a larger or no `maxLength` | multi-line text with a character count |
+| `v.number()` | number input; `v.minValue` and `v.maxValue` become its limits |
+| `v.boolean()` | checkbox |
+| `v.picklist([...])` | select |
+| `v.array(v.picklist([...]))` | a group of checkboxes |
+| the `binary.input` field: `bytes()` with `v.maxLength(bytes)` (required) | file picker and drop zone |
+
+Any other field (an object, a union, an array of free strings, ...) makes the form refuse the mode with an error that
+names tool, mode and field: such a tool needs a custom UI. Optional fields start at their default.
+
+The mode's `ui` hints adjust the form:
+
+```ts
+ui: {
+  run: 'submit', // 'live' runs 150 ms after each change; 'submit' runs on a button.
+  fields: { key: { widget: 'secret' } }, // or 'textarea' for a short string that may span lines
+},
+```
+
+`run` defaults to `'submit'` for `secret` and server modes, else `'live'`. A `secret` widget is a password field with a
+reveal button; its value never reaches the URL or storage, whatever the mode declares.
+
+The output is shown by its shape: an object with the single string field `text` in an output pane with copy and
+download; the `binary.output` bytes as a download (never opened in the page); anything else as a result view (scalar
+fields as a definition list, string arrays as lists, arrays of flat objects as tables, the rest as indented JSON).
+
+Labels come from messages in both catalogues; hyphens in slugs, fields and values become underscores:
+
+| Key | Text | Required |
+| --- | --- | --- |
+| `tool_<slug>_field_<field>` | label of an input field | yes: a test fails without it, per locale |
+| `tool_<slug>_out_<field>` | label of an output field (and of a table column) | yes |
+| `tool_<slug>_option_<field>_<value>` | label of a select or checkbox option | no: the raw value is shown |
+
+The page build passes exactly these messages to the browser, in the page's locale (`formMessages` in `lib/i18n.ts`).
+
+**When to write a custom UI** (`--ui custom`): only when the form cannot express the tool. For example an input the
+schema types as an object (a JSON payload edited as text), output that needs more than text and tables (a colour
+swatch, a diff), interaction across modes (the codec's swap button), or a field that depends on another field's value.
+Compose it from the shared components in `apps/web/src/components` (`ToolFrame`, `TextInput`, `OutputPane`,
 `SelectField`, `ApiExample`, `ToolErrorBanner`, ...). They handle labels, the live region for screen readers, copy and
-download, outdated-output markers and layout. All visible text comes from Paraglide messages (`m.some_key({}, { locale })`)
-in both `en.json` and `de.json`; shared words such as "Input" and "Output" already exist as `ui_*` keys. Tool UI code
-may not use the network (lint forbids `fetch` and friends; only the shared helper behind `runMode` may talk to the
-server) and may not touch browser storage directly (use the session helpers).
+download, outdated-output markers and layout. All visible text comes from Paraglide messages
+(`m.some_key({}, { locale })`) in both `en.json` and `de.json`; shared words such as "Input" and "Output" already exist
+as `ui_*` keys. Tool UI code may not use the network (lint forbids `fetch` and friends; only the shared helper behind
+`runMode` may talk to the server) and may not touch browser storage directly (use the session helpers). A custom UI
+needs an e2e driver.
 
 ## 6. Dependencies
 
@@ -209,6 +267,6 @@ with `minimumReleaseAgeExclude`. Browser tool code must not pull in anything tha
 
 - `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build` all pass.
 - No "replace me" text, no `[TODO de]` text and no "TODO: describe" text is left.
-- The e2e driver exists. If a browser is available, run `pnpm e2e` (set `E2E_BROWSER_EXECUTABLE` to a Chromium-based
+- Every input and output field has its labels (form UI), or the e2e driver exists (custom UI). If a browser is available, run `pnpm e2e` (set `E2E_BROWSER_EXECUTABLE` to a Chromium-based
   browser if Playwright's own cannot be downloaded).
 - You tick the box in the pull request template: "I did not copy code, tests or text from it-tools".

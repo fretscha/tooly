@@ -3,6 +3,7 @@ import { registry } from '@tooly/tools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toolContextEntries } from '../lib/toolContext.ts';
 import ApiExample from './ApiExample.svelte';
+import CheckboxField from './CheckboxField.svelte';
 import CopyButton from './CopyButton.svelte';
 import DownloadButton from './DownloadButton.svelte';
 import FileDrop from './FileDrop.svelte';
@@ -33,6 +34,35 @@ describe('TextInput', () => {
     const describedBy = box.getAttribute('aria-describedby') ?? '';
     expect(describedBy.split(' ').map((id) => document.getElementById(id)?.textContent)).toContain('Bad value');
     expect(screen.getByText('5 characters')).toBeTruthy();
+  });
+});
+
+describe('TextInput (single line)', () => {
+  it('is an input with the same assistance settings, bound and length-limited', async () => {
+    render(TextInput, { id: 't', label: 'Name', value: '', multiline: false, maxlength: 5, error: 'Bad value' });
+    const box = screen.getByLabelText<HTMLInputElement>('Name');
+    expect(box.tagName).toBe('INPUT');
+    expect(box.type).toBe('text');
+    expect(box.getAttribute('spellcheck')).toBe('false');
+    expect(box.getAttribute('autocomplete')).toBe('off');
+    expect(box.maxLength).toBe(5);
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    await fireEvent.input(box, { target: { value: 'abc' } });
+    expect(box.value).toBe('abc');
+  });
+});
+
+describe('CheckboxField', () => {
+  it('links an error to the checkbox', () => {
+    render(CheckboxField, { id: 'c', label: 'Strict', checked: false, error: 'Must be ticked' });
+    const box = screen.getByRole('checkbox', { name: 'Strict' });
+    expect(box.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(box.getAttribute('aria-describedby') ?? '')?.textContent).toBe('Must be ticked');
+  });
+
+  it('has no error text by default', () => {
+    render(CheckboxField, { id: 'c', label: 'Strict', checked: true });
+    expect(screen.getByRole('checkbox', { name: 'Strict' }).getAttribute('aria-invalid')).toBeNull();
   });
 });
 
@@ -173,6 +203,13 @@ describe('FileDrop', () => {
     expect(await screen.findByText('This file is larger than 1 bytes. Choose a smaller file.')).toBeTruthy();
     expect(read).not.toHaveBeenCalled();
     expect(onfile).not.toHaveBeenCalled();
+  });
+
+  it('shows an error given by the tool next to the control', () => {
+    render(FileDrop, { id: 'f', label: 'File', maxBytes: 10, onfile: vi.fn(), error: 'Not an image' });
+    const input = screen.getByLabelText(/File/, { selector: 'input' });
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById('f-error')?.textContent).toBe('Not an image');
   });
 
   it('accepts a dropped file', async () => {

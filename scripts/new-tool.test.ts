@@ -1,5 +1,15 @@
 import { spawnSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join, relative } from 'node:path';
@@ -84,8 +94,14 @@ afterEach(() => {
 });
 
 describe('generateTool', () => {
-  it('creates the seven tool files and registers the tool in the five index files', () => {
-    const result = generateTool({ root, slug: 'zz-generator-fixture', category: 'encode', server: false });
+  it('with --ui custom, creates the seven tool files and registers the tool in the five index files', () => {
+    const result = generateTool({
+      root,
+      slug: 'zz-generator-fixture',
+      category: 'encode',
+      server: false,
+      ui: 'custom',
+    });
     for (const file of [
       'packages/core/src/zz-generator-fixture/zz-generator-fixture.ts',
       'packages/core/src/zz-generator-fixture/zz-generator-fixture.test.ts',
@@ -117,8 +133,46 @@ describe('generateTool', () => {
     );
   });
 
+  it('by default writes no UI: the tool renders through the generic form, so it is not added to TOOL_UIS', () => {
+    const before = read(webIndex);
+    const result = generateTool({ root, slug: 'zz-generator-fixture', category: 'encode', server: false });
+    expect(result.created).toEqual([
+      'packages/core/src/zz-generator-fixture/zz-generator-fixture.ts',
+      'packages/core/src/zz-generator-fixture/zz-generator-fixture.test.ts',
+      'packages/tools/src/tools/zz-generator-fixture/schema.ts',
+      'packages/tools/src/tools/zz-generator-fixture/tool.ts',
+      'packages/tools/src/tools/zz-generator-fixture/tool.test.ts',
+    ]);
+    expect(existsSync(join(root, 'apps/web/src/tools/zz-generator-fixture'))).toBe(false);
+    expect(read(webIndex)).toBe(before);
+    expect(result.modified).not.toContain(webIndex);
+    expect(read(specsIndex)).toContain("'zz-generator-fixture': () =>");
+    expect(read(browserModes)).toContain("'zz-generator-fixture': () =>");
+  });
+
+  it.each([false, true])(
+    'by default adds the form labels of the placeholder mode (server: %s), German marked for translation',
+    (server) => {
+      generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server });
+      const en = JSON.parse(read('apps/web/messages/en.json')) as Record<string, string>;
+      const de = JSON.parse(read('apps/web/messages/de.json')) as Record<string, string>;
+      for (const key of ['tool_zz_generator_fixture_field_text', 'tool_zz_generator_fixture_out_text']) {
+        expect(en[key], key).toBeTypeOf('string');
+        expect(de[key], key).toMatch(/^\[TODO de\] /);
+      }
+      // The custom server UI's own texts are not needed by the form.
+      expect(en).not.toHaveProperty('tool_zz_generator_fixture_server_note');
+      expect(en).not.toHaveProperty('tool_zz_generator_fixture_submit');
+    },
+  );
+
+  it('with --ui custom adds no form labels', () => {
+    generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false, ui: 'custom' });
+    expect(read('apps/web/messages/en.json')).not.toContain('tool_zz_generator_fixture_field_text');
+  });
+
   it('writes the browser variant: a spec without core code, an implementation that imports core, a UI on the spec', () => {
-    generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false });
+    generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false, ui: 'custom' });
     const schema = read('packages/tools/src/tools/zz-generator-fixture/schema.ts');
     expect(schema).toContain("runsOn: 'browser'");
     expect(schema).toContain("category: 'text'");
@@ -134,7 +188,7 @@ describe('generateTool', () => {
   });
 
   it('writes the server variant: runsOn server, no spec loader, and a UI that imports no spec, manifest or core', () => {
-    generateTool({ root, slug: 'zz-generator-fixture', category: 'network', server: true });
+    generateTool({ root, slug: 'zz-generator-fixture', category: 'network', server: true, ui: 'custom' });
     expect(read('packages/tools/src/tools/zz-generator-fixture/schema.ts')).toContain("runsOn: 'server'");
     expect(read('packages/tools/src/tools/zz-generator-fixture/tool.ts')).toContain('implementTool(');
     expect(read(specsIndex)).not.toContain('zz-generator-fixture');
@@ -169,22 +223,25 @@ describe('generateTool', () => {
 
   // The long slugs make the index lines wrap (two ways in specs.ts); the digit slug needs a prefixed identifier.
   it.each([
-    ['zz-generator-fixture', false],
-    ['abcdefghij-abcdefghij-abc', false],
-    ['zz-generator-fixture', true],
-    ['abcdefghij-abcdefghij-abcdefghij-abcdefg', false],
-    ['abcdefghij-abcdefghij-abcdefghij-abcdefg', true],
-    ['2fa-code', false],
-  ] as const)('leaves every edited file Prettier-clean for slug %s (server: %s)', async (slug, server) => {
-    generateTool({ root, slug, category: 'text', server });
+    ['zz-generator-fixture', false, 'custom'],
+    ['abcdefghij-abcdefghij-abc', false, 'custom'],
+    ['zz-generator-fixture', true, 'custom'],
+    ['abcdefghij-abcdefghij-abcdefghij-abcdefg', false, 'custom'],
+    ['abcdefghij-abcdefghij-abcdefghij-abcdefg', true, 'custom'],
+    ['2fa-code', false, 'custom'],
+    ['zz-generator-fixture', false, 'form'],
+    ['abcdefghij-abcdefghij-abcdefghij-abcdefg', true, 'form'],
+  ] as const)('leaves every edited file Prettier-clean for slug %s (server: %s, ui: %s)', async (slug, server, ui) => {
+    generateTool({ root, slug, category: 'text', server, ui });
+    const uiFiles =
+      ui === 'custom' ? [`apps/web/src/tools/${slug}/UI.svelte`, `apps/web/src/tools/${slug}/UI.test.ts`] : [];
     for (const file of [
       `packages/core/src/${slug}/${slug}.ts`,
       `packages/core/src/${slug}/${slug}.test.ts`,
       `packages/tools/src/tools/${slug}/schema.ts`,
       `packages/tools/src/tools/${slug}/tool.ts`,
       `packages/tools/src/tools/${slug}/tool.test.ts`,
-      `apps/web/src/tools/${slug}/UI.svelte`,
-      `apps/web/src/tools/${slug}/UI.test.ts`,
+      ...uiFiles,
       toolsIndex,
       coreIndex,
       webIndex,
@@ -308,12 +365,18 @@ describe('generateTool', () => {
     expect(snapshot(root)).toEqual(before);
   });
 
-  it.each([
-    ['the eighth write', (_path: string, calls: number) => calls === 8],
-    ['the schema', (path: string) => path.endsWith('schema.ts')],
-    ['the spec loader index', (path: string) => path.endsWith(join('tools', 'specs.ts'))],
-    ['the worker loader index', (path: string) => path.endsWith('browserModes.ts')],
-  ])('rolls back every file it created or edited when %s fails', (_label, failsAt) => {
+  const failurePoints: Array<[string, (path: string, calls: number) => boolean]> = [
+    ['the eighth write', (_path, calls) => calls === 8],
+    ['the schema', (path) => path.endsWith('schema.ts')],
+    ['the spec loader index', (path) => path.endsWith(join('tools', 'specs.ts'))],
+    ['the worker loader index', (path) => path.endsWith('browserModes.ts')],
+    ['the German catalogue', (path) => path.endsWith('de.json')],
+  ];
+  it.each(
+    (['form', 'custom'] as const).flatMap((ui) =>
+      failurePoints.map(([label, failsAt]) => [ui, label, failsAt] as const),
+    ),
+  )('(ui: %s) rolls back every file it created or edited when %s fails', (ui, _label, failsAt) => {
     const before = snapshot(root);
     let calls = 0;
     // Only the first matching write fails; the rollback then rewrites the same paths.
@@ -346,7 +409,7 @@ describe('generateTool', () => {
       },
     };
     expect(() =>
-      generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false, io: failing }),
+      generateTool({ root, slug: 'zz-generator-fixture', category: 'text', server: false, ui, io: failing }),
     ).toThrow(/disk full.*rolled back/s);
     expect(failed).toBe(true);
     expect(snapshot(root)).toEqual(before);
@@ -403,12 +466,21 @@ describe('index registration', () => {
 });
 
 describe('pnpm new-tool (CLI)', () => {
-  it('creates a tool, prints the next steps and exits 0', () => {
+  it('creates a form tool, prints the next steps and exits 0', () => {
     const result = cli('zz-generator-fixture', '--category', 'text', '--root', root);
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain('tests/e2e/drivers.ts');
+    expect(result.stdout).toContain('tool_zz_generator_fixture_field_');
+    expect(result.stdout).not.toContain('tests/e2e/drivers.ts');
     expect(result.stdout).toContain('openapi:write');
     expect(statSync(join(root, 'packages/tools/src/tools/zz-generator-fixture/tool.ts')).isFile()).toBe(true);
+    expect(existsSync(join(root, 'apps/web/src/tools/zz-generator-fixture/UI.svelte'))).toBe(false);
+  });
+
+  it('creates a custom UI with --ui custom and asks for an e2e driver', () => {
+    const result = cli('zz-generator-fixture', '--category', 'text', '--ui', 'custom', '--root', root);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('tests/e2e/drivers.ts');
+    expect(statSync(join(root, 'apps/web/src/tools/zz-generator-fixture/UI.svelte')).isFile()).toBe(true);
   });
 
   it('exits non-zero with "already exists" on stderr for a second run', () => {
@@ -431,6 +503,8 @@ describe('pnpm new-tool (CLI)', () => {
     [['zz-generator-fixture', '--category']],
     [['zz-generator-fixture', '--category', 'text', '--bogus']],
     [['one', 'two', '--category', 'text']],
+    [['zz-generator-fixture', '--category', 'text', '--ui', 'form']],
+    [['zz-generator-fixture', '--category', 'text', '--ui']],
   ])('prints usage and exits non-zero for the arguments %j', (args) => {
     const result = cli(...args, '--root', root);
     expect(result.status).not.toBe(0);

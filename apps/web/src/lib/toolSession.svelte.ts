@@ -15,7 +15,7 @@ export interface ToolSession {
 
 /** Shared start-up and sync logic of the browser-side tool UIs; the rules live in urlState.ts and toolState.ts. */
 export function createToolSession(
-  tool: ToolSpec,
+  tool: Pick<ToolSpec, 'slug' | 'modes'>,
   initialMode: string | undefined,
   params: URLSearchParams,
 ): ToolSession {

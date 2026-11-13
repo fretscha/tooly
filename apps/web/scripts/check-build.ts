@@ -8,7 +8,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { registry } from '@tooly/tools';
-import { librariesOutside, reachableChunks, toolUiChunks } from './bundleChecks.ts';
+import { formToolChunk, librariesOutside, reachableChunks, toolUiChunks } from './bundleChecks.ts';
 import { PLACEHOLDER, checkCss, checkHtml, type HtmlReport } from './htmlChecks.ts';
 
 const LOCALE_PREFIXES = ['', 'de/'];
@@ -116,8 +116,14 @@ const LIBRARIES: Record<string, string> = {
 const workerChunks = reachableChunks(workers, jsText);
 for (const problem of librariesOutside(LIBRARIES, jsText, workerChunks)) problems.push(problem);
 const uiChunks = toolUiChunks(jsText);
+// A tool with a UI.svelte has its own chunk (src/tools/index.test.ts keeps TOOL_UIS in step with those files); the
+// others render through the shared form chunk.
+const toolsDir = join(import.meta.dirname, '..', 'src', 'tools');
 for (const tool of registry.tools)
-  if (!uiChunks.has(tool.slug)) problems.push(`no UI chunk found for ${tool.slug} (loader layout changed?)`);
+  if (existsSync(join(toolsDir, tool.slug, 'UI.svelte')) && !uiChunks.has(tool.slug))
+    problems.push(`no UI chunk found for ${tool.slug} (loader layout changed?)`);
+const formChunk = formToolChunk(jsText);
+if (!formChunk) problems.push('no chunk of the generic form UI found (loader layout changed?)');
 
 // --- Sizes ---------------------------------------------------------------------------------------------------
 function sizeOf(file: string): { raw: number; gzip: number } {
@@ -164,7 +170,7 @@ for (const file of homeJs) console.log(`    ${file}`);
 const toolPageJs = jsClosure(reports.get('codec.html')?.scriptUrls ?? []);
 console.log('  codec.html initial JS (before the lazy tool chunk):');
 for (const file of toolPageJs) console.log(`    ${file}`);
-const lazyOnly = new Set([...workerChunks, ...uiChunks.values()]);
+const lazyOnly = new Set([...workerChunks, ...uiChunks.values(), ...(formChunk ? [formChunk] : [])]);
 for (const [page, closure] of [
   ['index.html', homeJs],
   ['codec.html', toolPageJs],
@@ -173,6 +179,11 @@ for (const [page, closure] of [
 console.log('  tool UI chunks (gzip):');
 for (const [slug, file] of [...uiChunks].sort(([a], [b]) => a.localeCompare(b)))
   console.log(`    ${slug.padEnd(20)} ${file.padEnd(40)} ${kb(sizeOf(file).gzip).padStart(10)}`);
+if (formChunk) {
+  const formTools = registry.tools.filter((tool) => !uiChunks.has(tool.slug)).map((tool) => tool.slug);
+  console.log(`    ${'(form)'.padEnd(20)} ${formChunk.padEnd(40)} ${kb(sizeOf(formChunk).gzip).padStart(10)}`);
+  console.log(`      used by: ${formTools.length > 0 ? formTools.join(', ') : '(no tool yet)'}`);
+}
 console.log('  worker chunks (gzip):');
 for (const file of [...workerChunks].sort())
   console.log(`    ${file.padEnd(61)} ${kb(sizeOf(file).gzip).padStart(10)}`);

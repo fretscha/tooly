@@ -8,6 +8,8 @@
     label: string;
     value: string;
     rows?: number;
+    /** false renders a single-line input, for short values such as a name or a separator. */
+    multiline?: boolean;
     hint?: string | undefined;
     error?: string | undefined;
     showCount?: boolean;
@@ -20,6 +22,7 @@
     label,
     value = $bindable(),
     rows = 6,
+    multiline = true,
     hint,
     error,
     showCount = false,
@@ -40,20 +43,38 @@
       </span>
     {/if}
   </div>
-  <textarea
-    {id}
-    class="textarea textarea-bordered w-full font-mono text-sm"
-    class:textarea-error={error}
-    {rows}
-    {placeholder}
-    {maxlength}
-    spellcheck="false"
-    autocomplete="off"
-    autocapitalize="off"
-    aria-invalid={error ? 'true' : undefined}
-    aria-describedby={describedBy}
-    bind:value
-    oninput={() => oninput?.(value)}></textarea>
+  {#if multiline}
+    <textarea
+      {id}
+      class="textarea textarea-bordered w-full font-mono text-sm"
+      class:textarea-error={error}
+      {rows}
+      {placeholder}
+      {maxlength}
+      spellcheck="false"
+      autocomplete="off"
+      autocapitalize="off"
+      aria-invalid={error ? 'true' : undefined}
+      aria-describedby={describedBy}
+      bind:value
+      oninput={() => oninput?.(value)}></textarea>
+  {:else}
+    <input
+      {id}
+      type="text"
+      class="input input-bordered w-full font-mono text-sm"
+      class:input-error={error}
+      {placeholder}
+      {maxlength}
+      spellcheck="false"
+      autocomplete="off"
+      autocapitalize="off"
+      aria-invalid={error ? 'true' : undefined}
+      aria-describedby={describedBy}
+      bind:value
+      oninput={() => oninput?.(value)}
+    />
+  {/if}
   {#if hint}<p id="{id}-hint" class="text-base-content/70 text-xs">{hint}</p>{/if}
   <FieldError id="{id}-error" message={error} />
 </div>

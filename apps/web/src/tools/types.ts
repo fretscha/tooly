@@ -1,3 +1,4 @@
+import type { FormModel } from '../lib/formModel.ts';
 import type { ServerModeMeta } from '../lib/runMode.ts';
 
 /** Plain, serialisable tool metadata computed at build time (lib/toolMeta.ts) and passed to the loader island. */
@@ -12,11 +13,15 @@ export interface ModeMeta {
 export interface ServerModeInfo extends ServerModeMeta {
   title: string;
   api: boolean;
+  secret: boolean;
   urlFields: string[];
+  persistFields: string[];
   defaults: Record<string, unknown>;
   example: unknown;
   /** Allowed values of picklist fields (and of arrays of picklists), by field name. */
   options: Record<string, string[]>;
+  /** The generic form of this mode (components/FormTool.svelte). */
+  form: FormModel;
 }
 
 export interface ToolUiMeta {
@@ -26,6 +31,8 @@ export interface ToolUiMeta {
   serverOnly: boolean;
   modes: ModeMeta[];
   serverModes: ServerModeInfo[];
+  /** The tool's form labels in the page's locale (lib/i18n.ts formMessages), keyed by message key. */
+  labels: Record<string, string>;
 }
 
 export interface ToolUiProps {

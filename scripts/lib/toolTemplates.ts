@@ -323,7 +323,19 @@ const baseMessages = (vars: TemplateVars): Record<string, string> => ({
   [`tool_${vars.messageId}_mode_run`]: 'Run',
 });
 
-export const templates: { browser: TemplateSet; server: TemplateSet } = {
+/** A form tool's texts: its name and mode, and the labels of the placeholder mode's `text` field and output. */
+const formMessages = (vars: TemplateVars): Record<string, string> => ({
+  ...baseMessages(vars),
+  [`tool_${vars.messageId}_field_text`]: 'Text',
+  [`tool_${vars.messageId}_out_text`]: 'Result',
+});
+
+export const templates: {
+  browser: TemplateSet;
+  server: TemplateSet;
+  formMessages: (vars: TemplateVars) => Record<string, string>;
+} = {
+  formMessages,
   browser: {
     core: (vars) => fill(core, vars),
     coreTest: (vars) => fill(coreTest, vars),

@@ -6,12 +6,13 @@
   import type { Locale } from '../lib/locale.ts';
   import { logWarning } from '../lib/log.ts';
   import { setToolEnv, type ToolEnv } from '../lib/toolContext.ts';
-  import { TOOL_UIS } from '../tools/index.ts';
+  import { loadToolUi } from '../tools/index.ts';
   import type { ToolUiMeta, ToolUiProps } from '../tools/types.ts';
 
   /**
-   * The island in a tool page's #tool-root. It waits for the runtime config and only then imports the tool's own
-   * UI chunk: a disabled tool, or a server-only tool while server tools are off, is never loaded or mounted.
+   * The island in a tool page's #tool-root. It waits for the runtime config and only then imports the tool's UI chunk
+   * (its own, or the generic form): a disabled tool, or a server-only tool while server tools are off, is never
+   * loaded or mounted.
    */
   interface Props {
     meta: ToolUiMeta;
@@ -40,10 +41,8 @@
     }
     env.apiEnabled = config.apiEnabled;
     env.serverTools = config.serverTools;
-    const load = Object.hasOwn(TOOL_UIS, meta.slug) ? TOOL_UIS[meta.slug] : undefined;
     try {
-      if (!load) throw new Error(`no UI for ${meta.slug}`);
-      Ui = (await load()).default;
+      Ui = (await loadToolUi(meta.slug)).default;
       params = new URLSearchParams(location.search);
       phase = 'ready';
     } catch (error) {

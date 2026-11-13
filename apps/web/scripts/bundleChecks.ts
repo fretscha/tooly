@@ -51,3 +51,14 @@ export function toolUiChunks(chunks: ReadonlyMap<string, string>): Map<string, s
     }
   return result;
 }
+
+const FORM_TOOL_LOADER = /import\(`\.\/(FormTool\.[\w-]+\.js)`\)/;
+
+/** The chunk of the generic form UI (components/FormTool.svelte), which every tool without its own UI loads. */
+export function formToolChunk(chunks: ReadonlyMap<string, string>): string | undefined {
+  for (const code of chunks.values()) {
+    const file = FORM_TOOL_LOADER.exec(code)?.[1];
+    if (file) return `_astro/${file}`;
+  }
+  return undefined;
+}

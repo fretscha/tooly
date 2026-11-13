@@ -1,14 +1,16 @@
 import { registry } from '@tooly/tools';
-import { drivers, outputText } from '../drivers.ts';
+import { outputText } from '../drivers.ts';
 import { expect, test } from '../fixtures.ts';
+import { driverFor } from '../formDriver.ts';
 
 // Server-side tools are only reachable where the server has them switched on (the root project).
 const serverToolsOn = (site: string): boolean => site === 'root';
 
 test.describe('every registry tool', () => {
+  // Tools without their own UI use the generic form driver; one with a custom UI needs an entry in drivers.ts.
   test('has a driver', () => {
-    const missing = registry.tools.map((tool) => tool.slug).filter((slug) => !(slug in drivers));
-    expect(missing, 'tools without an end-to-end driver in drivers.ts').toEqual([]);
+    const missing = registry.tools.filter((tool) => driverFor(tool) === undefined).map((tool) => tool.slug);
+    expect(missing, 'tools with a custom UI but no end-to-end driver in drivers.ts').toEqual([]);
   });
 
   for (const tool of registry.tools) {
@@ -33,7 +35,7 @@ test.describe('every registry tool', () => {
       test(`${tool.slug}/${mode.id}: the example produces output`, async ({ page, site, relax }) => {
         if (mode.runsOn === 'server') relax.nonGetRequests('server-side modes are POSTed to /internal/tools/...');
         test.skip(mode.runsOn === 'server' && !serverToolsOn(site.kind), 'server-side modes need SERVER_TOOLS');
-        const driver = drivers[tool.slug];
+        const driver = driverFor(tool);
         expect(driver, `driver for ${tool.slug}`).toBeDefined();
         await site.gotoTool(tool.slug, { mode: mode.id });
         const output = await driver?.({ page, mode, example: mode.example as Record<string, unknown> });

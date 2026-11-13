@@ -15,9 +15,11 @@
     id: string;
     label: string;
     maxBytes: number;
+    /** An error about the chosen file from the tool's run, shown when the drop zone has none of its own. */
+    error?: string | undefined;
     onfile: (file: PickedFile) => void;
   }
-  let { id, label, maxBytes, onfile }: Props = $props();
+  let { id, label, maxBytes, error: toolError, onfile }: Props = $props();
   const { locale } = getToolEnv();
   const announce = getAnnouncer();
 
@@ -75,7 +77,7 @@
     type="file"
     class="file-input file-input-bordered w-full max-w-full"
     aria-describedby="{id}-hint {id}-error"
-    aria-invalid={error ? 'true' : undefined}
+    aria-invalid={error || toolError ? 'true' : undefined}
     onchange={(event) => {
       void take(event.currentTarget.files?.[0]);
     }}
@@ -88,5 +90,5 @@
       {m.ui_file_selected({ name: selected.name, size: formatSize(selected.size, locale) }, { locale })}
     </p>
   {/if}
-  <FieldError id="{id}-error" message={error} />
+  <FieldError id="{id}-error" message={error || toolError} />
 </div>

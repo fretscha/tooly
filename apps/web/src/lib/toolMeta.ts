@@ -1,7 +1,8 @@
 import type { ToolDef } from '@tooly/tools';
 import type { ServerModeInfo, ToolUiMeta } from '../tools/types.ts';
 import { isServerOnly } from './catalog.ts';
-import { modeTitle, toolName } from './i18n.ts';
+import { formModel } from './formModel.ts';
+import { formMessages, modeTitle, toolName } from './i18n.ts';
 import type { Locale } from './locale.ts';
 import { fieldDefaults, fieldOptions, fieldSchemas } from './modeFields.ts';
 
@@ -23,10 +24,13 @@ export function toolUiMeta(tool: ToolDef, locale: Locale): ToolUiMeta {
         runsOn: 'server',
         title: modeTitle(tool, mode, locale),
         api: mode.api !== false,
+        secret: mode.secret === true,
         urlFields: mode.secret ? [] : [...(mode.urlFields ?? [])],
+        persistFields: mode.secret ? [] : [...(mode.persistFields ?? [])],
         defaults: fieldDefaults(mode.input),
         example: mode.example,
         options,
+        form: formModel(tool.slug, mode),
       };
     });
   return {
@@ -35,5 +39,6 @@ export function toolUiMeta(tool: ToolDef, locale: Locale): ToolUiMeta {
     serverOnly: isServerOnly(tool),
     modes: tool.modes.map((mode) => ({ id: mode.id, title: modeTitle(tool, mode, locale), runsOn: mode.runsOn })),
     serverModes,
+    labels: formMessages(tool.slug, locale),
   };
 }

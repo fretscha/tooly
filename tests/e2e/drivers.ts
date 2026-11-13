@@ -14,8 +14,9 @@ export type Driver = (context: DriverContext) => Promise<Locator>;
 const text = (value: unknown): string => (typeof value === 'string' ? value : JSON.stringify(value));
 
 /**
- * One driver per tool. The smoke spec fails when the registry has a tool without an entry, so a new tool cannot be
- * added without end-to-end coverage. Labels are English: these specs run against the server's default locale.
+ * One driver per tool with a custom UI (formDriver.ts drives the generic form of every other tool). The smoke spec
+ * fails when a tool with a custom UI has no entry, so it cannot be added without end-to-end coverage. Labels are
+ * English: these specs run against the server's default locale.
  */
 export const drivers: Record<string, Driver> = {
   codec: async ({ page, example }) => {

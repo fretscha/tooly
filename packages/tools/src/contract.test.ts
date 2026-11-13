@@ -28,6 +28,12 @@ describe('implementTool', () => {
     expect(typeof tool.modes[0]?.run).toBe('function');
   });
 
+  test('a mode keeps its form hints (ui) from the spec', () => {
+    const hinted = defineModeSpec({ ...a, ui: { run: 'submit', fields: { key: { widget: 'secret' } } } });
+    const tool = implementTool({ ...spec, modes: [hinted, b] }, [withRun(hinted, () => ({})), withRun(b, () => ({}))]);
+    expect(tool.modes[0]?.ui).toEqual({ run: 'submit', fields: { key: { widget: 'secret' } } });
+  });
+
   test('a missing, extra or reordered mode is rejected', () => {
     expect(() => implementTool(spec, [withRun(a, () => ({}))])).toThrow(/t: modes/);
     expect(() => implementTool(spec, [withRun(b, () => ({})), withRun(a, () => ({}))])).toThrow(/t: modes/);
