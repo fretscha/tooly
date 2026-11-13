@@ -40,7 +40,37 @@ function instructions(dockerfile: string): Instruction[] {
 export function findUnpinnedImages(dockerfile: string): UnpinnedImage[] {
   const found: UnpinnedImage[] = [];
   const argDefaults = new Map<string, string | undefined>();
+  const reportedArgs = new Set<string>();
   const stages = new Set<string>();
+  let stageCount = 0;
+
+  // A `# syntax=` parser directive names a frontend image that BuildKit pulls before anything else is built.
+  for (const [index, raw] of dockerfile.split('\n').entries()) {
+    const trimmed = raw.trim();
+    if (trimmed === '') continue;
+    if (!trimmed.startsWith('#')) break;
+    const directive = /^#\s*syntax\s*=\s*(\S+)/i.exec(trimmed);
+    if (directive?.[1] !== undefined && !DIGEST.test(directive[1])) {
+      found.push({
+        line: index + 1,
+        reference: directive[1],
+        problem: 'the syntax directive names a frontend image without an @sha256:<64 hex> digest.',
+      });
+    }
+  }
+
+  // An image named by COPY --from or RUN --mount from= is as much a build input as a FROM.
+  const checkSource = (line: number, written: string, flag: string): void => {
+    const variable = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(written);
+    const resolved = variable?.[1] === undefined ? written : (argDefaults.get(variable[1]) ?? '');
+    const isStage = stages.has(resolved) || (/^\d+$/.test(resolved) && Number(resolved) < stageCount);
+    if (isStage || DIGEST.test(resolved)) return;
+    found.push({
+      line,
+      reference: resolved === '' ? written : resolved,
+      problem: `${flag}${written} is neither a stage of this Dockerfile nor an image with an @sha256:<64 hex> digest.`,
+    });
+  };
 
   for (const { line, text } of instructions(dockerfile)) {
     const arg = /^ARG\s+([A-Za-z_][A-Za-z0-9_]*)(?:=(.*))?$/i.exec(text);
@@ -54,10 +84,19 @@ export function findUnpinnedImages(dockerfile: string): UnpinnedImage[] {
         if (value === undefined || value === '') {
           found.push({ line, reference: name, problem: `ARG ${name} has no default, so the image is not pinned.` });
         } else if (!DIGEST.test(value)) {
+          reportedArgs.add(name);
           found.push({ line, reference: value, problem: `ARG ${name} default has no @sha256:<64 hex> digest.` });
         }
       }
       continue;
+    }
+
+    const copy = /^COPY\s+(?:--\S+\s+)*?--from=(\S+)/i.exec(text);
+    if (copy?.[1] !== undefined) checkSource(line, copy[1], '--from=');
+    if (/^RUN\s/i.test(text)) {
+      for (const mount of text.matchAll(/--mount=\S*?\bfrom=([^,\s]+)/g)) {
+        if (mount[1] !== undefined) checkSource(line, mount[1], '--mount from=');
+      }
     }
 
     const from = /^FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?/i.exec(text);
@@ -66,7 +105,9 @@ export function findUnpinnedImages(dockerfile: string): UnpinnedImage[] {
     const variable = /^\$\{?([A-Za-z_][A-Za-z0-9_]*)\}?$/.exec(written);
     const resolved = variable?.[1] === undefined ? written : (argDefaults.get(variable[1]) ?? '');
     const exempt = resolved.toLowerCase() === 'scratch' || stages.has(resolved);
-    if (!exempt && !DIGEST.test(resolved)) {
+    // The ARG default was already reported at its own line; one finding per cause.
+    const alreadyReported = variable?.[1] !== undefined && reportedArgs.has(variable[1]);
+    if (!exempt && !alreadyReported && !DIGEST.test(resolved)) {
       found.push({
         line,
         reference: resolved === '' ? written : resolved,
@@ -76,6 +117,7 @@ export function findUnpinnedImages(dockerfile: string): UnpinnedImage[] {
             : `FROM ${written} resolves to an image without an @sha256:<64 hex> digest.`,
       });
     }
+    stageCount += 1;
     if (from[2] !== undefined) stages.add(from[2]);
   }
   return found;

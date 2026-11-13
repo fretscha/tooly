@@ -1,4 +1,3 @@
-# syntax=docker/dockerfile:1
 #
 # Plain Dockerfile syntax: it builds with Docker BuildKit and with podman/buildah.
 #

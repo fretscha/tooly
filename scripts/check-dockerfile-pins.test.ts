@@ -24,11 +24,10 @@ describe('findUnpinnedImages', () => {
       'FROM ${RUNTIME_IMAGE}',
     ].join('\n');
     const found = findUnpinnedImages(dockerfile);
-    expect(found).toHaveLength(2);
+    // The FROM that uses the ARG is not reported again: one finding per cause.
+    expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ line: 2, reference: 'gcr.io/distroless/nodejs24-debian12:nonroot' });
     expect(found[0]?.problem).toMatch(/ARG RUNTIME_IMAGE/);
-    // The FROM that uses it is the second finding: it resolves to the unpinned default.
-    expect(found[1]).toMatchObject({ line: 4 });
   });
 
   it('flags a literal FROM without a digest', () => {
@@ -86,5 +85,51 @@ describe('findUnpinnedImages', () => {
 
   it('ignores ARGs that are not images', () => {
     expect(findUnpinnedImages(`ARG PNPM_VERSION=11.25.0\nFROM node:24@${DIGEST}`)).toEqual([]);
+  });
+
+  describe('build inputs that are not FROM lines', () => {
+    it('flags a syntax directive without a digest, and accepts a pinned one', () => {
+      const found = findUnpinnedImages(`# syntax=docker/dockerfile:1\nFROM node:24@${DIGEST}`);
+      expect(found).toEqual([expect.objectContaining({ line: 1, reference: 'docker/dockerfile:1' })]);
+      expect(findUnpinnedImages(`# syntax=docker/dockerfile:1@${DIGEST}\nFROM node:24@${DIGEST}`)).toEqual([]);
+    });
+
+    it('ignores a syntax comment that is not in the leading block', () => {
+      expect(findUnpinnedImages(`FROM node:24@${DIGEST}\n# syntax=docker/dockerfile:1`)).toEqual([]);
+    });
+
+    it('flags COPY --from with an image that has no digest, and accepts stages, indexes and pinned images', () => {
+      const dockerfile = [
+        `FROM node:24@${DIGEST} AS build`,
+        'COPY --from=busybox:1 /bin/sh /sh',
+        'COPY --from=build /a /a',
+        'COPY --from=0 /a /b',
+        'COPY --chown=1:1 --from=build /a /c',
+        `COPY --from=busybox:1@${DIGEST} /bin/sh /sh2`,
+        'COPY --from=7 /a /d',
+      ].join('\n');
+      const found = findUnpinnedImages(dockerfile);
+      expect(found.map((f) => [f.line, f.reference])).toEqual([
+        [2, 'busybox:1'],
+        [7, '7'],
+      ]);
+    });
+
+    it('flags RUN --mount from= with an image that has no digest', () => {
+      const dockerfile = [
+        `FROM node:24@${DIGEST} AS build`,
+        'RUN --mount=type=bind,from=tools:latest,target=/t true',
+        'RUN --mount=type=bind,from=build,target=/t true',
+        `RUN --mount=type=cache,target=/c --mount=type=bind,source=/x,from=x:1@${DIGEST},target=/t true`,
+      ].join('\n');
+      expect(findUnpinnedImages(dockerfile).map((f) => [f.line, f.reference])).toEqual([[2, 'tools:latest']]);
+    });
+  });
+
+  it('finds exactly one problem in the repository Dockerfile: the unpinned distroless default', async () => {
+    const { readFileSync } = await import('node:fs');
+    const text = readFileSync(new URL('../docker/Dockerfile', import.meta.url), 'utf8');
+    // Pins today's result. When the digest is added this becomes [], and this test is updated with it.
+    expect(findUnpinnedImages(text).map((f) => f.reference)).toEqual(['gcr.io/distroless/nodejs24-debian12:nonroot']);
   });
 });
