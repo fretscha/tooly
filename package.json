@@ -19,6 +19,7 @@
     "new-tool": "node scripts/new-tool.ts",
     "openapi:write": "node scripts/write-openapi.ts",
     "vendor:scalar": "node scripts/vendor-scalar.ts",
+    "licenses:check": "node scripts/check-licenses.ts",
     "pins:check": "node scripts/check-exact-pins.ts"
   },
   "devDependencies": {

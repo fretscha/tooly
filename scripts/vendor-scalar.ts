@@ -218,9 +218,18 @@ async function main(): Promise<void> {
       );
     }
 
+    // Recorded so that `pnpm licenses:check` can verify the vendored file's licence without a package tree.
+    const manifest = JSON.parse((files.get('package/package.json') ?? Buffer.alloc(0)).toString('utf8') || '{}') as {
+      license?: unknown;
+    };
+    if (typeof manifest.license !== 'string' || manifest.license === '') {
+      throw new Error(`${spec}: package.json declares no licence.`);
+    }
+
     const record = {
       package: PACKAGE,
       version,
+      license: manifest.license,
       file: BUNDLE,
       sha256: createHash('sha256').update(bundle).digest('hex'),
       tarballIntegrity: integrity,

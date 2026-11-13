@@ -1,0 +1,22 @@
+[
+  {
+    "name": "@img/sharp-libvips-*",
+    "license": "LGPL-3.0-or-later",
+    "reason": "Native libvips build that astro's image service (sharp) loads as an optional, per-platform dependency of @tooly/web. It runs at build time only; the web output is static files and the image contains none of it."
+  },
+  {
+    "name": "lightningcss",
+    "license": "MPL-2.0",
+    "reason": "CSS transformer used by vite and tailwind while @tooly/web builds. File-level copyleft that applies to its own source, not to the CSS it emits; not in the image."
+  },
+  {
+    "name": "lightningcss-*",
+    "license": "MPL-2.0",
+    "reason": "The per-platform native binaries of lightningcss; same reason."
+  },
+  {
+    "name": "@bytecodealliance/*",
+    "license": "(Apache-2.0 WITH LLVM-exception)",
+    "reason": "Pulled in by paraglide's compiler (jco) during the @tooly/web build. Apache-2.0 plus the LLVM exception, which only adds permissions; build time only, not in the image."
+  }
+]
