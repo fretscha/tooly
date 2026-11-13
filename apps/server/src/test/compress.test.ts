@@ -53,7 +53,19 @@ describe('static compression', () => {
     expect(brotliDecompressSync(body).toString('utf8')).toBe(EXPECTED_JS);
     expect(res.headers.get('cache-control')).toContain('immutable');
     expect(res.headers.get('x-request-id')).toBeTruthy();
-    expect(res.headers.get('content-security-policy') ?? res.headers.get('x-content-type-options')).toBeTruthy();
+    const identity = await get('/_astro/big.js');
+    for (const name of [
+      'x-content-type-options',
+      'referrer-policy',
+      'content-security-policy',
+      'cross-origin-opener-policy',
+      'cross-origin-resource-policy',
+      'x-frame-options',
+      'permissions-policy',
+    ]) {
+      expect(res.headers.get(name), name).toBeTruthy();
+      expect(res.headers.get(name), name).toBe(identity.headers.get(name));
+    }
   });
 
   it('serves gzip when only gzip is accepted', async () => {
@@ -163,6 +175,18 @@ describe('createCompressor', () => {
     expect(logged).not.toContain('aaaaa');
   });
 
+  it('retries after a failed compression instead of caching the failure', async () => {
+    let calls = 0;
+    const compressor = createCompressor({
+      logger: { error: vi.fn() } as never,
+      codecs: {
+        gzip: (b) => (++calls === 1 ? Promise.reject(new Error('transient')) : Promise.resolve(b.subarray(0, 10))),
+      },
+    });
+    expect((await compressor.encode('/a.js', body, 'text/javascript', 'gzip')).encoding).toBeUndefined();
+    expect((await compressor.encode('/a.js', body, 'text/javascript', 'gzip')).encoding).toBe('gzip');
+  });
+
   it('serves identity when compression does not shrink the body', async () => {
     const compressor = createCompressor({ codecs: { br: (b) => Promise.resolve(b) } });
     expect((await compressor.encode('/a.js', body, 'text/javascript', 'br')).encoding).toBeUndefined();
@@ -186,24 +210,44 @@ describe('what is never compressed', () => {
   });
 
   it('leaves API, internal, config, health and problem responses alone', async () => {
-    for (const path of [
-      '/api/v1/openapi.json',
-      '/api/v1/nope',
-      '/api/nope',
-      '/internal/nope',
-      '/config.json',
-      '/healthz',
-      '/does-not-exist.js',
-    ]) {
-      const res = await get(path, 'br, gzip', { headers: { 'accept-encoding': 'br, gzip' } });
-      expect(res.headers.get('content-encoding'), path).toBeNull();
-    }
-    const problem = await get('/api/v1/nope', 'br, gzip');
-    expect(problem.headers.get('content-type')).toContain('application/problem+json');
     const { request } = buildApp(pool);
-    for (const path of ['/api/v1/openapi.json', '/api/v1/fixture/echo', '/internal/nope', '/healthz']) {
-      const res = await request(path, { headers: { 'accept-encoding': 'br, gzip' } });
+    const big = { text: 'x'.repeat(8000) };
+    const json = { 'content-type': 'application/json', 'accept-encoding': 'br, gzip' };
+    const cases: Array<{ path: string; init: RequestInit; status: number; minBytes: number }> = [
+      { path: '/api/v1/openapi.json', init: {}, status: 200, minBytes: 1024 },
+      {
+        path: '/api/v1/fixture/echo',
+        init: { method: 'POST', body: JSON.stringify(big) },
+        status: 200,
+        minBytes: 8000,
+      },
+      {
+        path: '/api/v1/fixture/echo-heavy',
+        init: { method: 'POST', body: JSON.stringify({ n: 'x' }) },
+        status: 400,
+        minBytes: 0,
+      },
+      { path: '/healthz', init: {}, status: 200, minBytes: 0 },
+    ];
+    for (const { path, init, status, minBytes } of cases) {
+      const res = await request(path, { ...init, headers: json });
+      const body = await res.text();
+      expect(res.status, `${path} ${body.slice(0, 80)}`).toBe(status);
+      expect(body.length, path).toBeGreaterThanOrEqual(minBytes);
       expect(res.headers.get('content-encoding'), path).toBeNull();
     }
+    // A real server tool route on the app that serves static files too: refused input, never resolved on the network.
+    const refused = await app.request('/internal/tools/dns-lookup/lookup', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'accept-encoding': 'br, gzip', host: 'localhost' },
+      body: JSON.stringify({ name: 'x'.repeat(8000) }),
+    });
+    expect(refused.status).toBe(400);
+    expect(refused.headers.get('content-encoding')).toBeNull();
+    // The static-app routes: config.json, unknown API paths (problem+json) and a missing static file.
+    for (const path of ['/config.json', '/api/v1/nope', '/internal/nope', '/does-not-exist.js']) {
+      expect((await get(path, 'br, gzip')).headers.get('content-encoding'), path).toBeNull();
+    }
+    expect((await get('/api/v1/nope', 'br, gzip')).headers.get('content-type')).toContain('application/problem+json');
   });
 });

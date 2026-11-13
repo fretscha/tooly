@@ -7,7 +7,7 @@ import type { Logger } from '../logger.ts';
 import { problem } from '../problem.ts';
 import { PREFIXED_LOCALES, aliasLocation } from './aliases.ts';
 import { publicConfig, type Asset } from './assets.ts';
-import { createCompressor, variantEtag } from './compress.ts';
+import { createCompressor, negotiatedResponse } from './compress.ts';
 
 export interface StaticDeps {
   config: Config;
@@ -33,14 +33,6 @@ function safePath(rest: string): string | null {
   if (decoded.includes('\0') || decoded.includes('\\') || decoded.includes('//')) return null;
   if (decoded.split('/').includes('..')) return null;
   return decoded;
-}
-
-function matchesEtag(header: string | undefined, etag: string): boolean {
-  if (header === undefined) return false;
-  return header.split(',').some((candidate) => {
-    const value = candidate.trim();
-    return value === '*' || value.replace(/^W\//, '') === etag;
-  });
 }
 
 /** The map key is returned too: it is the compression cache key, and unlike the request path it is a fixed set. */
@@ -133,20 +125,12 @@ export function mountStatic(base: Hono<AppEnv>, d: StaticDeps): void {
     const { key, asset } = hit;
     if (asset === assets.get('/404.html')) return notFoundPage(c, asset);
 
-    const acceptEncoding = c.req.header('accept-encoding');
-    c.header('Vary', 'Accept-Encoding', { append: true });
-    const planned = compressor.select(asset.contentType, asset.body.byteLength, acceptEncoding);
-    const headers: Record<string, string> = {
-      ETag: variantEtag(asset.etag, planned),
-      'Cache-Control': localeSensitive ? 'no-store' : asset.immutable ? IMMUTABLE : REVALIDATE,
-    };
-    if (matchesEtag(c.req.header('if-none-match'), headers.ETag as string)) return c.body(null, 304, headers);
-    const { body, encoding } = await compressor.encode(key, asset.body, asset.contentType, acceptEncoding);
-    headers.ETag = variantEtag(asset.etag, encoding);
-    headers['Content-Length'] = String(body.byteLength);
-    if (encoding !== undefined) headers['Content-Encoding'] = encoding;
-    headers['Content-Type'] = asset.contentType;
-    if (c.req.method === 'HEAD') return c.body(null, 200, headers);
-    return c.body(body as Uint8Array<ArrayBuffer>, 200, headers);
+    return negotiatedResponse(c, compressor, {
+      key,
+      body: asset.body,
+      contentType: asset.contentType,
+      etag: asset.etag,
+      headers: { 'Cache-Control': localeSensitive ? 'no-store' : asset.immutable ? IMMUTABLE : REVALIDATE },
+    });
   });
 }

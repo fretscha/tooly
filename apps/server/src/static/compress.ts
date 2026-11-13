@@ -1,5 +1,6 @@
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gzip } from 'node:zlib';
+import type { Context } from 'hono';
 import type { Logger } from '../logger.ts';
 
 export type Encoding = 'br' | 'gzip';
@@ -101,6 +102,8 @@ export function createCompressor(options: CompressorOptions = {}): Compressor {
         // Incompressible content is not worth the Vary-dependent variant.
         (out) => (out.byteLength < body.byteLength ? out : undefined),
         (error: unknown) => {
+          // A transient zlib failure must not stick until restart; only "no gain" results stay cached.
+          cache.delete(cacheKey);
           // Never the body: it can be large and is not needed to diagnose a zlib failure.
           options.logger?.error(
             { file: key, encoding, err: error instanceof Error ? { name: error.name, message: error.message } : {} },
@@ -128,4 +131,52 @@ export function createCompressor(options: CompressorOptions = {}): Compressor {
 /** A compressed variant is a different representation, so it needs its own validator. */
 export function variantEtag(etag: string, encoding: Encoding | undefined): string {
   return encoding === undefined ? etag : `${etag.slice(0, -1)}-${encoding}"`;
+}
+
+/** True when an If-None-Match header lists the tag (weak comparison, as RFC 9110 requires for GET). */
+export function matchesEtag(header: string | undefined, etag: string): boolean {
+  if (header === undefined) return false;
+  return header.split(',').some((candidate) => {
+    const value = candidate.trim();
+    return value === '*' || value.replace(/^W\//, '') === etag;
+  });
+}
+
+export interface NegotiatedResource {
+  /** Fixed per resource (the static map key), never derived from the request: it keys the compression cache. */
+  key: string;
+  body: Uint8Array;
+  contentType: string;
+  /** The identity validator; each coding derives its own. */
+  etag: string;
+  headers: Record<string, string>;
+}
+
+/**
+ * The one place that turns a resource into a 200/304/HEAD response. The validator is planned from the request alone
+ * (so a 304 never compresses anything), then recomputed from what was actually served, because compression can fall
+ * back to identity.
+ */
+export async function negotiatedResponse(
+  c: Context,
+  compressor: Compressor,
+  resource: NegotiatedResource,
+): Promise<Response> {
+  const acceptEncoding = c.req.header('accept-encoding');
+  c.header('Vary', 'Accept-Encoding', { append: true });
+  const planned = compressor.select(resource.contentType, resource.body.byteLength, acceptEncoding);
+  const plannedEtag = variantEtag(resource.etag, planned);
+  if (matchesEtag(c.req.header('if-none-match'), plannedEtag)) {
+    return c.body(null, 304, { ...resource.headers, ETag: plannedEtag });
+  }
+  const { body, encoding } = await compressor.encode(resource.key, resource.body, resource.contentType, acceptEncoding);
+  const headers: Record<string, string> = {
+    ...resource.headers,
+    ETag: variantEtag(resource.etag, encoding),
+    'Content-Length': String(body.byteLength),
+    'Content-Type': resource.contentType,
+  };
+  if (encoding !== undefined) headers['Content-Encoding'] = encoding;
+  if (c.req.method === 'HEAD') return c.body(null, 200, headers);
+  return c.body(body as Uint8Array<ArrayBuffer>, 200, headers);
 }

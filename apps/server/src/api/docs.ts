@@ -6,7 +6,7 @@ import type { AppEnv } from '../app.ts';
 import { SERVER_PACKAGE_DIR } from '../paths.ts';
 import type { Logger } from '../logger.ts';
 import { problem } from '../problem.ts';
-import { createCompressor, variantEtag } from '../static/compress.ts';
+import { createCompressor, negotiatedResponse } from '../static/compress.ts';
 import type { OpenApiDocument } from './openapi.ts';
 
 /**
@@ -16,6 +16,7 @@ import type { OpenApiDocument } from './openapi.ts';
 export const DOCS_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
+const BUNDLE_TYPE = 'text/javascript; charset=utf-8';
 const BUNDLE_CACHE_CONTROL = 'public, max-age=3600';
 
 // Everything in Scalar that would contact a third party is switched off here, because the CSP alone is not the
@@ -97,13 +98,6 @@ export function serverVersion(): string {
   return manifest.version;
 }
 
-/** True when an If-None-Match header lists the tag (weak comparison, as RFC 9110 requires for GET). */
-function matchesEtag(header: string | undefined, etag: string): boolean {
-  if (header === undefined) return false;
-  if (header.trim() === '*') return true;
-  return header.split(',').some((candidate) => candidate.trim().replace(/^W\//, '') === etag);
-}
-
 export interface DocsOptions {
   /** Runs before every docs route: client identification and the IP flood limiter. */
   guard: MiddlewareHandler<AppEnv>;
@@ -123,7 +117,6 @@ export function mountDocs(base: Hono<AppEnv>, options: DocsOptions): void {
   const etag = `"${createHash('sha256').update(bundle).digest('base64url')}"`;
   // Only the bundle is compressed here; the OpenAPI document and the API stay uncompressed on purpose (BREACH).
   const compressor = createCompressor(options.logger ? { logger: options.logger } : {});
-  const BUNDLE_TYPE = 'text/javascript; charset=utf-8';
 
   const notAllowed = (c: Context<AppEnv>) => {
     c.header('Allow', 'GET, HEAD');
@@ -146,24 +139,15 @@ export function mountDocs(base: Hono<AppEnv>, options: DocsOptions): void {
     c.header('Location', '../docs');
     return c.body(null, 308);
   });
-  base.get('/api/docs/scalar.js', guard, async (c) => {
-    const acceptEncoding = c.req.header('accept-encoding');
-    c.header('Vary', 'Accept-Encoding');
-    const planned = compressor.select(BUNDLE_TYPE, bundle.byteLength, acceptEncoding);
-    const headers: Record<string, string> = {
-      ETag: variantEtag(etag, planned),
-      'Cache-Control': BUNDLE_CACHE_CONTROL,
-      'Content-Security-Policy': DOCS_CSP,
-    };
-    if (matchesEtag(c.req.header('if-none-match'), headers.ETag as string)) return c.body(null, 304, headers);
-    const { body, encoding } = await compressor.encode('/api/docs/scalar.js', bundle, BUNDLE_TYPE, acceptEncoding);
-    headers.ETag = variantEtag(etag, encoding);
-    headers['Content-Length'] = String(body.byteLength);
-    if (encoding !== undefined) headers['Content-Encoding'] = encoding;
-    headers['Content-Type'] = BUNDLE_TYPE;
-    if (c.req.method === 'HEAD') return c.body(null, 200, headers);
-    return c.body(body as Uint8Array<ArrayBuffer>, 200, headers);
-  });
+  base.get('/api/docs/scalar.js', guard, (c) =>
+    negotiatedResponse(c, compressor, {
+      key: '/api/docs/scalar.js',
+      body: bundle,
+      contentType: BUNDLE_TYPE,
+      etag,
+      headers: { 'Cache-Control': BUNDLE_CACHE_CONTROL, 'Content-Security-Policy': DOCS_CSP },
+    }),
+  );
   base.all('/api/docs', guard, notAllowed);
   base.all('/api/docs/', guard, notAllowed);
   base.all('/api/docs/scalar.js', guard, notAllowed);
