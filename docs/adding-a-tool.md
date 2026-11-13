@@ -205,12 +205,13 @@ A tool without an entry in `TOOL_UIS` (`apps/web/src/tools/index.ts`) renders th
 (`apps/web/src/lib/formModel.ts`), runs the mode, shows the output, and handles the URL, remembered settings, secret
 rules, errors, mode tabs and "Use via API" the same way the custom UIs do. Browser modes get their schemas from the
 spec; server modes from metadata computed when the page is built, so the browser never loads a server tool's spec.
+That form metadata is computed only for tools without a custom UI.
 
 | Input field schema | Control |
 | --- | --- |
 | `v.string()` with `v.maxLength(n)`, n <= 200 | single-line text |
 | `v.string()` with a larger or no `maxLength` | multi-line text with a character count |
-| `v.number()` | number input; `v.minValue` and `v.maxValue` become its limits |
+| `v.number()` | number input; `v.minValue` and `v.maxValue` become its limits, `v.integer()` its step of 1 (else any fraction) |
 | `v.boolean()` | checkbox |
 | `v.picklist([...])` | select |
 | `v.array(v.picklist([...]))` | a group of checkboxes |

@@ -20,8 +20,8 @@ export interface ServerModeInfo extends ServerModeMeta {
   example: unknown;
   /** Allowed values of picklist fields (and of arrays of picklists), by field name. */
   options: Record<string, string[]>;
-  /** The generic form of this mode (components/FormTool.svelte). */
-  form: FormModel;
+  /** The generic form of this mode (components/FormTool.svelte); absent for a tool with a custom UI. */
+  form?: FormModel;
 }
 
 export interface ToolUiMeta {

@@ -20,6 +20,12 @@ describe('ResultView', () => {
     expect(values).toEqual(['true', '42', 'null']);
   });
 
+  it('leaves out fields whose value is undefined instead of failing', () => {
+    const { container } = show({ valid: true, missing: undefined });
+    expect([...container.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual(['Valid']);
+    expect(screen.queryByLabelText('missing')).toBeNull();
+  });
+
   it('shows an array of strings as a labelled list', () => {
     show({ words: ['alpha', 'beta'] });
     const list = screen.getByRole('list', { name: 'Words' });

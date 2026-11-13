@@ -19,6 +19,8 @@ export interface FormField {
   min?: number;
   max?: number;
   maxLength?: number;
+  /** Number fields only: true when the schema requires a whole number (`v.integer()`). */
+  integer?: boolean;
 }
 
 export interface FormModel {
@@ -26,6 +28,8 @@ export interface FormModel {
   run: 'live' | 'submit';
   fields: FormField[];
   output: 'text' | 'file' | 'result';
+  /** With output 'file': the spec's names of the bytes field and its media-type field (binary.output). */
+  file?: { field: string; mimeField: string };
 }
 
 type AnySchema = v.GenericSchema;
@@ -41,11 +45,15 @@ function unwrap(schema: AnySchema): AnySchema {
   return current;
 }
 
+function action(schema: AnySchema, type: string): Action | undefined {
+  const pipe = 'pipe' in schema ? (schema.pipe as Action[]) : [];
+  return pipe.find((item) => item.kind === 'validation' && item.type === type);
+}
+
 /** The numeric requirement of a validation action in the field's pipe, e.g. max_length or min_value. */
 function requirement(schema: AnySchema, type: string): number | undefined {
-  const pipe = 'pipe' in schema ? (schema.pipe as Action[]) : [];
-  const action = pipe.find((item) => item.kind === 'validation' && item.type === type);
-  return typeof action?.requirement === 'number' ? action.requirement : undefined;
+  const found = action(schema, type)?.requirement;
+  return typeof found === 'number' ? found : undefined;
 }
 
 type Bounds = { [K in 'min' | 'max' | 'maxLength']?: number | undefined };
@@ -85,7 +93,7 @@ function describeField(where: string, name: string, schema: AnySchema, mode: Mod
     }
     case 'number':
       return withBounds(
-        { ...base, kind: 'number' },
+        { ...base, kind: 'number', integer: action(inner, 'integer') !== undefined },
         { min: requirement(inner, 'min_value'), max: requirement(inner, 'max_value') },
       );
     case 'boolean':
@@ -115,7 +123,14 @@ export function formModel(toolSlug: string, mode: ModeSpec): FormModel {
     if (!Object.hasOwn(schemas, name))
       throw new Error(`${where}: ui.fields names field "${name}", which is no input field`);
   const run = mode.ui?.run ?? (mode.secret || mode.runsOn === 'server' ? 'submit' : 'live');
-  return { modeId: mode.id, run, fields, output: outputKind(mode) };
+  const file = mode.binary?.output;
+  return {
+    modeId: mode.id,
+    run,
+    fields,
+    output: outputKind(mode),
+    ...(file ? { file: { field: file.field, mimeField: file.mimeField } } : {}),
+  };
 }
 
 /** Message keys are identifiers (Paraglide compiles each to an export): hyphens become underscores. */
@@ -153,17 +168,30 @@ export function formLabels(slug: string, messages: Readonly<Record<string, strin
   };
 }
 
-/** The field and output messages a form tool must have in every catalogue (option labels are optional). */
+/** Column names of an output field that is an array of objects (ResultView shows it as a table). */
+function tableColumns(schema: AnySchema): string[] {
+  const inner = unwrap(schema);
+  return inner.type === 'array' && 'item' in inner ? Object.keys(fieldSchemas(inner.item as AnySchema)) : [];
+}
+
+/**
+ * The field and output messages a form tool must have in every catalogue (option labels are optional). Table
+ * columns are labelled with `out_` keys too, so they are required like top-level output fields.
+ */
 export function formMessageKeys(slug: string, mode: ModeSpec): string[] {
   const fields = formModel(slug, mode).fields.map((field) => messageKey(slug, 'field', field.name));
-  const outputs = Object.keys(fieldSchemas(mode.output)).map((name) => messageKey(slug, 'out', name));
+  const output = fieldSchemas(mode.output);
+  const columns = Object.values(output).flatMap(tableColumns);
+  const outputs = [...new Set([...Object.keys(output), ...columns])].map((name) => messageKey(slug, 'out', name));
   return [...fields, ...outputs].map((key) => key ?? '');
 }
 
 function fieldSchema(field: FormField): AnySchema {
   switch (field.kind) {
-    case 'number':
-      return v.pipe(v.number(), v.minValue(field.min ?? -Infinity), v.maxValue(field.max ?? Infinity));
+    case 'number': {
+      const bounded = v.pipe(v.number(), v.minValue(field.min ?? -Infinity), v.maxValue(field.max ?? Infinity));
+      return field.integer ? v.pipe(bounded, v.integer()) : bounded;
+    }
     case 'boolean':
       return v.boolean();
     case 'select':

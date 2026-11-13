@@ -1,4 +1,5 @@
 import type { ToolDef } from '@tooly/tools';
+import { TOOL_UIS } from '../tools/index.ts';
 import type { ServerModeInfo, ToolUiMeta } from '../tools/types.ts';
 import { isServerOnly } from './catalog.ts';
 import { formModel } from './formModel.ts';
@@ -10,7 +11,13 @@ import { fieldDefaults, fieldOptions, fieldSchemas } from './modeFields.ts';
  * Build-time only (Astro frontmatter): turns a manifest into the plain props of the tool page's loader island.
  * Server-side modes are described completely here, because their manifests must not be bundled for the browser.
  */
-export function toolUiMeta(tool: ToolDef, locale: Locale): ToolUiMeta {
+export function toolUiMeta(
+  tool: ToolDef,
+  locale: Locale,
+  hasCustomUi: (slug: string) => boolean = (slug) => Object.hasOwn(TOOL_UIS, slug),
+): ToolUiMeta {
+  // Only form tools need a form; a custom UI exists precisely for schemas the form cannot render.
+  const formTool = !hasCustomUi(tool.slug);
   const serverModes: ServerModeInfo[] = tool.modes
     .filter((mode) => mode.runsOn === 'server')
     .map((mode) => {
@@ -30,7 +37,7 @@ export function toolUiMeta(tool: ToolDef, locale: Locale): ToolUiMeta {
         defaults: fieldDefaults(mode.input),
         example: mode.example,
         options,
-        form: formModel(tool.slug, mode),
+        ...(formTool ? { form: formModel(tool.slug, mode) } : {}),
       };
     });
   return {

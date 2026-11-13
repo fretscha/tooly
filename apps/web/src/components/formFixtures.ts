@@ -35,6 +35,7 @@ const liveSpec = defineModeSpec({
     strict: v.optional(v.boolean(), false),
     // Named like the output pane, to prove control ids cannot collide with it.
     output: v.optional(v.pipe(v.string(), v.maxLength(10))),
+    ratio: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(1))),
   }),
   output: v.object({ text: v.string() }),
   urlFields: ['kind', 'count'],
@@ -71,7 +72,8 @@ const binSpec = defineModeSpec({
   title: 'Bin',
   runsOn: 'browser',
   input: v.object({ data: v.pipe(bytes(), v.maxLength(16)) }),
-  output: v.object({ data: bytes(), mime: v.string() }),
+  // A second string field before the media type: the form must follow binary.output, not guess by type.
+  output: v.object({ note: v.string(), data: bytes(), mime: v.string() }),
   binary: { input: 'data', output: { field: 'data', mimeField: 'mime' } },
   example: { data: new Uint8Array([1, 2]) },
 });
@@ -104,7 +106,7 @@ export const formFixtureTool = implementTool(formFixtureSpec, [
   }),
   withRun(binSpec, ({ data }) => {
     runs.push({ mode: 'bin', input: { size: data.length } });
-    return { data: data.slice().reverse(), mime: 'application/octet-stream' };
+    return { note: 'reversed', data: data.slice().reverse(), mime: 'application/octet-stream' };
   }),
 ]);
 
@@ -124,6 +126,10 @@ export const formFixtureLabels: Record<string, string> = {
   tool_zz_form_out_length: 'Length',
   tool_zz_form_out_words: 'Words',
   tool_zz_form_out_rows: 'Rows',
+  tool_zz_form_out_word: 'Word',
+  tool_zz_form_out_size: 'Size',
+  tool_zz_form_out_note: 'Note',
+  tool_zz_form_field_ratio: 'Ratio',
   tool_zz_form_out_data: 'Bytes',
   tool_zz_form_out_mime: 'Media type',
 };

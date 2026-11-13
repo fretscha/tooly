@@ -8,7 +8,8 @@
     value: number | undefined;
     min?: number | undefined;
     max?: number | undefined;
-    step?: number;
+    /** 'any' for fields that accept fractions. */
+    step?: number | 'any';
     hint?: string | undefined;
     error?: string | undefined;
   }

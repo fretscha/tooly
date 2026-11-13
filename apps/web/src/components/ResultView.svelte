@@ -34,7 +34,8 @@
   const columns = (rows: FlatRow[]): string[] => [...new Set(rows.flatMap((row) => Object.keys(row)))];
   const text = (item: Scalar | undefined): string => (item === undefined ? '' : String(item));
 
-  const entries = $derived(isRecord(value) ? Object.entries(value) : []);
+  // An undefined field (an optional output the tool left out) has nothing to show.
+  const entries = $derived(isRecord(value) ? Object.entries(value).filter(([, item]) => item !== undefined) : []);
   const scalars = $derived(entries.filter((entry): entry is [string, Scalar] => isScalar(entry[1])));
   const blocks = $derived(
     isRecord(value)

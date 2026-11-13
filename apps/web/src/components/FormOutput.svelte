@@ -14,11 +14,13 @@
   interface Props {
     slug: string;
     kind: FormModel['output'];
+    /** The spec's names of the bytes field and its media type, for kind 'file'. */
+    file?: FormModel['file'];
     output: unknown;
     stale: boolean;
     labels: FormLabels;
   }
-  let { slug, kind, output, stale, labels }: Props = $props();
+  let { slug, kind, file: names, output, stale, labels }: Props = $props();
   const { locale } = getToolEnv();
 
   const record = $derived(
@@ -27,13 +29,17 @@
       : undefined,
   );
   const text = $derived(record && typeof record['text'] === 'string' ? record['text'] : '');
-  // The byte field and its media type, whichever names the mode gives them.
+  // The fields binary.output names; anything else (a bad shape) falls back to the result view.
   const file = $derived.by(() => {
-    if (kind !== 'file' || !record) return undefined;
-    const entries = Object.entries(record);
-    const data = entries.find(([, value]) => value instanceof Uint8Array);
-    const mime = entries.find(([, value]) => typeof value === 'string');
-    return data ? { field: data[0], data: data[1] as Uint8Array, mime } : undefined;
+    if (kind !== 'file' || !record || !names) return undefined;
+    const data = record[names.field];
+    const mime = record[names.mimeField];
+    if (!(data instanceof Uint8Array)) return undefined;
+    return {
+      field: names.field,
+      data,
+      mime: typeof mime === 'string' ? { field: names.mimeField, value: mime } : undefined,
+    };
   });
 </script>
 
@@ -55,8 +61,8 @@
           <dt class="text-base-content/60">{labels.output(file.field)}</dt>
           <dd>{formatSize(file.data.byteLength, locale)}</dd>
           {#if file.mime}
-            <dt class="text-base-content/60">{labels.output(file.mime[0])}</dt>
-            <dd class="font-mono break-all">{file.mime[1]}</dd>
+            <dt class="text-base-content/60">{labels.output(file.mime.field)}</dt>
+            <dd class="font-mono break-all">{file.mime.value}</dd>
           {/if}
         </dl>
         <DownloadButton

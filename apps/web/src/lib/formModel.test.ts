@@ -38,7 +38,7 @@ describe('formModel', () => {
       ['strict', 'boolean'],
       ['key', 'secret'],
     ]);
-    expect(model.fields[4]).toMatchObject({ min: 1, max: 9, default: 2, required: false });
+    expect(model.fields[4]).toMatchObject({ min: 1, max: 9, default: 2, required: false, integer: true });
     expect(model).toMatchObject({ modeId: 'run', run: 'live', output: 'text' });
   });
 
@@ -72,7 +72,21 @@ describe('formModel', () => {
     expect(model.run).toBe('submit');
     expect(model.output).toBe('file');
     expect(model.fields[0]).toEqual({ name: 'data', kind: 'file', required: true, maxLength: 1024 });
+    // The bytes and their media type are named by the spec, not guessed from the value types.
+    expect(model.file).toEqual({ field: 'out', mimeField: 'mime' });
     expect(model.fields[1]).toMatchObject({ name: 'label', kind: 'text', required: false });
+  });
+
+  test('a number field records whether it is an integer', () => {
+    const model = formModel(
+      'demo',
+      modeWith(v.object({ whole: v.pipe(v.number(), v.integer()), ratio: v.pipe(v.number(), v.maxValue(1)) })),
+    );
+    expect(model.fields).toEqual([
+      { name: 'whole', kind: 'number', required: true, integer: true },
+      { name: 'ratio', kind: 'number', required: true, integer: false, max: 1 },
+    ]);
+    expect(model.file).toBeUndefined();
   });
 
   test('server modes submit; ui.run overrides the default either way', () => {
@@ -153,6 +167,24 @@ describe('formLabels', () => {
 });
 
 describe('formMessageKeys', () => {
+  test('includes the column labels of an output table', () => {
+    const table = modeWith(v.object({ text: v.pipe(v.string(), v.maxLength(9)) }), {
+      output: v.object({
+        total: v.number(),
+        rows: v.array(v.object({ word: v.string(), size: v.number() })),
+        words: v.array(v.string()),
+      }),
+    });
+    expect(formMessageKeys('my-tool', table)).toEqual([
+      'tool_my_tool_field_text',
+      'tool_my_tool_out_total',
+      'tool_my_tool_out_rows',
+      'tool_my_tool_out_words',
+      'tool_my_tool_out_word',
+      'tool_my_tool_out_size',
+    ]);
+  });
+
   test('lists the field and output keys a form tool must provide', () => {
     expect(formMessageKeys('my-tool', mode as ModeSpec)).toEqual([
       'tool_my_tool_field_text',
@@ -184,6 +216,14 @@ describe('formInputSchema', () => {
     expect(field('strict', true)).toBe(true);
   });
 
+  test('accepts a fraction in a number field that is not an integer one', () => {
+    const decimal = formInputSchema(
+      formModel('demo', modeWith(v.object({ ratio: v.pipe(v.number(), v.maxValue(1)) }))),
+    );
+    const entry = (decimal as v.ObjectSchema<v.ObjectEntries, undefined>).entries['ratio'];
+    expect(entry && v.safeParse(entry, 0.5).success).toBe(true);
+  });
+
   test('keeps the defaults of the fields', () => {
     const entries = (schema as v.ObjectSchema<v.ObjectEntries, undefined>).entries;
     expect(v.getDefault(entries['count'] as v.OptionalSchema<v.GenericSchema, unknown>)).toBe(2);
@@ -194,6 +234,7 @@ describe('formInputSchema', () => {
     expect(field('kind', 'c')).toBe(false);
     expect(field('kinds', ['a', 'c'])).toBe(false);
     expect(field('count', 10)).toBe(false);
+    expect(field('count', 2.5)).toBe(false);
     expect(field('strict', 'true')).toBe(false);
   });
 });

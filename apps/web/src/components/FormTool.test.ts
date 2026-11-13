@@ -69,6 +69,8 @@ describe('FormTool controls', () => {
     ).toHaveLength(2);
     const count = screen.getByLabelText<HTMLInputElement>('Count');
     expect([count.type, count.min, count.max, count.step, count.value]).toEqual(['number', '1', '9', '1', '2']);
+    // Not an integer field, so any fraction may be entered.
+    expect(screen.getByLabelText<HTMLInputElement>('Ratio').step).toBe('any');
     expect(screen.getByRole('checkbox', { name: 'Strict' })).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>('Output name').type).toBe('text');
     expect(screen.getByLabelText<HTMLTextAreaElement>('Result text').readOnly).toBe(true);
@@ -104,6 +106,34 @@ describe('FormTool runs', () => {
     });
     expect(runs).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Run' })).toBeNull();
+  });
+
+  it('keeps the option order in a checkbox group, whatever order the boxes are ticked in', async () => {
+    show();
+    await fireEvent.input(await screen.findByLabelText('Your text'), { target: { value: 't' } });
+    const kinds = screen.getByRole('group', { name: 'Kinds' });
+    await fireEvent.click(within(kinds).getByRole('checkbox', { name: 'b' }));
+    await fireEvent.click(within(kinds).getByRole('checkbox', { name: 'a' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Result text').value).toBe('t||a|a+b|2|false');
+    });
+    await fireEvent.click(within(kinds).getByRole('checkbox', { name: 'a' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Result text').value).toBe('t||a|b|2|false');
+    });
+  });
+
+  it('treats a cleared number field as unset, so the default applies', async () => {
+    show('count=3');
+    await fireEvent.input(await screen.findByLabelText('Your text'), { target: { value: 't' } });
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Result text').value).toBe('t||a||3|false');
+    });
+    await fireEvent.input(screen.getByLabelText('Count'), { target: { value: '' } });
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Result text').value).toBe('t||a||2|false');
+    });
+    expect(runs.at(-1)?.input).toMatchObject({ count: 2 });
   });
 
   it('runs a submit mode only on its button', async () => {
@@ -200,7 +230,12 @@ describe('FormTool output', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent),
     ).toEqual(['ab', '<b>x</b>']);
-    expect(screen.getByRole('table', { name: 'Rows' })).toBeTruthy();
+    const table = screen.getByRole('table', { name: 'Rows' });
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent.trim()),
+    ).toEqual(['Word', 'Size']);
     expect(screen.getByText('Length')).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Output' }).querySelector('b')).toBeNull();
   });
@@ -214,8 +249,10 @@ describe('FormTool output', () => {
     await waitFor(() => {
       expect(within(region).getByRole('button', { name: 'Download' })).toBeTruthy();
     });
-    expect(within(region).getByText('application/octet-stream')).toBeTruthy();
-    expect(within(region).getByText('Media type')).toBeTruthy();
+    const terms = [...region.querySelectorAll('dt')].map((dt) => dt.textContent.trim());
+    const values = [...region.querySelectorAll('dd')].map((dd) => dd.textContent.trim());
+    expect(terms).toEqual(['Bytes', 'Media type']);
+    expect(values).toEqual(['3 bytes', 'application/octet-stream']);
   });
 
   it('shows "Use via API" under the same conditions as the custom UIs', async () => {
@@ -257,12 +294,12 @@ describe('FormTool for a server tool', () => {
       );
     history.replaceState(null, '', '/zz-form-server');
     render(FormTool, {
-      props: serverProps('host=example.org&port=99999'),
+      props: serverProps('host=example.org&port=2.5'),
       context: toolContextEntries({ serverTools: true, apiEnabled: true }),
     });
     const host = await screen.findByLabelText<HTMLInputElement>('Host');
     expect(host.value).toBe('example.org');
-    // Out of range, so dropped like any invalid URL value.
+    // Not an integer, so dropped like any invalid URL value.
     expect(screen.getByLabelText<HTMLInputElement>('Port').value).toBe('443');
     expect(screen.getByText('Runs on the server')).toBeTruthy();
     expect(screen.getByText('Use via API')).toBeTruthy();

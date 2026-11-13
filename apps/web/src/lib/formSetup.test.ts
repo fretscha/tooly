@@ -33,7 +33,8 @@ if (!dns) throw new Error('registry has no dns-lookup');
 
 describe('formSetup', () => {
   it('uses the spec for browser modes and only build-time metadata for server modes', () => {
-    const meta = toolUiMeta(dns, 'en');
+    // As if dns-lookup had no custom UI, so the page build computes its form.
+    const meta = toolUiMeta(dns, 'en', () => false);
     const setup = formSetup(meta, undefined);
     expect(setup.forms['lookup']).toEqual(meta.serverModes[0]?.form);
     const [lookup] = setup.tool.modes;
@@ -46,6 +47,10 @@ describe('formSetup', () => {
       name: 'example.com',
       types: ['MX'],
     });
+  });
+
+  it('refuses a server mode without a build-time form, naming tool and mode', () => {
+    expect(() => formSetup(toolUiMeta(dns, 'en'), undefined)).toThrow(/dns-lookup\/lookup: no form/);
   });
 
   it('takes browser modes from the spec, in tab order', () => {

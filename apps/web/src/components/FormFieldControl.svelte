@@ -57,6 +57,7 @@
       }
       min={field.min}
       max={field.max}
+      step={field.integer ? 1 : 'any'}
       {error}
     />
   </div>

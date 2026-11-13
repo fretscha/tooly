@@ -13,12 +13,12 @@ export interface FormSetup {
  * A server mode as the session needs it, built from build-time metadata only: the browser never loads a server
  * tool's spec. Its input schema is rebuilt from the form, so URL and stored values are still checked before use.
  */
-function serverModeSpec(info: ServerModeInfo): ModeSpec {
+function serverModeSpec(info: ServerModeInfo, form: FormModel): ModeSpec {
   return {
     id: info.id,
     title: info.title,
     runsOn: 'server',
-    input: formInputSchema(info.form),
+    input: formInputSchema(form),
     output: v.unknown(),
     example: info.example,
     api: info.api,
@@ -36,7 +36,8 @@ export function formSetup(meta: ToolUiMeta, spec: Pick<ToolSpec, 'modes'> | unde
     if (runsOn === 'server') {
       const info = meta.serverModes.find((mode) => mode.id === id);
       if (!info) throw new Error(`${meta.slug}/${id}: no build-time metadata for this server mode`);
-      modes.push(serverModeSpec(info));
+      if (!info.form) throw new Error(`${meta.slug}/${id}: no form in the build-time metadata (a custom-UI tool?)`);
+      modes.push(serverModeSpec(info, info.form));
       forms[id] = info.form;
       continue;
     }

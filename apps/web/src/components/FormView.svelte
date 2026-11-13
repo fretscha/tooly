@@ -128,6 +128,6 @@
     <span class="text-base-content/60 text-sm">{m.ui_working({}, { locale })}</span>
   {/if}
   <ToolErrorBanner message={banner} />
-  <FormOutput slug={tool.slug} kind={form.output} output={run.output} stale={run.stale} {labels} />
+  <FormOutput slug={tool.slug} kind={form.output} file={form.file} output={run.output} stale={run.stale} {labels} />
   <ApiExample toolSlug={tool.slug} mode={session.modeSpec} />
 </ToolFrame>
