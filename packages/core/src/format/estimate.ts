@@ -2,7 +2,7 @@ import { isLosslessNumber } from 'lossless-json';
 import { ToolError } from '../errors.ts';
 import { MAX_DEPTH, MAX_WRITTEN_LENGTH } from './limits.ts';
 
-export type Writer = 'json' | 'yaml';
+export type Writer = 'json' | 'yaml' | 'toml';
 
 /**
  * Cost of a subtree placed `d` levels deep: `fixed + step * d * lines`. Indentation is the only part that grows
@@ -115,6 +115,9 @@ function jsonString(value: string): number {
  * item starts its own line, and every revisited object costs its full expansion plus an anchor and an alias.
  */
 export function estimateWrittenLength(value: unknown, writer: Writer, indent: number): number {
+  if (writer === 'toml') {
+    return estimateTomlLength(value);
+  }
   const yaml = writer === 'yaml';
   // The yaml library refuses an indent below 2 (stringifyYaml raises it); sequences nest by 2, mappings by step.
   const step = yaml ? Math.max(indent, 2) : indent;
@@ -228,6 +231,126 @@ export function estimateWrittenLength(value: unknown, writer: Writer, indent: nu
 
   const root = visit(value);
   return root.fixed + (yaml ? YAML_ROOT_SLACK : 0);
+}
+
+/** A TOML key or string: always counted in its quoted form, and the library also writes DEL as `\u007f`. */
+function tomlString(value: string): number {
+  let dels = 0;
+  for (let at = value.indexOf('\x7f'); at !== -1; at = value.indexOf('\x7f', at + 1)) {
+    dels++;
+  }
+  return 2 + measureString(value, false).escaped + dels * 5;
+}
+
+/**
+ * Cost of a TOML subtree whose table path is `p` characters long: `fixed + headers * p`. Every `[path]` and
+ * `[[path]]` header repeats the full dotted path, so a deep tree with many tables grows with depth times count;
+ * like indentation in YAML, that is linear in the path length, so one measurement serves every place a shared
+ * object is used.
+ */
+interface TomlCost {
+  fixed: number;
+  headers: number;
+}
+
+/**
+ * Upper bound of what `stringifyToml` returns. The writer puts a table under a `[path]` header (an array of
+ * tables under `[[path]]`, once per element) unless it sits inside an array that is not purely tables, where
+ * everything is written inline. Each header is counted with a blank line and the longest key form.
+ */
+function estimateTomlLength(value: unknown): number {
+  const tableMemo = new Map<object, TomlCost>();
+  const inlineMemo = new Map<object, number>();
+  const active = new Set<object>();
+
+  const enter = (node: object): void => {
+    if (active.has(node)) {
+      throw new ToolError('unrepresentable-value', 'A value that contains itself cannot be written as text.');
+    }
+    active.add(node);
+  };
+
+  const scalar = (node: unknown): number => {
+    switch (typeof node) {
+      case 'string':
+        return tomlString(node);
+      case 'boolean':
+        return node ? 4 : 5;
+      case 'number':
+        // Integers above 2^53 are written with `.0`; `inf`, `-inf` and `nan` are shorter than this.
+        return Number.isFinite(node) ? String(node).length + 2 : 5;
+      case 'bigint':
+        return bigintLength(node);
+      default:
+        throw new ToolError('unrepresentable-value', 'The value cannot be written as text.');
+    }
+  };
+
+  const inline = (node: unknown): number => {
+    if (node === null || typeof node !== 'object') {
+      return scalar(node);
+    }
+    const known = inlineMemo.get(node);
+    if (known !== undefined) {
+      return known;
+    }
+    enter(node);
+    let size = 6;
+    if (node instanceof Map) {
+      for (const [key, item] of node as Map<unknown, unknown>) {
+        size += tomlString(String(key)) + 3 + 2 + inline(item);
+      }
+    } else if (Array.isArray(node)) {
+      for (const item of node) {
+        size += 2 + inline(item);
+      }
+    } else {
+      throw new ToolError('unrepresentable-value', 'The value cannot be written as text.');
+    }
+    active.delete(node);
+    inlineMemo.set(node, size);
+    return size;
+  };
+
+  const isTable = (node: unknown): node is Map<unknown, unknown> => node instanceof Map;
+
+  // `table` is the body of a table (or of one array-of-tables element); its own header is added by the caller.
+  const table = (node: Map<unknown, unknown>): TomlCost => {
+    const known = tableMemo.get(node);
+    if (known) {
+      return known;
+    }
+    enter(node);
+    let fixed = 0;
+    let headers = 0;
+    for (const [rawKey, item] of node) {
+      const key = tomlString(String(rawKey));
+      if (isTable(item)) {
+        const child = table(item);
+        // `[path]`, its line break and the blank line before the next table: 4 characters around the path.
+        fixed += 4 + child.fixed + child.headers * (key + 1) + key + 1;
+        headers += child.headers + 1;
+      } else if (Array.isArray(item) && item.length > 0 && item.every(isTable)) {
+        for (const element of item) {
+          const child = table(element);
+          // `[[path]]`, its line break and the blank line: 6 characters around the path.
+          fixed += 6 + child.fixed + child.headers * (key + 1) + key + 1;
+          headers += child.headers + 1;
+        }
+      } else {
+        fixed += key + 3 + inline(item) + 1;
+      }
+    }
+    active.delete(node);
+    const cost = { fixed, headers };
+    tableMemo.set(node, cost);
+    return cost;
+  };
+
+  if (!isTable(value)) {
+    throw new ToolError('unrepresentable-value', 'TOML needs an object at the top level.');
+  }
+  return table(value).fixed + 1;
 }
 
 /** Refuses a conversion whose output could exceed MAX_WRITTEN_LENGTH, before the writer builds any of it. */

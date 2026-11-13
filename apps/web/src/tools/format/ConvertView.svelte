@@ -90,7 +90,7 @@
     label={m.ui_output({}, { locale })}
     text={output}
     rows={14}
-    filename={fields.to === 'json' ? 'tooly-output.json' : 'tooly-output.yaml'}
+    filename={`tooly-output.${fields.to}`}
     stale={run.stale}
   />
 </div>

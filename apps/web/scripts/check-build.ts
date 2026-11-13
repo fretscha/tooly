@@ -111,6 +111,7 @@ if (workers.length !== 1) problems.push(`expected one mode worker chunk, found $
 const LIBRARIES: Record<string, string> = {
   jose: 'JWSSignatureVerificationFailed',
   yaml: 'YAMLParseError',
+  'smol-toml': 'document contains an unsafe property',
   'lossless-json': 'LosslessNumber',
 };
 const workerChunks = reachableChunks(workers, jsText);

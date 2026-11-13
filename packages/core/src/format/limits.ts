@@ -47,7 +47,11 @@ export function depthDiagnostic(line?: number, column?: number): Diagnostic {
   return diagnostic(`Nesting depth exceeds the maximum of ${String(MAX_DEPTH)}`, line, column);
 }
 
-export function toError(code: 'invalid-json' | 'invalid-yaml', d: Diagnostic, cause?: unknown): ToolError {
+export function toError(
+  code: 'invalid-json' | 'invalid-yaml' | 'invalid-toml',
+  d: Diagnostic,
+  cause?: unknown,
+): ToolError {
   return new ToolError(code, d.message, cause === undefined ? {} : { cause });
 }
 

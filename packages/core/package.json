@@ -15,6 +15,7 @@
     "jose": "6.2.17",
     "lossless-json": "4.3.3",
     "nanoid": "6.0.2",
+    "smol-toml": "1.9.1",
     "tr46": "7.0.0",
     "uint8array-extras": "1.6.0",
     "ulid": "3.0.2",

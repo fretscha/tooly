@@ -2,9 +2,10 @@ import { ToolError } from '../errors.ts';
 import { assertWritable } from './estimate.ts';
 import { readJson, parseJson, stringifyJson } from './json.ts';
 import { MAX_ERRORS, inspectTree, type Diagnostic } from './limits.ts';
+import { parseToml, readToml, stringifyToml } from './toml.ts';
 import { parseYaml, readYaml, stringifyYaml } from './yaml.ts';
 
-export type FormatId = 'json' | 'yaml';
+export type FormatId = 'json' | 'yaml' | 'toml';
 
 /**
  * Number handling per path:
@@ -12,6 +13,8 @@ export type FormatId = 'json' | 'yaml';
  * - JSON → YAML: integers beyond 2^53 become bigint and stay exact; other numbers become doubles, so a
  *   decimal a double cannot hold rounds to the nearest double. An overflowing exponent (1e999) is rejected.
  * - YAML → JSON / YAML → YAML: big integers are bigint (exact); floats are doubles.
+ * - TOML: integers beyond 2^53 are bigint (exact); floats are doubles; date-times become strings. TOML output
+ *   ignores `indent`, has no null, and needs an object at the root.
  * Mappings are Maps throughout (plain objects would reorder integer-like keys such as "10"), so key order is the
  * input's order on every path.
  * Every path estimates the written size first: indentation can turn a small, deep input into gigabytes, and
@@ -24,8 +27,9 @@ export function convertFormat(input: { from: FormatId; to: FormatId; text: strin
     assertWritable(value, 'json', indent);
     return stringifyJson(value, indent);
   }
+  let value: unknown;
   if (from === 'json') {
-    const value = parseJson(text, 'native');
+    value = parseJson(text, 'native');
     try {
       inspectTree(value, true, Number.POSITIVE_INFINITY);
     } catch (cause) {
@@ -36,18 +40,29 @@ export function convertFormat(input: { from: FormatId; to: FormatId; text: strin
         cause,
       });
     }
-    assertWritable(value, 'yaml', indent);
-    return stringifyYaml(value, indent);
+  } else if (from === 'toml') {
+    value = parseToml(text, to === 'json');
+  } else {
+    value = parseYaml(text, to === 'json');
   }
-  const value = parseYaml(text, to === 'json');
   assertWritable(value, to, indent);
-  return to === 'json' ? stringifyJson(value, indent) : stringifyYaml(value, indent);
+  switch (to) {
+    case 'json':
+      return stringifyJson(value, indent);
+    case 'toml':
+      return stringifyToml(value);
+    case 'yaml':
+      return stringifyYaml(value, indent);
+  }
 }
 
 export function validateFormat(format: FormatId, text: string): { valid: boolean; errors: Diagnostic[] } {
   let errors: Diagnostic[];
   if (format === 'json') {
     const result = readJson(text, 'lossless');
+    errors = 'error' in result ? [result.error] : [];
+  } else if (format === 'toml') {
+    const result = readToml(text);
     errors = 'error' in result ? [result.error] : [];
   } else {
     errors = readYaml(text, false).errors;

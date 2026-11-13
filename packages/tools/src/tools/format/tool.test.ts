@@ -39,6 +39,10 @@ describe('format manifest', () => {
     expect(formatTool.aliases).toEqual([
       { slug: 'json-to-yaml-converter', mode: 'convert', params: { from: 'json', to: 'yaml' } },
       { slug: 'yaml-to-json-converter', mode: 'convert', params: { from: 'yaml', to: 'json' } },
+      { slug: 'json-to-toml', mode: 'convert', params: { from: 'json', to: 'toml' } },
+      { slug: 'toml-to-json', mode: 'convert', params: { from: 'toml', to: 'json' } },
+      { slug: 'toml-to-yaml', mode: 'convert', params: { from: 'toml', to: 'yaml' } },
+      { slug: 'yaml-to-toml', mode: 'convert', params: { from: 'yaml', to: 'toml' } },
       { slug: 'json-minify', mode: 'convert', params: { from: 'json', to: 'json', indent: '0' } },
       { slug: 'json-viewer', mode: 'convert', params: { from: 'json', to: 'json' } },
       { slug: 'json-prettify', mode: 'convert', params: { from: 'json', to: 'json' } },
@@ -64,6 +68,19 @@ describe('format manifest', () => {
 
   it('documents the YAML indent fallback in the description', () => {
     expect(formatTool.description).toMatch(/indent 0 or 1.*2 for YAML/i);
+  });
+
+  it('says in the description that TOML output ignores indent', () => {
+    expect(formatTool.description).toMatch(/TOML output ignores indent/i);
+  });
+
+  it('converts and validates TOML', async () => {
+    const convert = modeOf('convert');
+    const input = v.parse(convert.input, { from: 'toml', to: 'json', indent: 0, text: 'a = 1\n[t]\nb = "x"\n' });
+    expect(await convert.run(input, createFixedDeps())).toEqual({ text: '{"a":1,"t":{"b":"x"}}' });
+    const validate = modeOf('validate');
+    const bad = v.parse(validate.input, { format: 'toml', text: 'a = = 1' });
+    expect(await validate.run(bad, createFixedDeps())).toMatchObject({ valid: false, errors: [{ line: 1 }] });
   });
 
   it('enforces input bounds', () => {

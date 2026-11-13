@@ -24,7 +24,7 @@
     },
     {
       "name": "Format Studio",
-      "description": "Convert, format, minify and validate JSON and YAML. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON."
+      "description": "Convert, format, minify and validate JSON, YAML and TOML. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON; TOML output ignores indent."
     },
     {
       "name": "ID generator",
@@ -907,7 +907,7 @@
       "post": {
         "operationId": "format_convert",
         "summary": "Convert",
-        "description": "Convert, format, minify and validate JSON and YAML. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON.",
+        "description": "Convert, format, minify and validate JSON, YAML and TOML. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON; TOML output ignores indent.",
         "tags": [
           "Format Studio"
         ],
@@ -921,14 +921,16 @@
                   "from": {
                     "enum": [
                       "json",
-                      "yaml"
+                      "yaml",
+                      "toml"
                     ],
                     "type": "string"
                   },
                   "to": {
                     "enum": [
                       "json",
-                      "yaml"
+                      "yaml",
+                      "toml"
                     ],
                     "type": "string"
                   },
@@ -1074,7 +1076,7 @@
       "post": {
         "operationId": "format_validate",
         "summary": "Validate",
-        "description": "Convert, format, minify and validate JSON and YAML. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON.",
+        "description": "Convert, format, minify and validate JSON, YAML and TOML. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON; TOML output ignores indent.",
         "tags": [
           "Format Studio"
         ],
@@ -1088,7 +1090,8 @@
                   "format": {
                     "enum": [
                       "json",
-                      "yaml"
+                      "yaml",
+                      "toml"
                     ],
                     "type": "string"
                   },
