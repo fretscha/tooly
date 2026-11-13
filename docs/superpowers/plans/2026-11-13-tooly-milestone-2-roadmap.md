@@ -1,0 +1,132 @@
+# tooly Milestone 2 Roadmap: parity with it-tools
+
+**Goal:** every capability of the old it-tools site exists in tooly (web UI, API and CLI), and every old URL slug
+redirects to the right tool and mode.
+
+**Spec:** `docs/superpowers/specs/2026-11-11-tooly-rewrite-design.md` (sections "Restructure" and "Milestones", item 2).
+
+Milestone 2 is about 50 tools. One plan for all of them would be several thousand lines and would be written before
+the first batch has taught us anything, so it is split into **five batch plans**. Each batch ends with working,
+releasable software on its own branch. This roadmap fixes what is decided for the whole milestone; each batch gets its
+own plan file, written when the batch before it is merged.
+
+| Batch | Plan file | Contents | Status |
+|---|---|---|---|
+| 2A | `2026-11-13-tooly-milestone-2a-foundations-data-encode.md` | Milestone 1 carry-overs, the generic form UI, Data formats, Encode | plan written |
+| 2B | (to write) | Crypto | — |
+| 2C | (to write) | Network, Text | — |
+| 2D | (to write) | Time, Numbers, Validate | — |
+| 2E | (to write) | Web, DevOps, parity close-out | — |
+
+## Rules for the whole milestone
+
+- **Parity only.** A tool does what the old tool did. "Additions from issues" in the spec table are Milestone 3,
+  except where a bug fix is the whole point of the rewrite (lossless integers, Unicode correctness).
+- **Clean room.** Behaviour comes from the tool's name, public standards and the public site's visible behaviour.
+  Nobody opens it-tools source, tests or translations. Cheat-sheet content (regex, git) is written from scratch.
+- **Old slugs:** `packages/tools/src/legacySlugs.ts` (created in 2A) is the single list. A test fails when a listed slug
+  neither resolves nor is marked pending. The pending list must be empty at the end of 2E.
+- **UI:** a tool uses the generic form UI (2A, Task 6) unless its plan task says it needs a custom one.
+- **Dependencies:** each batch plan names its libraries. Every one is checked at the time it is added: licence on the
+  allowlist, maintained, exact pin, no network use in the browser. Candidates below are proposals, not approvals.
+
+## Tools by batch
+
+"Old slugs" are the URL paths of the public it-tools site, **written from memory and not yet verified** (the site
+was unreachable from the planning machine). 2A Task 1 records them; please check the list against the old site's menu.
+
+### 2A: Data formats, Encode
+
+| Tool (slug) | Modes | Old slugs | Library (licence) |
+|---|---|---|---|
+| `format` (extend) | convert, validate; adds TOML, XML, CSV output | json-prettify, json-minify, yaml-prettify, json-to-yaml-converter, yaml-to-json-converter, json-to-toml, toml-to-json, toml-to-yaml, yaml-to-toml, json-to-xml, xml-to-json, xml-formatter, json-to-csv | smol-toml (BSD-3), fast-xml-parser (MIT), papaparse (MIT) |
+| `sql-format` | format | sql-prettify | sql-formatter (MIT) |
+| `diff` | text, json | text-diff, json-diff | diff (BSD-3) |
+| `codec` (extend) | adds `nato` | text-to-nato-alphabet | — |
+
+### 2B: Crypto
+
+| Tool | Modes | Old slugs | Library candidates |
+|---|---|---|---|
+| `hash` | digest, hmac | hash-text, hmac-generator | @noble/hashes (MIT) |
+| `password-hash` | hash, verify (bcrypt) | bcrypt | hash-wasm (MIT) |
+| `key-pair` | generate (RSA) | rsa-key-pair-generator | WebCrypto, no package |
+| `encrypt` | encrypt, decrypt (AES) | encryption | WebCrypto, no package |
+| `otp` | generate, verify (TOTP) | otp-generator | otpauth (MIT) |
+| `bip39` | generate, to-entropy, from-entropy | bip39-generator | @scure/bip39 (MIT) |
+| `token` | generate | token-generator | — |
+| `password-strength` | analyse | password-strength-analyser | @zxcvbn-ts/core (MIT) |
+
+Open decision for 2B: the old `encryption` tool also offered TripleDES, RC4 and Rabbit. Proposal: AES only, plus a
+decrypt mode that reads the OpenSSL "Salted__" passphrase format so old AES outputs still decrypt. The three legacy
+ciphers are dropped as insecure.
+
+### 2C: Network, Text
+
+| Tool | Modes | Old slugs | Library candidates |
+|---|---|---|---|
+| `ip` | subnet, range, convert, ula | ipv4-subnet-calculator, ipv4-range-expander, ipv4-address-converter, ipv6-ula-generator | ipaddr.js (MIT, already used) |
+| `mac` | generate, lookup | mac-address-generator, mac-address-lookup | a bundled IEEE OUI table (source and licence to settle) |
+| `random-port` | generate | random-port-generator | — |
+| `text-transform` | case, slug, numeronym, obfuscate | case-converter, slugify-string, numeronym-generator, string-obfuscator | change-case (MIT) |
+| `lines` | convert | list-converter | — |
+| `text-stats` | count | text-statistics | `Intl.Segmenter`, no package |
+| `lorem` | generate | lorem-ipsum-generator | — |
+| `ascii-art` | draw | ascii-text-drawer | figlet (MIT), fonts bundled |
+| `regex` | test, cheat-sheet | regex-tester, regex-memo | — |
+
+### 2D: Time, Numbers, Validate
+
+| Tool | Modes | Old slugs | Library candidates |
+|---|---|---|---|
+| `date-time` | convert | date-converter | Temporal if Node 24 and target browsers have it, else date-fns (MIT) |
+| `cron` | explain, build | crontab-generator | cronstrue (MIT), cron-parser (MIT) |
+| `stopwatch` | run (`api: false`) | chronometer | — |
+| `eta` | calculate | eta-calculator | — |
+| `units` | temperature, percentage | temperature-converter, percentage-calculator | — |
+| `base` | convert | base-converter | — (BigInt) |
+| `roman` | to-roman, from-roman | roman-numeral-converter | — |
+| `math` | evaluate | math-evaluator | mathjs (Apache-2.0), with the unsafe functions disabled |
+| `iban` | validate | iban-validator-and-parser | ibantools (licence to confirm) |
+| `phone` | parse | phone-parser-and-formatter | libphonenumber-js (MIT) |
+| `email-normalize` | normalize | email-normalizer | — |
+| `pdf-signature` | check | pdf-signature-checker | to research; the riskiest tool of the milestone |
+
+### 2E: Web, DevOps, close-out
+
+| Tool | Modes | Old slugs | Library candidates |
+|---|---|---|---|
+| `url` | parse | url-parser | WHATWG `URL`, no package |
+| `user-agent` | parse | user-agent-parser | bowser (MIT); not ua-parser-js 2 (AGPL) |
+| `meta-tags` | generate | og-meta-generator | — |
+| `http-status` | list | http-status-codes | — |
+| `mime` | by-extension, by-type | mime-types | mime-db (MIT) |
+| `keycode` | watch (`api: false`) | keycode-info | — |
+| `device-info` | show (`api: false`) | device-information | — |
+| `safelink` | decode | safelink-decoder | — |
+| `basic-auth` | generate | basic-auth-generator | — |
+| `markdown` | to-html | markdown-to-html | markdown-it (MIT); preview sanitised |
+| `rich-text` | edit (`api: false`) | html-wysiwyg-editor | Tiptap (MIT), if it runs under the CSP |
+| `qr` | text, wifi | qrcode-generator, wifi-qrcode-generator | uqr (MIT) |
+| `color` | convert | color-converter | culori (MIT) |
+| `svg-placeholder` | generate | svg-placeholder-generator | — |
+| `emoji` | search | emoji-picker | unicode-emoji-json (MIT) |
+| `camera` | record (`api: false`) | camera-recorder | — |
+| `containers` | run-to-compose | docker-run-to-docker-compose-converter | composerize (MIT) |
+| `chmod` | calculate | chmod-calculator | — |
+| `git-cheat-sheet` | list | git-memo | — |
+| `benchmark` | build (`api: false`) | benchmark-builder | — |
+
+2E ends with the parity close-out: the pending list is empty, the e2e alias spec covers every old slug in both
+locales, and the README lists the mapping from old to new.
+
+## Carried from Milestone 1 (all in 2A)
+
+| Item | 2A task |
+|---|---|
+| Tool library code ships twice to the browser | 2 |
+| `coerceInput` accepts `1e3` and `0x2` | 3 |
+| German UI shows English validation detail | 4 |
+| Scalar bundle (5 MB) served uncompressed | 5 |
+| Performance e2e specs depend on wall-clock timing | 13 |
+| Parked minors from the final review | 13 |
