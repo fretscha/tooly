@@ -1,6 +1,7 @@
 import { isLosslessNumber } from 'lossless-json';
 import { ToolError } from '../errors.ts';
 import { readJson, stringifyJson } from '../format/json.ts';
+import { MAX_WRITTEN_LENGTH } from '../format/limits.ts';
 
 export interface JsonChange {
   path: string;
@@ -60,7 +61,13 @@ function kindOf(value: unknown): Kind {
 
 function show(value: unknown): string {
   const text = stringifyJson(value, 0);
-  return text.length <= MAX_VALUE_LENGTH ? text : text.slice(0, MAX_VALUE_LENGTH);
+  if (text.length <= MAX_VALUE_LENGTH) {
+    return text;
+  }
+  // Whole code points, so an emoji is never cut in half; the ellipsis shows that the value goes on.
+  return `${Array.from(text.slice(0, MAX_VALUE_LENGTH * 2))
+    .slice(0, MAX_VALUE_LENGTH - 1)
+    .join('')}…`;
 }
 
 const escapeSegment = (segment: string): string => segment.replaceAll('~', '~0').replaceAll('/', '~1');
@@ -70,8 +77,14 @@ export function diffJson(input: { before: string; after: string }): JsonDiffResu
   const after = read(input.after, 'after');
   const changes: JsonChange[] = [];
   let truncated = false;
+  // Every change repeats its full path, so a deep document with many changes can produce far more output than input.
+  let written = 0;
 
   const push = (change: JsonChange): void => {
+    written += change.path.length + (change.before?.length ?? 0) + (change.after?.length ?? 0);
+    if (written > MAX_WRITTEN_LENGTH) {
+      throw new ToolError('output-too-large', 'The list of changes is too large.');
+    }
     if (changes.length >= MAX_CHANGES) {
       truncated = true;
       throw new Full();

@@ -62,7 +62,10 @@
 
   $effect(() => {
     const mode = session.mode;
-    const input = mode === 'text' ? { before, after, granularity, ignoreWhitespace } : { before, after };
+    const input =
+      mode === 'text'
+        ? { before, after, granularity, ignoreWhitespace: ignoreWhitespace && granularity !== 'char' }
+        : { before, after };
     session.sync(input);
     if (before === '' && after === '') run.reset();
     else run.schedule({ mode, input });
@@ -121,11 +124,14 @@
         options={GRANULARITY_OPTIONS}
         error={fieldErrorText(run.error, 'granularity', locale)}
       />
-      <CheckboxField
-        id="diff-ignore-whitespace"
-        label={m.diff_ignore_whitespace({}, { locale })}
-        bind:checked={ignoreWhitespace}
-      />
+      <!-- Whitespace cannot be ignored per character without flattening the text, so it is not offered there. -->
+      {#if granularity !== 'char'}
+        <CheckboxField
+          id="diff-ignore-whitespace"
+          label={m.diff_ignore_whitespace({}, { locale })}
+          bind:checked={ignoreWhitespace}
+        />
+      {/if}
     </div>
   {/if}
   <div class="grid min-w-0 gap-4 md:grid-cols-2">

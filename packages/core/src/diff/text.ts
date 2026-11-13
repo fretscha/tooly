@@ -1,4 +1,12 @@
-import { OMIT_HEADERS, diffChars, diffLines, diffWords, diffWordsWithSpace, formatPatch, structuredPatch } from 'diff';
+import {
+  FILE_HEADERS_ONLY,
+  diffChars,
+  diffLines,
+  diffWords,
+  diffWordsWithSpace,
+  formatPatch,
+  type StructuredPatchHunk,
+} from 'diff';
 import { ToolError } from '../errors.ts';
 import { MAX_WRITTEN_LENGTH } from '../format/limits.ts';
 
@@ -52,75 +60,126 @@ function collapseLines(text: string): string {
   });
 }
 
-/** The diff of the collapsed texts, with each line shown as it was written (the new side for lines both share). */
-function mapLinesBack(pieces: Piece[], before: string, after: string): Piece[] {
-  const lines = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
-  const oldLines = lines(before);
-  const newLines = lines(after);
+const splitLines = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+
+/** A line piece that also remembers the old side's text, which the patch uses for lines both sides share. */
+interface LinePiece extends Piece {
+  oldValue: string;
+}
+
+/**
+ * Line diff of the texts as written. With ignoreWhitespace the lines are compared collapsed, and the pieces are
+ * mapped back to the real lines: the change list shows the new side of shared lines, the patch the old side.
+ */
+function lineDiffPieces(before: string, after: string, ignoreWhitespace: boolean): LinePiece[] | undefined {
+  const options = { maxEditLength: MAX_EDIT_LENGTH };
+  if (!ignoreWhitespace) {
+    return diffLines(before, after, options)?.map((piece) => ({ ...piece, oldValue: piece.value }));
+  }
+  // The package only trims lines; inner runs of whitespace must count as equal too, so lines are collapsed first.
+  const pieces = diffLines(collapseLines(before), collapseLines(after), { ...options, ignoreWhitespace: true });
+  if (!pieces) {
+    return undefined;
+  }
+  const oldLines = splitLines(before);
+  const newLines = splitLines(after);
   let oldAt = 0;
   let newAt = 0;
   return pieces.map((piece) => {
-    const count = piece.count ?? 0;
-    if (piece.added) {
-      const value = newLines.slice(newAt, newAt + count).join('');
-      newAt += count;
-      return { ...piece, value };
-    }
-    if (piece.removed) {
-      const value = oldLines.slice(oldAt, oldAt + count).join('');
-      oldAt += count;
-      return { ...piece, value };
-    }
-    const value = newLines.slice(newAt, newAt + count).join('');
-    oldAt += count;
-    newAt += count;
-    return { ...piece, value };
+    const count = piece.count;
+    const oldValue = oldLines.slice(oldAt, oldAt + count).join('');
+    const newValue = newLines.slice(newAt, newAt + count).join('');
+    if (!piece.added) oldAt += count;
+    if (!piece.removed) newAt += count;
+    return { ...piece, value: piece.removed ? oldValue : newValue, oldValue };
   });
 }
 
-function tokenDiff(before: string, after: string, input: TextDiffInput): Piece[] | undefined {
+function tokenDiff(input: TextDiffInput, lines: LinePiece[] | undefined): Piece[] | undefined {
+  const { before, after } = input;
   const options = { maxEditLength: MAX_EDIT_LENGTH };
   switch (input.granularity) {
-    case 'line': {
-      if (!input.ignoreWhitespace) {
-        return diffLines(before, after, options);
-      }
-      // The package only trims lines; the brief's "ignore whitespace" also equates inner runs, so the lines are
-      // collapsed first and the pieces are mapped back to the text as written.
-      const pieces = diffLines(collapseLines(before), collapseLines(after), { ...options, ignoreWhitespace: true });
-      return pieces && mapLinesBack(pieces, before, after);
-    }
+    case 'line':
+      return lines;
     case 'word':
       return (input.ignoreWhitespace ? diffWords : diffWordsWithSpace)(before, after, options);
-    case 'char': {
-      if (!input.ignoreWhitespace) {
-        return diffChars(before, after, options);
-      }
-      return diffChars(squash(before), squash(after), options);
+    case 'char':
+      return diffChars(before, after, options);
+  }
+}
+
+const CONTEXT_LINES = 3;
+const NO_NEWLINE = '\\ No newline at end of file';
+
+/** Unified patch of the original texts from line pieces (own hunk builder: the package only builds from strings). */
+function unifiedPatch(pieces: readonly LinePiece[]): string {
+  interface Entry {
+    mark: ' ' | '-' | '+';
+    line: string;
+    oldNo: number;
+    newNo: number;
+  }
+  const entries: Entry[] = [];
+  let oldNo = 1;
+  let newNo = 1;
+  for (const piece of pieces) {
+    const mark = piece.added ? '+' : piece.removed ? '-' : ' ';
+    // Shared lines show the old side so the patch applies to the real "before" text.
+    for (const line of splitLines(piece.added ? piece.value : piece.oldValue)) {
+      entries.push({ mark, line, oldNo, newNo });
+      if (mark !== '+') oldNo++;
+      if (mark !== '-') newNo++;
     }
   }
-}
-
-function squash(text: string): string {
-  return text.replace(/\s+/g, ' ');
-}
-
-/** The patch is built from the collapsed lines when whitespace is ignored, so it agrees with the change list. */
-function unifiedPatch(before: string, after: string, ignoreWhitespace: boolean): string {
-  const [from, to] = ignoreWhitespace ? [collapseLines(before), collapseLines(after)] : [before, after];
-  const patch = structuredPatch('before', 'after', from, to, undefined, undefined, {
-    maxEditLength: MAX_EDIT_LENGTH,
-    ignoreWhitespace,
-  });
-  if (patch === undefined) {
-    throw tooLarge();
+  const changed = entries.flatMap((entry, index) => (entry.mark === ' ' ? [] : [index]));
+  const hunks: StructuredPatchHunk[] = [];
+  let at = 0;
+  while (at < changed.length) {
+    let last = changed[at] as number;
+    const first = Math.max(0, last - CONTEXT_LINES);
+    // Changes closer than two context blocks share one hunk.
+    while (at + 1 < changed.length && (changed[at + 1] as number) - last <= 2 * CONTEXT_LINES) {
+      at++;
+      last = changed[at] as number;
+    }
+    at++;
+    const slice = entries.slice(first, Math.min(entries.length, last + CONTEXT_LINES + 1));
+    const oldLines = slice.filter((entry) => entry.mark !== '+').length;
+    const newLines = slice.filter((entry) => entry.mark !== '-').length;
+    const [head] = slice;
+    // formatPatch itself moves the start of an empty side to the line before the hunk.
+    hunks.push({
+      oldStart: head?.oldNo ?? 1,
+      oldLines,
+      newStart: head?.newNo ?? 1,
+      newLines,
+      lines: slice.flatMap((entry) =>
+        entry.line.endsWith('\n')
+          ? [`${entry.mark}${entry.line.slice(0, -1)}`]
+          : [`${entry.mark}${entry.line}`, NO_NEWLINE],
+      ),
+    });
   }
-  return patch.hunks.length === 0 ? '' : formatPatch(patch, OMIT_HEADERS);
+  if (hunks.length === 0) {
+    return '';
+  }
+  return formatPatch(
+    { oldFileName: 'before', newFileName: 'after', oldHeader: '', newHeader: '', hunks },
+    FILE_HEADERS_ONLY,
+  );
 }
 
 export function diffText(input: TextDiffInput): TextDiffResult {
-  const pieces = tokenDiff(input.before, input.after, input);
-  if (pieces === undefined) {
+  // Whitespace cannot be ignored inside a word or character comparison of the raw text without flattening it, so
+  // for characters the option has no effect (the UI does not offer it there).
+  const effective: TextDiffInput = {
+    ...input,
+    ignoreWhitespace: input.ignoreWhitespace && input.granularity !== 'char',
+  };
+  // The patch is always line based, whatever the granularity of the change list.
+  const lines = lineDiffPieces(input.before, input.after, effective.ignoreWhitespace);
+  const pieces = tokenDiff(effective, lines);
+  if (pieces === undefined || lines === undefined) {
     throw tooLarge();
   }
   let added = 0;
@@ -133,7 +192,7 @@ export function diffText(input: TextDiffInput): TextDiffResult {
     length += piece.value.length;
     return { kind, text: piece.value };
   });
-  const unified = unifiedPatch(input.before, input.after, input.ignoreWhitespace);
+  const unified = unifiedPatch(lines);
   // Defence in depth: the inputs are bounded by the schema, but the writers always check before returning.
   if (length + unified.length > MAX_WRITTEN_LENGTH) {
     throw new ToolError('output-too-large', 'The comparison result is too large.');

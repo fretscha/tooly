@@ -89,7 +89,9 @@ function describeSyntaxError(text: string, error: SyntaxError): Diagnostic {
     return diagnostic(error.message);
   }
   const { line, column } = lineAndColumn(text, Number(match[2]));
-  return diagnostic(match[1] ?? error.message, line, column);
+  // lossless-json names the duplicate key; messages must not echo input values.
+  const message = match[1]?.startsWith('Duplicate key') ? 'Duplicate key' : (match[1] ?? error.message);
+  return diagnostic(message, line, column);
 }
 
 // "-0" is an integer to parseNumberAndBigInt, which would turn it into 0n and drop the sign.
@@ -118,7 +120,7 @@ function toMaps(text: string, value: unknown, objects: KeyToken[][]): unknown {
     for (const { key, offset } of tokens) {
       if (result.has(key)) {
         const { line, column } = lineAndColumn(text, offset);
-        throw new DuplicateKeyError(diagnostic(`Duplicate key '${key}'`, line, column));
+        throw new DuplicateKeyError(diagnostic('Duplicate key', line, column));
       }
       result.set(key, walk(record[key]));
     }

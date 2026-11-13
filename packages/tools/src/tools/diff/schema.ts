@@ -20,7 +20,7 @@ export const textModeSpec = defineModeSpec({
   }),
   example: { before: 'a\nb\nc\n', after: 'a\nx\nc\n', granularity: 'line' },
   runsOn: 'browser',
-  // The edit search is quadratic in the edit length (capped at 20,000 tokens).
+  // The edit search is quadratic in the edit length (capped at 4,000 tokens).
   heavy: true,
   urlFields: ['granularity', 'ignoreWhitespace'],
 });

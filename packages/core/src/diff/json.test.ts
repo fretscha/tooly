@@ -60,4 +60,33 @@ describe('diffJson', () => {
       expect.objectContaining({ code: 'invalid-json', field: 'after' }),
     );
   });
+
+  it('refuses a result whose paths would be enormous', () => {
+    // Every change repeats the full path of its parents: 20 keys of 1,000 characters, 1,000 changed leaves.
+    const nest = (leaf: string): string =>
+      Array.from({ length: 20 }, (_, i) => `{"${String(i).padEnd(1000, 'k')}":`).join('') + leaf + '}'.repeat(20);
+    const leaves = (n: number) => JSON.stringify(Array.from({ length: 1000 }, () => n));
+    expect(() => diffJson({ before: nest(leaves(0)), after: nest(leaves(1)) })).toThrow(
+      expect.objectContaining({ code: 'output-too-large' }),
+    );
+  });
+
+  it('clips by code point and marks the cut', () => {
+    const r = diffJson({ before: '{"a":"x"}', after: `{"a":"${'👍'.repeat(300)}"}` });
+    const shown = r.changes[0]?.after ?? '';
+    expect(Array.from(shown)).toHaveLength(200);
+    expect(shown.endsWith('…')).toBe(true);
+    expect(shown.slice(0, -1)).not.toMatch(/[\ud800-\udbff]$/);
+    expect(diffJson({ before: '1', after: '2' }).changes[0]?.after).toBe('2');
+  });
+
+  it('does not echo key names in a duplicate-key error', () => {
+    let message = '';
+    try {
+      diffJson({ before: '{"secret":1,"secret":2}', after: '{}' });
+    } catch (error) {
+      message = error instanceof Error ? error.message : '';
+    }
+    expect(message).toMatch(/: Duplicate key at line 1, column \d+$/);
+  });
 });

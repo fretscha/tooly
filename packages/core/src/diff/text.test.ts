@@ -1,3 +1,4 @@
+import { applyPatch } from 'diff';
 import { describe, expect, it } from 'vitest';
 import { diffText } from './text.ts';
 
@@ -66,4 +67,59 @@ describe('diffText', () => {
     ).toThrow(expect.objectContaining({ code: 'diff-too-large' }));
     // Not an assertion about speed: the search itself needs a few seconds before it gives up.
   }, 30_000);
+
+  describe('unified patch', () => {
+    const numbered = (n: number, change: (i: number) => string | undefined = () => undefined): string =>
+      Array.from({ length: n }, (_, i) => `${change(i) ?? `line ${String(i)}`}\n`).join('');
+
+    it('round-trips through applyPatch to the after text, with several hunks', () => {
+      const before = numbered(40);
+      const after = numbered(40, (i) => (i === 3 || i === 30 ? `changed ${String(i)}` : undefined));
+      const { unified } = diffText({ before, after, granularity: 'line', ignoreWhitespace: false });
+      expect(unified.match(/^@@ /gm)).toHaveLength(2);
+      expect(unified).toMatch(/^--- before$/m);
+      expect(applyPatch(before, unified)).toBe(after);
+    });
+
+    it('has correct ranges for additions at the start and removals at the end', () => {
+      const cases: Array<[string, string]> = [
+        ['b\nc\n', 'a\nb\nc\n'],
+        ['a\nb\nc\n', 'a\nb\n'],
+        ['', 'x\ny\n'],
+        ['x\ny\n', ''],
+      ];
+      for (const [before, after] of cases) {
+        const { unified } = diffText({ before, after, granularity: 'line', ignoreWhitespace: false });
+        expect(applyPatch(before, unified), JSON.stringify([before, after])).toBe(after);
+      }
+    });
+
+    it('marks a missing newline at the end of file', () => {
+      const { unified } = diffText({ before: 'a\nb', after: 'a\nc\n', granularity: 'line', ignoreWhitespace: false });
+      expect(unified).toContain('\\ No newline at end of file');
+      expect(applyPatch('a\nb', unified)).toBe('a\nc\n');
+    });
+
+    it('describes the original inputs when whitespace is ignored: whitespace-only lines are old-side context', () => {
+      const before = 'a  b\nx\nc\n';
+      const after = 'a b\ny\nc\n';
+      const { unified, changes } = diffText({ before, after, granularity: 'line', ignoreWhitespace: true });
+      expect(unified).toMatch(/^ a {2}b$/m);
+      expect(unified).not.toMatch(/^[ +-]a b$/m);
+      expect(unified).toMatch(/^-x$/m);
+      expect(unified).toMatch(/^\+y$/m);
+      // The patch applies to the real "before" text; the whitespace-only difference stays untouched.
+      expect(applyPatch(before, unified)).toBe('a  b\ny\nc\n');
+      expect(changes[0]).toEqual({ kind: 'equal', text: 'a b\n' });
+    });
+  });
+
+  it('ignoreWhitespace does not apply to characters: multi-line input stays as written', () => {
+    const r = diffText({ before: 'a\n b', after: 'a\n c', granularity: 'char', ignoreWhitespace: true });
+    expect(r.changes).toEqual([
+      { kind: 'equal', text: 'a\n ' },
+      { kind: 'removed', text: 'b' },
+      { kind: 'added', text: 'c' },
+    ]);
+  });
 });

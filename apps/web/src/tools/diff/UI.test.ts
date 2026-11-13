@@ -74,4 +74,43 @@ describe('Diff UI', () => {
     });
     expect(screen.getByLabelText('After').getAttribute('aria-invalid')).toBeNull();
   });
+
+  it('does not offer "ignore whitespace" for characters', async () => {
+    render(UI, { props: uiProps('diff', 'mode=text&ignoreWhitespace=true'), context: toolContextEntries() });
+    expect(screen.getByLabelText('Ignore whitespace')).toBeTruthy();
+    await fireEvent.change(screen.getByLabelText('Compare by'), { target: { value: 'char' } });
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Ignore whitespace')).toBeNull();
+    });
+    await type('Before', 'a\n b');
+    await type('After', 'a\n c');
+    const list = await screen.findByTestId('change-list');
+    expect(within(list).getAllByRole('listitem')[0]?.textContent).toContain('a\n ');
+  });
+
+  it('shows at most 500 rows and says how many parts there are', async () => {
+    render(UI, { props: uiProps('diff', 'mode=text&granularity=word'), context: toolContextEntries() });
+    // Alternating words: every other word differs, so there are far more than 500 parts.
+    const words = (p: string) => Array.from({ length: 700 }, (_, i) => (i % 2 ? 'same' : `${p}${String(i)}`)).join(' ');
+    await type('Before', words('a'));
+    await type('After', words('b'));
+    const list = await screen.findByTestId('change-list');
+    expect(within(list).getAllByRole('listitem')).toHaveLength(500);
+    expect(screen.getByText(/Showing the first 500 of \d+ parts/)).toBeTruthy();
+  });
+
+  it('marks the previous result as outdated while a new run is pending', async () => {
+    render(UI, { props: uiProps('diff', 'mode=text'), context: toolContextEntries() });
+    await type('Before', 'a\n');
+    await type('After', 'b\n');
+    const list = await screen.findByTestId('change-list');
+    expect(list.closest('[data-stale]')?.getAttribute('data-stale')).toBe('false');
+    await type('After', 'c\n');
+    // The 150 ms debounce has not elapsed yet: the old list stays but is marked.
+    expect(list.closest('[data-stale]')?.getAttribute('data-stale')).toBe('true');
+    expect(screen.getAllByText(/Outdated/).length).toBeGreaterThan(0);
+    await waitFor(() => {
+      expect(screen.getByTestId('change-list').closest('[data-stale]')?.getAttribute('data-stale')).toBe('false');
+    });
+  });
 });
