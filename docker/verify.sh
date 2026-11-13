@@ -116,18 +116,38 @@ cleanup() {
   exit "$code"
 }
 trap cleanup EXIT
+# Ctrl-C or a CI cancellation: exit (which runs the EXIT trap) with the conventional code instead of leaving containers.
+trap 'exit 130' INT TERM
+
+# The image needs no writable /tmp: the server writes nothing to disk. Docker leaves /tmp read-only under --read-only,
+# whereas podman mounts a tmpfs there unless told not to, so podman is told not to; both engines then test the same
+# thing, and a build that starts writing to /tmp fails here instead of in production.
+READ_ONLY=(--read-only)
+case "$(basename "$CLI")" in podman*) READ_ONLY+=(--read-only-tmpfs=false) ;; *) ;; esac
 
 log "starting the DNS stub ($NODE_IMAGE)"
 # The published port belongs to the helper because the tooly container joins its network namespace. It is bound to
 # the loopback interface, so nothing outside this machine can reach either container.
-"$CLI" run --detach --name "$STUB" --read-only --cap-drop ALL --security-opt no-new-privileges \
+"$CLI" run --detach --name "$STUB" "${READ_ONLY[@]}" --cap-drop ALL --security-opt no-new-privileges \
   --user "$RUN_UID" --publish "127.0.0.1::8080" \
   --volume "$REPO_ROOT:/repo:ro" --workdir /repo \
   "$NODE_IMAGE" node tests/e2e/support/dnsStub.ts >/dev/null
 
+# The stub answers on 127.0.0.1:$STUB_PORT once it prints its "listening" line; starting tooly earlier would race it.
+stub_ready=""
+for _ in $(seq 1 30); do
+  if [ "$("$CLI" inspect --format '{{.State.Running}}' "$STUB")" != "true" ]; then break; fi
+  if "$CLI" logs "$STUB" 2>&1 | grep -q 'listening on'; then stub_ready=yes; break; fi
+  sleep 1
+done
+if [ -z "$stub_ready" ]; then
+  "$CLI" logs "$STUB" >&2 || true
+  fail "the DNS stub did not become ready within 30 seconds"
+fi
+
 log "starting $IMAGE: read-only, all capabilities dropped, no-new-privileges, uid $RUN_UID"
 "$CLI" run --detach --name "$APP" --network "container:$STUB" \
-  --read-only --cap-drop ALL --security-opt no-new-privileges --user "$RUN_UID" \
+  "${READ_ONLY[@]}" --cap-drop ALL --security-opt no-new-privileges --user "$RUN_UID" \
   --env "BASE_PATH=$BASE_PATH_UNDER_TEST" --env API_ENABLED=true --env API_AUTH=none --env SERVER_TOOLS=true \
   --env "DNS_SERVERS=127.0.0.1:$STUB_PORT" --env LOG_LEVEL=warn \
   "$IMAGE" >/dev/null
