@@ -22,7 +22,7 @@ shown.
 | `TOOLS_DISABLED` | comma-separated tool slugs | empty | Switch these tools off: hidden in the UI, 404 `disabled` over the API. An unknown slug is a start-up error. Cannot be combined with `TOOLS_ENABLED`. |
 | `TOOLS_ENABLED` | comma-separated tool slugs | empty (all tools) | Allow-list: every tool not listed is disabled. Cannot be combined with `TOOLS_DISABLED`. |
 | `CUSTOM_LINKS` | JSON array | empty | Extra links in the page header: `[{"label":"Wiki","url":"https://wiki.example.com"}]`. At most 20 entries; `label` 1-40 characters; `url` an absolute `http:` or `https:` URL of at most 2048 characters without a user name or password. |
-| `DEFAULT_LOCALE` | `en` or `de` | `en` | Language for visitors who have not chosen one. With `de`, a first visit to `/` is redirected (302) to `/de/`. |
+| `DEFAULT_LOCALE` | `en` or `de` | `en` | Language for visitors who have not chosen one. It redirects the root page only: with `de`, a first visit to `/` is redirected (302) to `/de/`; a tool page opened directly (`/format`) stays in English. |
 | `MAX_BODY_BYTES` | integer 1-104857600 | `1048576` | Largest request body for API calls and internal tool calls. Larger bodies get 413. |
 | `MAX_OUTPUT_BYTES` | integer 1024-104857600 | `8388608` | Largest result a call may return (strings plus binary bytes). Larger results get 422 `tool-error` with code `output-too-large`. |
 | `CALL_TIMEOUT_MS` | integer 100-60000 | `5000` | Time limit of one tool call, also used as the DNS query timeout. On expiry the call answers 503 `timeout`. |
@@ -31,7 +31,7 @@ shown.
 | `MAX_HEAVY_PER_CLIENT` | integer 1-64 | `2` (the lower of 2 and `WORKER_THREADS` - 1, at least 1) | Heavy calls one caller may have in flight; more get 429. Must be lower than `WORKER_THREADS` (or 1 when `WORKER_THREADS` is 1), so one caller cannot fill the pool. |
 | `ALLOWED_HOSTS` | comma-separated `host` or `host:port` | empty (not enforced) | Accept requests only for these Host values (exact match, lower-case). Others get 421. `/healthz` is exempt. Set it whenever `SERVER_TOOLS` is on (see "DNS rebinding"). |
 | `TRUST_PROXY` | integer 0-10 | `0` | Number of reverse proxies in front of the server. See "Behind a reverse proxy". |
-| `DNS_SERVERS` | `system` or comma-separated IPs, each with an optional port | `1.1.1.1,9.9.9.9` | Resolvers used by the DNS lookup tool. `system` uses the machine's resolver configuration. The CLI reads the same variable. |
+| `DNS_SERVERS` | `system` or comma-separated IPs, each with an optional port | `1.1.1.1,9.9.9.9` | Resolvers used by the DNS lookup tool. `system` uses the machine's resolver configuration. The CLI reads the same variable. **Warning:** with `system`, anyone who can reach the DNS tool (the web UI's internal route, or the API) can resolve internal names through the server's resolver, for example your intranet zone; use it only when every such user may see those names. |
 | `WEB_ROOT` | directory | `apps/web/dist` next to the server package (`/app/web` in the container image) | The built web app to serve. If the directory does not exist the server logs a warning and serves the API only; if it exists but is not a valid build (no `index.html`, or over the size cap) the server stops. |
 | `LOG_LEVEL` | `fatal`, `error`, `warn`, `info`, `debug`, `trace` or `silent` | `info` | Verbosity of the JSON log on stdout. |
 

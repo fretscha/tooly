@@ -178,8 +178,11 @@ HTTP/1.1 400 Bad Request
 content-type: application/problem+json
 ...
 
-{"errors":[{"field":"codec","message":"Invalid type: Expected (\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\") but received \"rot13\""}],"type":"urn:tooly:problem:validation","title":"Invalid input","status":400,"detail":"The input is invalid."}
+{"errors":[{"field":"codec","message":"expected (\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\")"}],"type":"urn:tooly:problem:validation","title":"Invalid input","status":400,"detail":"The input is invalid."}
 ```
+
+A message names what the schema expected and never the value received, on every mode: a request can carry a key
+or a megabyte of text in any field. The CLI and the web app word the same failure the same way.
 
 **422 `tool-error`**: the input has the right shape but the tool cannot process it. `code` is the tool's stable error
 code, and `field` names the field when there is one:
@@ -334,6 +337,17 @@ data:text/plain;base64,aGVsbG8=
 
 `tooly <tool> <mode> --help` shows every flag of a mode. The `dns-lookup` command reads `DNS_SERVERS` like the server
 does.
+
+## Result size
+
+The server refuses results larger than `MAX_OUTPUT_BYTES` (default 8 MiB, strings plus binary bytes) with 422
+`tool-error` and code `output-too-large`, even though the same input may succeed in the CLI or the browser, which have
+no such cap. Example: `codec/encode` with `codec: binary` writes 9 characters per byte, so about 1 MB of text is
+refused over the API and printed in full by `tooly codec encode`.
+
+One limit applies on every surface: the format tool refuses a conversion whose written text could exceed 16,777,216
+characters (`output-too-large`) before writing it. Indentation is written once per line, so a deeply nested document
+of under 1 MB can expand to gigabytes at indent 8; use a smaller indent or minified JSON.
 
 ## What the API does not do
 
