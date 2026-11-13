@@ -14,6 +14,12 @@ runs, `podman stop` timing, the invalid-web-build exit, image contents and size,
 verified on a stand-in: the same build with `node:24-bookworm-slim` as the runtime stage and `--entrypoint node`.
 A run on the real distroless image is still pending; statements below are marked where they depend on it.
 
+## Verify a build
+
+`docker/verify.sh <image>` runs the checks this guide describes (read-only, no capabilities, arbitrary user,
+`/healthz`, base-path rewrite, alias redirect, cache headers, API docs, a worker-pool call, a DNS lookup answered by a
+local stub, stop time). CI runs it on every build; see [ci.md](ci.md).
+
 ## Build and run
 
 ```sh

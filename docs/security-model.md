@@ -152,18 +152,19 @@ A mode marked `secret: true` handles values such as signing keys (today: JWT sig
 - **Release-age gate.** The repository uses pnpm 11, whose default `minimumReleaseAge` of one day refuses package
   versions published less than 24 hours ago, which gives the registry time to pull malicious releases. The
   repository does not override it, and nobody should add `minimumReleaseAgeExclude`.
-- **Exact versions.** `pnpm-lock.yaml` is committed and fixes every version, including transitive ones. Most direct
-  dependencies are pinned to an exact version in `package.json`; a few packages still use caret ranges, which the
-  lockfile resolves to one exact version. A new dependency is pinned exactly. Install with
-  `pnpm install --frozen-lockfile` where the result must be reproducible.
+- **Exact versions.** `pnpm-lock.yaml` is committed and fixes every version, including transitive ones, and every
+  dependency in every `package.json` is pinned to an exact version (`pnpm pins:check` fails on a range). A new
+  dependency is pinned exactly. Install with `pnpm install --frozen-lockfile` where the result must be reproducible.
 - **Licences.** Every dependency needs an MIT-compatible licence: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0,
-  0BSD, CC0-1.0, BlueOak-1.0.0 or Unlicense. Prefer a maintained package over code of our own, and ask before adding
-  one.
+  0BSD, CC0-1.0, BlueOak-1.0.0 or Unlicense; `pnpm licenses:check` enforces it in CI over every workspace's
+  production dependencies. Prefer a maintained package over code of our own, and ask before adding one.
 - **Vendored API reference.** Scalar is not installed as a dependency tree. A single built file lives in
   `apps/server/vendor/scalar/`, with its licence and a notice file listing the licences embedded in it.
   `VENDORED.json` records the package and version, the tarball integrity, the publication time, the upstream source
   commit and the SHA-256 of the file; with the API enabled, the server checks that hash at start-up and refuses to run
   with a file that does not match. `pnpm vendor:scalar` is the only way the file is meant to change.
+- **The pipeline.** Actions are pinned by commit SHA, downloaded tools by version and checksum, the token is read-only
+  and never persisted, and pull requests cannot write the dependency cache; see [ci.md](ci.md).
 - **No runtime third-party code.** The web app loads nothing from other origins, and lint forbids `fetch`, XHR,
   WebSocket, EventSource and `sendBeacon` in tool code; only the shared server-call helper may talk to the server.
 

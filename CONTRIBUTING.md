@@ -19,7 +19,8 @@ pnpm typecheck
 pnpm test           # `pnpm test --project core` for one package
 ```
 
-Run all of them before opening a pull request. Dependencies must have an MIT-compatible licence, and browser-side
+Run all of them before opening a pull request; [docs/ci.md](docs/ci.md) lists the checks the CI adds and how to run
+them locally (`pnpm licenses:check`, `pnpm pins:check`, `pnpm dockerfile:check`). Dependencies must have an MIT-compatible licence, and browser-side
 tool code must not use the network (enforced by lint).
 
 ## Adding a tool
