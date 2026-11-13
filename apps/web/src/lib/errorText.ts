@@ -1,8 +1,29 @@
+import { SCHEMA_NOUNS } from '@tooly/tools/issues';
 import { m } from '../paraglide/messages.js';
 import type { Locale } from './locale.ts';
 import type { RunFailure } from './runResult.ts';
 
 type Options = { locale: Locale };
+
+/** The nouns are the fixed set of SCHEMA_NOUNS; anything else gets a generic text, never English in a German UI. */
+function typeText(noun: string, options: Options): string {
+  switch (noun) {
+    case SCHEMA_NOUNS['string']:
+      return m.error_rule_type({ expected: m.error_noun_string({}, options) }, options);
+    case SCHEMA_NOUNS['number']:
+      return m.error_rule_type({ expected: m.error_noun_number({}, options) }, options);
+    case SCHEMA_NOUNS['boolean']:
+      return m.error_rule_type({ expected: m.error_noun_boolean({}, options) }, options);
+    case SCHEMA_NOUNS['array']:
+      return m.error_rule_type({ expected: m.error_noun_list({}, options) }, options);
+    case SCHEMA_NOUNS['object']:
+      return m.error_rule_type({ expected: m.error_noun_object({}, options) }, options);
+    case SCHEMA_NOUNS['bigint']:
+      return m.error_rule_type({ expected: m.error_noun_integer({}, options) }, options);
+    default:
+      return m.error_rule_type_unknown({}, options);
+  }
+}
 
 /** Localized wording of a validation failure from its rule; undefined when the failure carries none (custom text). */
 function ruleText(error: RunFailure, options: Options): string | undefined {
@@ -11,7 +32,7 @@ function ruleText(error: RunFailure, options: Options): string | undefined {
     case 'required':
       return m.error_rule_required({}, options);
     case 'type':
-      return m.error_rule_type({ expected }, options);
+      return typeText(expected, options);
     case 'one-of':
       return m.error_rule_one_of({ expected }, options);
     case 'length':
@@ -19,7 +40,9 @@ function ruleText(error: RunFailure, options: Options): string | undefined {
     case 'value':
       return m.error_rule_value({ expected }, options);
     case 'format':
-      return m.error_rule_format({ expected }, options);
+      return error.expected === undefined
+        ? m.error_rule_invalid({}, options)
+        : m.error_rule_format({ expected }, options);
     default:
       return undefined;
   }

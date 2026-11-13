@@ -8,7 +8,7 @@ import * as v from 'valibot';
 
 type Issue = v.BaseIssue<unknown>;
 
-const SCHEMA_NOUNS: Record<string, string> = {
+export const SCHEMA_NOUNS: Record<string, string> = {
   string: 'a string',
   number: 'a number',
   boolean: 'a boolean',
@@ -24,6 +24,16 @@ function authorMessage(issue: Issue): string | undefined {
   const input = issue.input;
   const shown = typeof input === 'string' || typeof input === 'number' ? String(input) : '';
   return shown !== '' && issue.message.includes(shown) ? undefined : issue.message;
+}
+
+/**
+ * valibot renders a picklist's options as `("a" | "b")` and keeps no list. Reading them back from that schema-side
+ * string gives a UI plain values; anything not shaped like that stays as valibot wrote it.
+ */
+function listedValues(expected: string | null): string | undefined {
+  if (expected === null) return undefined;
+  if (!expected.startsWith('("') || !expected.endsWith('")')) return expected;
+  return expected.slice(2, -2).split('" | "').join(', ');
 }
 
 /** Dotted path of the field an issue is about (`nested.name`, `items.3`); undefined for the input as a whole. */
@@ -48,7 +58,7 @@ export interface IssueSummary {
 export function summarizeIssue(issue: Issue, allowed?: readonly string[]): IssueSummary {
   if (issue.kind === 'schema' && issue.input === undefined) return { rule: 'required', message: 'is required' };
   if (issue.type === 'picklist') {
-    const expected = allowed ? allowed.join(', ') : (issue.expected ?? undefined);
+    const expected = allowed ? allowed.join(', ') : listedValues(issue.expected);
     const message = allowed
       ? `expected one of ${allowed.join(', ')}`
       : `expected ${issue.expected ?? 'a different value'}`;
@@ -64,7 +74,10 @@ export function summarizeIssue(issue: Issue, allowed?: readonly string[]): Issue
     if (issue.type.endsWith('value')) return { rule: 'value', expected, message: `expected value ${expected}` };
     return { rule: 'format', expected, message: `expected ${expected}` };
   }
-  return { rule: 'custom', message: authorMessage(issue) ?? 'invalid value' };
+  const authored = authorMessage(issue);
+  // Without a static message of the schema author's there is nothing to show but the generic wording; a UI words it
+  // itself as an invalid format instead of putting this English text next to its own.
+  return authored === undefined ? { rule: 'format', message: 'invalid value' } : { rule: 'custom', message: authored };
 }
 
 /** Message for one issue, from structured data only. */

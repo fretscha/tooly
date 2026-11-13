@@ -100,21 +100,38 @@ describe('summarizeIssue', () => {
     expect(first({ ...base, n: undefined })).toMatchObject({ rule: 'required' });
     expect(first({ ...base, n: 'x' })).toMatchObject({ rule: 'type', expected: 'a number' });
     expect(first({ ...base, n: 9 })).toMatchObject({ rule: 'value', expected: '<=8' });
-    expect(first({ ...base, c: 'z' })).toMatchObject({ rule: 'one-of', expected: '("a" | "b")' });
+    expect(first({ ...base, c: 'z' })).toMatchObject({
+      rule: 'one-of',
+      expected: 'a, b',
+      message: 'expected ("a" | "b")',
+    });
     expect(first({ ...base, c: 'z' }, ['a', 'b'])).toMatchObject({ rule: 'one-of', expected: 'a, b' });
     expect(first({ ...base, t: 'toolong' })).toMatchObject({ rule: 'length', expected: '<=3' });
     expect(first({ ...base, r: 'b' })).toMatchObject({ rule: 'format', expected: '/^a+$/' });
   });
 
-  it('reports a custom check without an expectation', () => {
-    const issue = v.safeParse(
-      v.pipe(
-        v.string(),
-        v.check(() => false),
-      ),
-      'x',
-    ).issues?.[0];
-    expect(issue && summarizeIssue(issue)).toEqual({ rule: 'custom', message: 'invalid value' });
+  it('reports an author message as custom and a check without any message as a generic format failure', () => {
+    const summarize = (schema: v.GenericSchema, input: unknown) => {
+      const issue = v.safeParse(schema, input).issues?.[0];
+      if (!issue) throw new Error('expected a validation failure');
+      return summarizeIssue(issue);
+    };
+    const authored = v.pipe(
+      v.string(),
+      v.check(() => false, 'Static text.'),
+    );
+    expect(summarize(authored, 'zzz')).toEqual({ rule: 'custom', message: 'Static text.' });
+    const bare = v.pipe(
+      v.string(),
+      v.check(() => false),
+    );
+    expect(summarize(bare, 'zzz')).toEqual({ rule: 'format', message: 'invalid value' });
+    expect(summarize(v.pipe(v.number(), v.integer()), 1.5)).toEqual({ rule: 'format', message: 'invalid value' });
+  });
+
+  it('keeps a picklist value that contains a quote readable', () => {
+    const issue = v.safeParse(v.picklist(['a', 'b"c']), 'z').issues?.[0];
+    expect(issue && summarizeIssue(issue).expected).toBe('a, b"c');
   });
 
   it('never contains the received value', () => {
