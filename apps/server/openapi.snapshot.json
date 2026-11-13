@@ -32,7 +32,7 @@
     },
     {
       "name": "JWT",
-      "description": "Decode, verify and sign JSON Web Tokens in your browser. Keys never leave the page."
+      "description": "Decode, verify and sign JSON Web Tokens."
     }
   ],
   "security": [
@@ -1566,7 +1566,7 @@
       "post": {
         "operationId": "jwt_decode",
         "summary": "Decode",
-        "description": "Decode, verify and sign JSON Web Tokens in your browser. Keys never leave the page.",
+        "description": "Decode, verify and sign JSON Web Tokens.",
         "tags": [
           "JWT"
         ],
@@ -1724,7 +1724,7 @@
       "post": {
         "operationId": "jwt_verify",
         "summary": "Verify",
-        "description": "Decode, verify and sign JSON Web Tokens in your browser. Keys never leave the page.",
+        "description": "Decode, verify and sign JSON Web Tokens.",
         "tags": [
           "JWT"
         ],
@@ -1883,7 +1883,7 @@
       "post": {
         "operationId": "jwt_sign",
         "summary": "Sign",
-        "description": "Decode, verify and sign JSON Web Tokens in your browser. Keys never leave the page. The response is sent with Cache-Control: no-store.",
+        "description": "Decode, verify and sign JSON Web Tokens. The response is sent with Cache-Control: no-store.",
         "tags": [
           "JWT"
         ],

@@ -16,7 +16,7 @@ const EXAMPLE_TOKEN =
 export const jwtTool = defineTool({
   slug: 'jwt',
   name: 'JWT',
-  description: 'Decode, verify and sign JSON Web Tokens in your browser. Keys never leave the page.',
+  description: 'Decode, verify and sign JSON Web Tokens.',
   category: 'crypto',
   keywords: ['jwt', 'json web token', 'jws', 'hmac', 'rsa', 'ecdsa', 'eddsa', 'decode', 'verify', 'sign'],
   aliases: [{ slug: 'jwt-parser', mode: 'decode' }],
