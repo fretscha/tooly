@@ -99,7 +99,7 @@ describe('createSettingsWriter', () => {
 describe('resolveInitialState', () => {
   it('URL state wins over persisted state; failing URL values are ignored', () => {
     localStorage.setItem('tooly:tool:format', JSON.stringify({ mode: 'validate', fields: { convert: { indent: 4 } } }));
-    const params = new URLSearchParams('mode=convert&from=yaml&to=xml&indent=8&text=x');
+    const params = new URLSearchParams('mode=convert&from=yaml&to=nope&indent=8&text=x');
     expect(resolveInitialState(tool('format'), params)).toEqual({
       mode: 'convert',
       fields: { convert: { indent: 8, from: 'yaml' } },

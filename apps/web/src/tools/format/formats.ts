@@ -1,8 +1,8 @@
-export const FORMATS = ['json', 'yaml', 'toml'] as const;
+export const FORMATS = ['json', 'yaml', 'toml', 'xml'] as const;
 export type Format = (typeof FORMATS)[number];
 
 export function isFormat(value: unknown): value is Format {
-  return value === 'json' || value === 'yaml' || value === 'toml';
+  return value === 'json' || value === 'yaml' || value === 'toml' || value === 'xml';
 }
 
 export const FORMAT_OPTIONS = FORMATS.map((value) => ({ value, label: value.toUpperCase() }));

@@ -51,7 +51,7 @@ export function depthDiagnostic(line?: number, column?: number): Diagnostic {
 }
 
 export function toError(
-  code: 'invalid-json' | 'invalid-yaml' | 'invalid-toml',
+  code: 'invalid-json' | 'invalid-yaml' | 'invalid-toml' | 'invalid-xml',
   d: Diagnostic,
   cause?: unknown,
 ): ToolError {
@@ -186,4 +186,15 @@ export function inspectTree(root: unknown, rejectNonFinite: boolean, budget: num
     return result;
   };
   visit(root, 0);
+}
+
+/** Refuses an estimated output length above MAX_WRITTEN_LENGTH. */
+export function assertWithinLimit(estimate: number): void {
+  if (estimate > MAX_WRITTEN_LENGTH) {
+    throw new ToolError(
+      'output-too-large',
+      `The converted text would be up to ${String(estimate)} characters long, more than the limit of ` +
+        `${String(MAX_WRITTEN_LENGTH)}. Use a smaller indent or minified JSON, or split the document.`,
+    );
+  }
 }

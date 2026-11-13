@@ -1,9 +1,10 @@
 import { isLosslessNumber } from 'lossless-json';
 import { ToolError } from '../errors.ts';
 import { toTable } from './csv.ts';
-import { MAX_DATE_LENGTH, MAX_DEPTH, MAX_WRITTEN_LENGTH } from './limits.ts';
+import { MAX_DATE_LENGTH, MAX_DEPTH, assertWithinLimit } from './limits.ts';
+import { estimateXmlValueLength } from './xml.ts';
 
-export type Writer = 'json' | 'yaml' | 'toml' | 'csv';
+export type Writer = 'json' | 'yaml' | 'toml' | 'xml' | 'csv';
 
 /**
  * Cost of a subtree placed `d` levels deep: `fixed + step * d * lines`. Indentation is the only part that grows
@@ -118,6 +119,9 @@ function jsonString(value: string): number {
 export function estimateWrittenLength(value: unknown, writer: Writer, indent: number): number {
   if (writer === 'toml') {
     return estimateTomlLength(value);
+  }
+  if (writer === 'xml') {
+    return estimateXmlValueLength(value, indent);
   }
   if (writer === 'csv') {
     return estimateCsvLength(value);
@@ -395,12 +399,5 @@ function estimateCsvLength(value: unknown): number {
 
 /** Refuses a conversion whose output could exceed MAX_WRITTEN_LENGTH, before the writer builds any of it. */
 export function assertWritable(value: unknown, writer: Writer, indent: number): void {
-  const estimate = estimateWrittenLength(value, writer, indent);
-  if (estimate > MAX_WRITTEN_LENGTH) {
-    throw new ToolError(
-      'output-too-large',
-      `The converted text would be up to ${String(estimate)} characters long, more than the limit of ` +
-        `${String(MAX_WRITTEN_LENGTH)}. Use a smaller indent or minified JSON, or split the document.`,
-    );
-  }
+  assertWithinLimit(estimateWrittenLength(value, writer, indent));
 }

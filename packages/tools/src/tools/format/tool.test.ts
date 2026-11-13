@@ -44,6 +44,9 @@ describe('format manifest', () => {
       { slug: 'toml-to-yaml', mode: 'convert', params: { from: 'toml', to: 'yaml' } },
       { slug: 'yaml-to-toml', mode: 'convert', params: { from: 'yaml', to: 'toml' } },
       { slug: 'json-to-csv', mode: 'convert', params: { from: 'json', to: 'csv' } },
+      { slug: 'json-to-xml', mode: 'convert', params: { from: 'json', to: 'xml' } },
+      { slug: 'xml-to-json', mode: 'convert', params: { from: 'xml', to: 'json' } },
+      { slug: 'xml-formatter', mode: 'convert', params: { from: 'xml', to: 'xml' } },
       { slug: 'json-minify', mode: 'convert', params: { from: 'json', to: 'json', indent: '0' } },
       { slug: 'json-viewer', mode: 'convert', params: { from: 'json', to: 'json' } },
       { slug: 'json-prettify', mode: 'convert', params: { from: 'json', to: 'json' } },
@@ -93,6 +96,17 @@ describe('format manifest', () => {
     expect(await convert.run(escaped, createFixedDeps())).toEqual({ text: "a\r\n'=1+1" });
     expect(() => v.parse(convert.input, { ...base, from: 'csv' })).toThrow();
     expect(() => v.parse(modeOf('validate').input, { format: 'csv', text: '' })).toThrow();
+  });
+
+  it('converts, formats and validates XML', async () => {
+    const convert = modeOf('convert');
+    const toJson = v.parse(convert.input, { from: 'xml', to: 'json', indent: 0, text: '<a x="1"><b>2</b></a>' });
+    expect(await convert.run(toJson, createFixedDeps())).toEqual({ text: '{"a":{"b":"2","@_x":"1"}}' });
+    const format = v.parse(convert.input, { from: 'xml', to: 'xml', indent: 2, text: '<a><b>2</b></a>' });
+    expect(await convert.run(format, createFixedDeps())).toEqual({ text: '<a>\n  <b>2</b>\n</a>' });
+    const validate = modeOf('validate');
+    const bad = v.parse(validate.input, { format: 'xml', text: '<a><b></a>' });
+    expect(await validate.run(bad, createFixedDeps())).toMatchObject({ valid: false, errors: [{ line: 1 }] });
   });
 
   it('enforces input bounds', () => {

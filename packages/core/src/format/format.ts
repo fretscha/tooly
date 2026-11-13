@@ -4,9 +4,10 @@ import { assertWritable } from './estimate.ts';
 import { readJson, parseJson, stringifyJson } from './json.ts';
 import { MAX_ERRORS, inspectTree, type Diagnostic } from './limits.ts';
 import { parseToml, readToml, stringifyToml } from './toml.ts';
+import { formatXml, parseXml, readXml, stringifyXml } from './xml.ts';
 import { parseYaml, readYaml, stringifyYaml } from './yaml.ts';
 
-export type FormatId = 'json' | 'yaml' | 'toml';
+export type FormatId = 'json' | 'yaml' | 'toml' | 'xml';
 export type OutputFormatId = FormatId | 'csv';
 
 /**
@@ -20,6 +21,8 @@ export type OutputFormatId = FormatId | 'csv';
  * - CSV (output only): needs a non-empty list of objects; the header is the union of keys in first-seen order, nested
  *   values are written as JSON text, null and missing cells are empty, and `indent` is ignored. With `escapeFormulas`,
  *   text cells (and header names) that start with = + - @ tab or carriage return get a leading apostrophe.
+ * - XML: text and attribute values stay strings, whatever they look like; attributes are `@_name` keys and mixed text
+ *   `#text`; `indent` 0 minifies. See xml.ts for what is dropped and refused.
  * Mappings are Maps, so key order is the input's order on every path except TOML input, whose library builds plain
  * objects: integer-like keys such as "10" come first there.
  * Every path estimates the written size first: indentation can turn a small, deep input into gigabytes, and
@@ -38,6 +41,9 @@ export function convertFormat(input: {
     assertWritable(value, 'json', indent);
     return stringifyJson(value, indent);
   }
+  if (from === 'xml' && to === 'xml') {
+    return formatXml(text, indent);
+  }
   let value: unknown;
   if (from === 'json') {
     value = parseJson(text, 'native');
@@ -53,6 +59,8 @@ export function convertFormat(input: {
     }
   } else if (from === 'toml') {
     value = parseToml(text, to === 'json', to === 'toml');
+  } else if (from === 'xml') {
+    value = parseXml(text);
   } else {
     value = parseYaml(text, to === 'json');
   }
@@ -64,6 +72,8 @@ export function convertFormat(input: {
       return stringifyToml(value);
     case 'yaml':
       return stringifyYaml(value, indent);
+    case 'xml':
+      return stringifyXml(value, indent);
     case 'csv':
       return stringifyCsv(value, { escapeFormulas: input.escapeFormulas ?? false });
   }
@@ -76,6 +86,9 @@ export function validateFormat(format: FormatId, text: string): { valid: boolean
     errors = 'error' in result ? [result.error] : [];
   } else if (format === 'toml') {
     const result = readToml(text);
+    errors = 'error' in result ? [result.error] : [];
+  } else if (format === 'xml') {
+    const result = readXml(text);
     errors = 'error' in result ? [result.error] : [];
   } else {
     errors = readYaml(text, false).errors;

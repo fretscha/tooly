@@ -16,7 +16,16 @@ export interface LicenseFallback {
   reason: string;
 }
 
-export const LICENSE_FALLBACKS: readonly LicenseFallback[] = [];
+export const LICENSE_FALLBACKS: readonly LicenseFallback[] = [
+  {
+    name: '@nodable/entities',
+    version: '3.1.0',
+    license: 'MIT',
+    // From the package's author field ("Amit Gupta"); it states no year, so none is given.
+    copyright: 'Copyright (c) Amit Gupta',
+    reason: 'Dependency of fast-xml-parser. Its package.json and README declare MIT, but no release includes a file.',
+  },
+];
 
 export const MIT_TEXT = (copyright: string): string => `MIT License
 

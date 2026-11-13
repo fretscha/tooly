@@ -112,6 +112,7 @@ const LIBRARIES: Record<string, string> = {
   jose: 'JWSSignatureVerificationFailed',
   yaml: 'YAMLParseError',
   'smol-toml': 'document contains an unsafe property',
+  'fast-xml-parser': 'Start tag expected.',
   'lossless-json': 'LosslessNumber',
   papaparse: 'Unable to auto-detect delimiting character',
 };

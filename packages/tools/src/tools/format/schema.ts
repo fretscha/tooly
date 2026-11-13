@@ -1,8 +1,8 @@
 import * as v from 'valibot';
 import { defineModeSpec, defineToolSpec } from '../../contract.ts';
 
-const formatId = v.picklist(['json', 'yaml', 'toml']);
-const outputId = v.picklist(['json', 'yaml', 'toml', 'csv']);
+const formatId = v.picklist(['json', 'yaml', 'toml', 'xml']);
+const outputId = v.picklist(['json', 'yaml', 'toml', 'xml', 'csv']);
 const text = v.pipe(v.string(), v.maxLength(1_000_000));
 
 export const convertModeSpec = defineModeSpec({
@@ -43,9 +43,9 @@ export const formatSpec = defineToolSpec({
   slug: 'format',
   name: 'Format Studio',
   description:
-    'Convert, format, minify and validate JSON, YAML and TOML, and write lists of objects as CSV. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON; TOML output ignores indent; so does CSV.',
+    'Convert, format, minify and validate JSON, YAML, TOML and XML, and write lists of objects as CSV. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON and XML; TOML output ignores indent; so does CSV.',
   category: 'data-formats',
-  keywords: ['json', 'yaml', 'toml', 'csv', 'convert', 'format', 'minify', 'validate', 'pretty', 'viewer'],
+  keywords: ['json', 'yaml', 'toml', 'xml', 'csv', 'convert', 'format', 'minify', 'validate', 'pretty', 'viewer'],
   aliases: [
     { slug: 'json-to-yaml-converter', mode: 'convert', params: { from: 'json', to: 'yaml' } },
     { slug: 'yaml-to-json-converter', mode: 'convert', params: { from: 'yaml', to: 'json' } },
@@ -54,6 +54,9 @@ export const formatSpec = defineToolSpec({
     { slug: 'toml-to-yaml', mode: 'convert', params: { from: 'toml', to: 'yaml' } },
     { slug: 'yaml-to-toml', mode: 'convert', params: { from: 'yaml', to: 'toml' } },
     { slug: 'json-to-csv', mode: 'convert', params: { from: 'json', to: 'csv' } },
+    { slug: 'json-to-xml', mode: 'convert', params: { from: 'json', to: 'xml' } },
+    { slug: 'xml-to-json', mode: 'convert', params: { from: 'xml', to: 'json' } },
+    { slug: 'xml-formatter', mode: 'convert', params: { from: 'xml', to: 'xml' } },
     { slug: 'json-minify', mode: 'convert', params: { from: 'json', to: 'json', indent: '0' } },
     { slug: 'json-viewer', mode: 'convert', params: { from: 'json', to: 'json' } },
     { slug: 'json-prettify', mode: 'convert', params: { from: 'json', to: 'json' } },

@@ -120,7 +120,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'ipv4-subnet-calculator',
   'ipv6-ula-generator',
   'json-diff',
-  'json-to-xml',
   'keycode-info',
   'list-converter',
   'lorem-ipsum-generator',
@@ -155,6 +154,4 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'url-parser',
   'user-agent-parser',
   'wifi-qrcode-generator',
-  'xml-formatter',
-  'xml-to-json',
 ];
