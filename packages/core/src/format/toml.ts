@@ -7,6 +7,8 @@ import { DepthError, MAX_DEPTH, depthDiagnostic, diagnostic, inspectTree, toErro
  * strings (offset date-times in RFC 3339, local dates and times in their TOML form), since JSON and YAML have no
  * such type, unless `keepDates` is set (TOML output), where changing a date into a string would change its type.
  * Integer-like keys ("10") come first in a table because the library builds plain objects.
+ * Known library limit: smol-toml keeps date-times as a JS Date, so fractions are rounded to milliseconds and a
+ * date-time or time without a fraction gains `.000` (`07:32:00.123456` reads as `07:32:00.123`). Accepted, not a goal.
  */
 function toTree(root: unknown, keepDates: boolean): unknown {
   const walk = (value: unknown, depth: number): unknown => {

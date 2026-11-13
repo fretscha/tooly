@@ -34,6 +34,19 @@ describe('TOML in convertFormat', () => {
     expect(conv('toml', 'toml', 'at = 1979-05-27T07:32:00+01:30\n')).toBe('at = 1979-05-27T07:32:00.000+01:30\n');
   });
 
+  it('known library limit: date-times are rounded to milliseconds and gain .000 (toml to json)', () => {
+    const out = JSON.parse(
+      conv('toml', 'json', 'a = 1979-05-27T07:32:00.123456\nb = 1979-05-27T07:32:00Z\nc = 07:32:00.123456\n'),
+    ) as Record<string, string>;
+    expect(out).toEqual({ a: '1979-05-27T07:32:00.123', b: '1979-05-27T07:32:00.000Z', c: '07:32:00.123' });
+  });
+
+  it('known library limit: date-times are rounded to milliseconds and gain .000 (toml to toml)', () => {
+    expect(conv('toml', 'toml', 'a = 1979-05-27T07:32:00.123456\nb = 1979-05-27T07:32:00Z\n')).toBe(
+      'a = 1979-05-27T07:32:00.123\nb = 1979-05-27T07:32:00.000Z\n',
+    );
+  });
+
   it('keeps inf and nan on toml to toml', () => {
     expect(conv('toml', 'toml', 'a = inf\nb = -inf\nc = nan\n')).toBe('a = inf\nb = -inf\nc = nan\n');
   });

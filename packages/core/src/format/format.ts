@@ -14,7 +14,7 @@ export type FormatId = 'json' | 'yaml' | 'toml';
  *   decimal a double cannot hold rounds to the nearest double. An overflowing exponent (1e999) is rejected.
  * - YAML → JSON / YAML → YAML: big integers are bigint (exact); floats are doubles.
  * - TOML: integers beyond 2^53 are bigint (exact); floats are doubles; date-times become strings. TOML output
- *   ignores `indent`, has no null, and needs an object at the root.
+ *   ignores `indent`, keeps date-times to millisecond precision (`.000` is added when there is no fraction), has no null, and needs an object at the root.
  * Mappings are Maps, so key order is the input's order on every path except TOML input, whose library builds plain
  * objects: integer-like keys such as "10" come first there.
  * Every path estimates the written size first: indentation can turn a small, deep input into gigabytes, and
