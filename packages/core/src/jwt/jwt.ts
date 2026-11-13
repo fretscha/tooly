@@ -26,6 +26,31 @@ export type JwtAlg = (typeof JWT_ALGS)[number];
 const encoder = new TextEncoder();
 const strictDecoder = new TextDecoder('utf-8', { fatal: true });
 const BASE64URL = /^[A-Za-z0-9_-]*$/;
+// Real headers and claims nest a few levels. Printed with indentation (CLI, web view) each level adds indentation to
+// every line inside it, so an unbounded depth turns a 5 kB token into megabytes of output; 64 keeps it linear.
+const MAX_SEGMENT_DEPTH = 64;
+
+/** Deepest object/array nesting in JSON text, counted without parsing (brackets inside strings are skipped). */
+function jsonDepth(text: string): number {
+  let depth = 0;
+  let deepest = 0;
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    if (inString) {
+      if (c === 0x5c) i++;
+      else if (c === 0x22) inString = false;
+    } else if (c === 0x22) {
+      inString = true;
+    } else if (c === 0x5b || c === 0x7b) {
+      depth++;
+      deepest = Math.max(deepest, depth);
+    } else if (c === 0x5d || c === 0x7d) {
+      depth--;
+    }
+  }
+  return deepest;
+}
 
 function isJwtAlg(alg: unknown): alg is JwtAlg {
   return typeof alg === 'string' && (JWT_ALGS as readonly string[]).includes(alg);
@@ -44,7 +69,11 @@ function decodeSegment(segment: string, what: string): Record<string, unknown> {
     throw new ToolError('invalid-jwt', `The ${what} is not valid base64url.`);
   }
   try {
-    const parsed: unknown = JSON.parse(strictDecoder.decode(base64ToUint8Array(segment)));
+    const text = strictDecoder.decode(base64ToUint8Array(segment));
+    if (jsonDepth(text) > MAX_SEGMENT_DEPTH) {
+      throw new ToolError('invalid-jwt', `The ${what} is nested more than ${String(MAX_SEGMENT_DEPTH)} levels deep.`);
+    }
+    const parsed: unknown = JSON.parse(text);
     if (!isRecord(parsed)) {
       throw new ToolError('invalid-jwt', `The ${what} must be a JSON object.`);
     }

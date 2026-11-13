@@ -33,6 +33,31 @@ async function rs256Token(): Promise<string> {
 }
 
 describe('decodeJwt', () => {
+  // Pretty-printed (CLI, web view) a nested claim costs indentation per line: 2,000 levels in a 5 kB token printed as
+  // 8 MB. A depth cap keeps the printed size linear in the token length.
+  it('refuses a header or payload nested more than 64 levels deep and accepts 64', () => {
+    const nested = (depth: number): unknown => {
+      let value: unknown = 1;
+      for (let i = 1; i < depth; i++) value = [value];
+      return { a: value };
+    };
+    const signature = 'c2ln';
+    const header = b64url({ alg: 'none' });
+    expect(decodeJwt(`${header}.${b64url(nested(64))}.${signature}`).payload).toEqual(nested(64));
+    for (const token of [
+      `${header}.${b64url(nested(65))}.${signature}`,
+      `${b64url({ alg: 'none', x: nested(64) })}.${b64url({})}.${signature}`,
+      `${header}.${b64url({ a: JSON.parse(`${'['.repeat(2000)}${']'.repeat(2000)}`) as unknown })}.${signature}`,
+    ]) {
+      expect(() => decodeJwt(token)).toThrow(
+        expect.objectContaining({
+          code: 'invalid-jwt',
+          message: expect.stringMatching(/nested more than 64/) as string,
+        }),
+      );
+    }
+  });
+
   it('decodes header, payload and returns the raw signature', async () => {
     const { token } = await signJwt({ payload: { sub: '1', exp: 1_800_000_000 }, key: 'secret', alg: 'HS256' });
     const decoded = decodeJwt(token);
