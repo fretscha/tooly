@@ -42,6 +42,13 @@ export function librariesOutside(
 }
 
 /**
+ * argparse (Python-2.0) is sql-formatter's CLI-only dependency; its licence is excepted on that basis, so its code
+ * must be in no chunk at all. The marker is an error text from argparse.js that no other library here carries
+ * (bundleChecks.test.ts checks it against the installed argparse).
+ */
+export const NEVER_SHIPPED: Readonly<Record<string, string>> = { argparse: 'unrecognized arguments: %s' };
+
+/**
  * Problems for each library whose marker appears in any chunk at all. For code that must not ship anywhere in the
  * browser, such as a dependency that is licensed only for build-time use.
  */

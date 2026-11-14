@@ -8,7 +8,14 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { registry } from '@tooly/tools';
-import { forbiddenLibraries, formToolChunk, librariesOutside, reachableChunks, toolUiChunks } from './bundleChecks.ts';
+import {
+  NEVER_SHIPPED,
+  forbiddenLibraries,
+  formToolChunk,
+  librariesOutside,
+  reachableChunks,
+  toolUiChunks,
+} from './bundleChecks.ts';
 import { PLACEHOLDER, checkCss, checkHtml, type HtmlReport } from './htmlChecks.ts';
 
 const LOCALE_PREFIXES = ['', 'de/'];
@@ -118,9 +125,6 @@ const LIBRARIES: Record<string, string> = {
   diff: 'No newline at end of file',
   'sql-formatter': 'Parse error: Invalid SQL',
 };
-// argparse (Python-2.0) is sql-formatter's CLI-only dependency; its licence is excepted on that basis, so its code
-// must be in no chunk at all. The marker is an error text from argparse.js that no other library here carries.
-const NEVER_SHIPPED: Record<string, string> = { argparse: 'unrecognized arguments: %s' };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);
 for (const problem of librariesOutside(LIBRARIES, jsText, workerChunks)) problems.push(problem);

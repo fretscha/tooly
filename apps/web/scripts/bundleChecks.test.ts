@@ -1,6 +1,16 @@
 // @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { forbiddenLibraries, formToolChunk, librariesOutside, reachableChunks, toolUiChunks } from './bundleChecks.ts';
+import {
+  NEVER_SHIPPED,
+  forbiddenLibraries,
+  formToolChunk,
+  librariesOutside,
+  reachableChunks,
+  toolUiChunks,
+} from './bundleChecks.ts';
 
 // Shapes copied from real minified output: static imports, and dynamic imports with template literals.
 const chunks = new Map([
@@ -84,5 +94,17 @@ describe('formToolChunk', () => {
 
   it('is undefined when no chunk imports it', () => {
     expect(formToolChunk(new Map([['_astro/a.js', 'import(`./UI.c1.js`)']]))).toBeUndefined();
+  });
+});
+
+describe('NEVER_SHIPPED markers', () => {
+  it('the argparse marker is in the argparse that sql-formatter installs', () => {
+    // argparse is not a dependency of ours, so it is found the way the bundler would: through sql-formatter.
+    const fromCore = createRequire(join(import.meta.dirname, '..', '..', '..', 'packages', 'core', 'package.json'));
+    const fromSqlFormatter = createRequire(fromCore.resolve('sql-formatter'));
+    const source = readFileSync(fromSqlFormatter.resolve('argparse'), 'utf8');
+    // A release with different wording would let the build check pass even with argparse in a chunk.
+    expect(NEVER_SHIPPED['argparse']).toBeDefined();
+    expect(source).toContain(NEVER_SHIPPED['argparse']);
   });
 });
