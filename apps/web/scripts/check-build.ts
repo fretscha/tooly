@@ -126,6 +126,7 @@ const LIBRARIES: Record<string, string> = {
   'sql-formatter': 'Parse error: Invalid SQL',
   '@noble/hashes': 'digest() was already called',
   bcryptjs: 'Illegal number of rounds (4-31)',
+  '@scure/bip39': 'Wordlist: expected array of 2048 strings',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

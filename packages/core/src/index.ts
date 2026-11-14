@@ -34,3 +34,10 @@ export {
   type DecryptFormat,
   type EncryptSource,
 } from './encrypt/encrypt.ts';
+export {
+  entropyToMnemonic,
+  generateMnemonic,
+  mnemonicToEntropy,
+  type Bip39Language,
+  type Bip39Source,
+} from './bip39/bip39.ts';

@@ -27,12 +27,18 @@ test.describe('HTTP API (API_ENABLED, API_AUTH=none)', () => {
     expect(policy).toContain("connect-src 'self'");
     expect(policy).toContain("frame-ancestors 'none'");
 
-    await expect(page.getByRole('link', { name: /Encode/ }).first()).toBeVisible({ timeout: 20_000 });
+    // The sidebar opens only the first tool's group, so open the codec group whichever tool sorts first.
+    const codecGroup = page.getByRole('button', { name: 'Open Group - Codec' });
+    await expect(codecGroup).toBeVisible({ timeout: 20_000 });
+    await codecGroup.click();
+    await expect(page.getByRole('link', { name: /Encode/ }).first()).toBeVisible();
     await page
       .getByRole('link', { name: /Encode/ })
       .first()
       .click();
-    await page
+    // Every tool's operations are on the page, so the test request is opened from the encode operation.
+    const encode = page.locator('[id="api-1/tag/codec/POST/api/v1/codec/encode"]');
+    await encode
       .getByRole('button', { name: /Test Request/ })
       .first()
       .click();

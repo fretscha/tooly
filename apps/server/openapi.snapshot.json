@@ -11,6 +11,10 @@
   },
   "tags": [
     {
+      "name": "BIP39 mnemonics",
+      "description": "Generate a BIP39 recovery phrase, or convert between a phrase and its entropy as hex. Ten word lists; 12 to 24 words."
+    },
+    {
       "name": "Codec",
       "description": "Encode and decode text as Base64, Base64URL, URL, HTML entities, binary, Unicode escapes or NATO alphabet."
     },
@@ -69,6 +73,491 @@
     }
   ],
   "paths": {
+    "/api/v1/bip39/generate": {
+      "post": {
+        "operationId": "bip39_generate",
+        "summary": "Generate",
+        "description": "Generate a BIP39 recovery phrase, or convert between a phrase and its entropy as hex. Ten word lists; 12 to 24 words. The response is sent with Cache-Control: no-store.",
+        "tags": [
+          "BIP39 mnemonics"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "words": {
+                    "type": "integer",
+                    "minimum": 12,
+                    "maximum": 24,
+                    "multipleOf": 3,
+                    "default": 12
+                  },
+                  "language": {
+                    "enum": [
+                      "english",
+                      "czech",
+                      "french",
+                      "italian",
+                      "japanese",
+                      "korean",
+                      "portuguese",
+                      "simplified-chinese",
+                      "spanish",
+                      "traditional-chinese"
+                    ],
+                    "type": "string",
+                    "default": "english"
+                  }
+                },
+                "required": []
+              },
+              "example": {
+                "words": 12,
+                "language": "english"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mnemonic": {
+                      "type": "string"
+                    },
+                    "entropy": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "mnemonic",
+                    "entropy"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-secret": true
+      }
+    },
+    "/api/v1/bip39/from-entropy": {
+      "post": {
+        "operationId": "bip39_from-entropy",
+        "summary": "From entropy",
+        "description": "Generate a BIP39 recovery phrase, or convert between a phrase and its entropy as hex. Ten word lists; 12 to 24 words. The response is sent with Cache-Control: no-store.",
+        "tags": [
+          "BIP39 mnemonics"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "entropy": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "language": {
+                    "enum": [
+                      "english",
+                      "czech",
+                      "french",
+                      "italian",
+                      "japanese",
+                      "korean",
+                      "portuguese",
+                      "simplified-chinese",
+                      "spanish",
+                      "traditional-chinese"
+                    ],
+                    "type": "string",
+                    "default": "english"
+                  }
+                },
+                "required": [
+                  "entropy"
+                ]
+              },
+              "example": {
+                "entropy": "7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f7f",
+                "language": "english"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mnemonic": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "mnemonic"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-secret": true
+      }
+    },
+    "/api/v1/bip39/to-entropy": {
+      "post": {
+        "operationId": "bip39_to-entropy",
+        "summary": "To entropy",
+        "description": "Generate a BIP39 recovery phrase, or convert between a phrase and its entropy as hex. Ten word lists; 12 to 24 words. The response is sent with Cache-Control: no-store.",
+        "tags": [
+          "BIP39 mnemonics"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mnemonic": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "language": {
+                    "enum": [
+                      "english",
+                      "czech",
+                      "french",
+                      "italian",
+                      "japanese",
+                      "korean",
+                      "portuguese",
+                      "simplified-chinese",
+                      "spanish",
+                      "traditional-chinese"
+                    ],
+                    "type": "string",
+                    "default": "english"
+                  }
+                },
+                "required": [
+                  "mnemonic"
+                ]
+              },
+              "example": {
+                "mnemonic": "legal winner thank year wave sausage worth useful legal winner thank yellow",
+                "language": "english"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "entropy": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "entropy"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-secret": true
+      }
+    },
     "/api/v1/codec/encode": {
       "post": {
         "operationId": "codec_encode",

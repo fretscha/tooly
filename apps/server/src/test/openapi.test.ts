@@ -42,7 +42,8 @@ describe('buildOpenApi', () => {
     expect(op.summary).toBe('Encode');
     expect(op.description).toContain('Encode and decode text');
     expect(doc.tags).toHaveLength(registry.tools.length);
-    expect(doc.tags[0]).toEqual({ name: 'Codec', description: expect.any(String) });
+    // The tags follow the registry order, so a tool sorted before codec must not break this.
+    expect(doc.tags).toContainEqual({ name: 'Codec', description: expect.any(String) });
   });
 
   it('is JSON-serialisable and deterministic', () => {

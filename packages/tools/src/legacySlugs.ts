@@ -94,7 +94,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'base-converter',
   'basic-auth-generator',
   'benchmark-builder',
-  'bip39-generator',
   'camera-recorder',
   'case-converter',
   'chmod-calculator',

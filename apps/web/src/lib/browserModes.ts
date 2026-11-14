@@ -6,6 +6,7 @@ import type { ModeDef, ToolDef } from '@tooly/tools/contract';
  * manifests pull the DNS module and its Unicode tables, which must never reach the browser.
  */
 const LOADERS: Record<string, () => Promise<ToolDef>> = {
+  bip39: () => import('@tooly/tools/tools/bip39').then((m) => m.bip39Tool),
   codec: () => import('@tooly/tools/tools/codec').then((m) => m.codecTool),
   diff: () => import('@tooly/tools/tools/diff').then((m) => m.diffTool),
   encrypt: () => import('@tooly/tools/tools/encrypt').then((m) => m.encryptTool),

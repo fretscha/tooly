@@ -6,6 +6,7 @@ import type { ToolSpec } from '@tooly/tools/contract';
  * Server-only tools are absent: their UIs work from build-time metadata.
  */
 export const SPECS: Record<string, () => Promise<ToolSpec>> = {
+  bip39: () => import('@tooly/tools/specs/bip39').then((m) => m.bip39Spec),
   codec: () => import('@tooly/tools/specs/codec').then((m) => m.codecSpec),
   diff: () => import('@tooly/tools/specs/diff').then((m) => m.diffSpec),
   encrypt: () => import('@tooly/tools/specs/encrypt').then((m) => m.encryptSpec),

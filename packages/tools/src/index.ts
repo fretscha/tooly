@@ -1,5 +1,6 @@
 import type { ToolDef } from './contract.ts';
 import { createRegistry } from './registry.ts';
+import { bip39Tool } from './tools/bip39/tool.ts';
 import { codecTool } from './tools/codec/tool.ts';
 import { diffTool } from './tools/diff/tool.ts';
 import { dnsLookupTool } from './tools/dns-lookup/tool.ts';
@@ -22,6 +23,7 @@ export * from './registry.ts';
 
 // One line per tool: add the imported manifest here.
 const tools: ToolDef[] = [
+  bip39Tool,
   codecTool,
   diffTool,
   dnsLookupTool,

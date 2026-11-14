@@ -13,7 +13,7 @@ export const messages = { en: load('en'), de: load('de') };
 
 const key = (slug: string): string => slug.replaceAll('-', '_');
 export const toolNameKey = (slug: string): string => `tool_${key(slug)}_name`;
-export const modeTitleKey = (slug: string, mode: string): string => `tool_${key(slug)}_mode_${mode}`;
+export const modeTitleKey = (slug: string, mode: string): string => `tool_${key(slug)}_mode_${key(mode)}`;
 
 /** A translation, or a thrown error when the key is missing, so a typo cannot turn into an always-passing check. */
 export function message(locale: 'en' | 'de', messageKey: string): string {
