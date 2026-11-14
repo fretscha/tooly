@@ -1,7 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "site_name": "tooly",
-  "site_tagline": "Developer utilities that run.",
+  "site_tagline": "Developer utilities that run in your browser.",
   "skip_to_content": "Skip to content",
   "nav_label": "Tool categories",
   "nav_menu": "Menu",
@@ -68,7 +68,7 @@
   "tool_id_name": "ID generator",
   "tool_id_description": "Generate UUIDs (v1, v4, v5, v6, v7), ULIDs and nanoids, and inspect the version and timestamp of an id.",
   "tool_jwt_name": "JWT",
-  "tool_jwt_description": "Decode, verify and sign JSON Web Tokens. Keys never leave the page.",
+  "tool_jwt_description": "Decode, verify and sign JSON Web Tokens in your browser. Keys never leave the page.",
   "tool_format_name": "Format Studio",
   "tool_format_description": "Convert, format, minify and validate JSON, YAML, TOML and XML, and write lists of objects as CSV. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON and XML; TOML output ignores indent; so does CSV. TOML date-times keep milliseconds only. With formula neutralising on, CSV header cells are neutralised as well as data cells.",
   "tool_file_base64_name": "File ↔ Base64",

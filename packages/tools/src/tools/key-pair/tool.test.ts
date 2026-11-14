@@ -2,6 +2,7 @@ import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { createFixedDeps } from '../../deps.ts';
 import { createRegistry } from '../../registry.ts';
+import { generateModeSpec } from './schema.ts';
 import { keyPairTool as tool } from './tool.ts';
 
 const cases = tool.modes.map((mode) => [mode.id, mode] as const);
@@ -19,5 +20,9 @@ describe('key-pair manifest', () => {
 
   it.each(cases)('%s rejects input that is not an object', (_id, mode) => {
     expect(v.safeParse(mode.input, 'not an object').success).toBe(false);
+  });
+
+  it('rejects a key type that is not offered', () => {
+    expect(v.safeParse(generateModeSpec.input, { type: 'rsa-1024' }).success).toBe(false);
   });
 });

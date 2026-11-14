@@ -253,7 +253,15 @@ describe('contract: --json <example> --json-output equals mode.run(example)', ()
         const r = await run(argv, { registry: realRegistry, dns });
         expect(r.err).toBe('');
         expect(r.code).toBe(0);
-        expect(v.safeParse(mode.output, JSON.parse(r.out)).success).toBe(true);
+        const parsed: unknown = JSON.parse(r.out);
+        expect(v.safeParse(mode.output, parsed).success).toBe(true);
+        expect(parsed).toMatchObject({
+          publicKey: expect.stringMatching(/^-----BEGIN PUBLIC KEY-----\n/) as unknown,
+          privateKey: expect.stringMatching(/^-----BEGIN PRIVATE KEY-----\n/) as unknown,
+        });
+        // A listed mode must really be random, so a deterministic mode cannot hide in this set.
+        const again = await run(argv, { registry: realRegistry, dns });
+        expect(again.out).not.toBe(r.out);
         return;
       }
       const expected = serialise(await mode.run(v.parse(mode.input, mode.example), deps));
