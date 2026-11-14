@@ -14,7 +14,8 @@ vi.mock('./yaml.ts', async (importOriginal) => {
   return { ...actual, stringifyYaml: vi.fn(actual.stringifyYaml) };
 });
 
-// 254 levels of arrays around ~490 kB of leaf items: under 1 MB of input, gigabytes of indentation at indent 8.
+// 254 levels of arrays around ~200 kB of leaf items: well under the YAML value limits, still hundreds of megabytes
+// of indentation at indent 8.
 const deepText = (items: number): string =>
   `${'['.repeat(254)}${Array.from({ length: items }, () => '1').join(',')}${']'.repeat(254)}`;
 
@@ -24,7 +25,7 @@ afterEach(() => {
 });
 
 describe('the format write limit', () => {
-  const amplification = deepText(245_000);
+  const amplification = deepText(100_000);
 
   it.each([
     ['json', 'yaml'],

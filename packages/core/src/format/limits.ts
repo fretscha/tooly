@@ -20,6 +20,17 @@ export const MAX_MESSAGE_LENGTH = 200;
  */
 export const MAX_WRITTEN_LENGTH = 16_777_216;
 
+/**
+ * Most values and separators (lexer tokens other than whitespace, line breaks, comments and document markers) a
+ * YAML document may hold. WHY: the yaml library needs several hundred bytes per node, so the 1,000,000-character
+ * input cap does not bound memory; the 256 MB worker heap does. Checked on the token stream, before anything is
+ * composed.
+ */
+export const MAX_YAML_TOKENS = 300_000;
+
+/** Most values a YAML document may hold once aliases are expanded, and most the YAML writer may be handed. */
+export const MAX_YAML_NODES = 200_000;
+
 /** Longest TOML date text: `0000-01-01T00:00:00.000+00:00`. */
 export const MAX_DATE_LENGTH = 29;
 
@@ -109,17 +120,24 @@ function keySize(key: unknown): number {
  * Walks a parsed value once per distinct object. Memoising makes alias-heavy documents cheap to inspect and
  * lets the expanded size and height be measured without expanding. Mappings are Maps and sequences arrays;
  * anything else (a Buffer or Set from a tag, a Date) is unsupported. `budget` bounds the characters a fully
- * expanded copy would hold, so a small input cannot be amplified into a huge output by aliases.
+ * expanded copy would hold, so a small input cannot be amplified into a huge output by aliases. `maxNodes` bounds
+ * the values of the expanded copy, each use of an alias counted again. Returns that count.
  */
-export function inspectTree(root: unknown, rejectNonFinite: boolean, budget: number): void {
+export function inspectTree(
+  root: unknown,
+  rejectNonFinite: boolean,
+  budget: number,
+  maxNodes = Number.POSITIVE_INFINITY,
+): { nodes: number } {
   interface Measure {
     size: number;
     /** Levels of nesting in the subtree, counting the node itself. */
     height: number;
+    nodes: number;
   }
   const measured = new Map<object, Measure>();
   const active = new Set<object>();
-  const leaf = (size: number): Measure => ({ size, height: 0 });
+  const leaf = (size: number): Measure => ({ size, height: 0, nodes: 1 });
   const visit = (value: unknown, depth: number): Measure => {
     if (typeof value === 'number') {
       if (rejectNonFinite && !Number.isFinite(value)) {
@@ -161,12 +179,16 @@ export function inspectTree(root: unknown, rejectNonFinite: boolean, budget: num
     active.add(value);
     let size = 1;
     let height = 0;
+    let nodes = 1;
+    const tooLarge = (): ToolError =>
+      new ToolError('invalid-yaml', 'Alias expansion makes the document too large to convert.');
     const add = (child: unknown): void => {
       const m = visit(child, depth + 1);
       size += m.size;
+      nodes += m.nodes;
       height = Math.max(height, m.height);
-      if (size > budget) {
-        throw new ToolError('invalid-yaml', 'Alias expansion makes the document too large to convert.');
+      if (size > budget || nodes > maxNodes) {
+        throw tooLarge();
       }
     };
     if (Array.isArray(value)) {
@@ -175,17 +197,37 @@ export function inspectTree(root: unknown, rejectNonFinite: boolean, budget: num
       for (const [key, child] of value) {
         size += keySize(key);
         if (size > budget) {
-          throw new ToolError('invalid-yaml', 'Alias expansion makes the document too large to convert.');
+          throw tooLarge();
         }
         add(child);
       }
     }
     active.delete(value);
-    const result = { size, height: height + 1 };
+    const result = { size, height: height + 1, nodes };
     measured.set(value, result);
     return result;
   };
-  visit(root, 0);
+  return { nodes: visit(root, 0).nodes };
+}
+
+/**
+ * Values in a tree of arrays, Maps and plain objects. Unlike inspectTree it accepts what the TOML and XML readers
+ * build, and it does not memoise: the writers only see trees whose shared parts were bounded when they were read.
+ */
+export function countValues(root: unknown): number {
+  let count = 0;
+  const walk = (value: unknown): void => {
+    count++;
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+    } else if (value instanceof Map) {
+      (value as Map<unknown, unknown>).forEach(walk);
+    } else if (value !== null && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+      Object.values(value).forEach(walk);
+    }
+  };
+  walk(root);
+  return count;
 }
 
 /** Refuses an estimated output length above MAX_WRITTEN_LENGTH. */

@@ -57,6 +57,23 @@ describe('worker pool', () => {
     expect(await pool.run('fixture', 'echo-heavy', { n: 2 }, never)).toEqual({ n: 2 });
   }, 40_000);
 
+  describe('YAML documents with very many values', () => {
+    const convert = (from: string, to: string, text: string): Promise<unknown> =>
+      pool.run('format', 'convert', { from, to, text, indent: 0 }, AbortSignal.timeout(60_000));
+
+    it('refuses a long YAML list as a ToolError instead of exhausting the worker heap', async () => {
+      const error = await convert('yaml', 'json', '- 1\n'.repeat(400_000)).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ToolError);
+      expect(error).toMatchObject({ code: 'invalid-yaml' });
+    }, 70_000);
+
+    it('refuses a long JSON list written as YAML as a ToolError', async () => {
+      const error = await convert('json', 'yaml', '[' + '0,'.repeat(399_999) + '0]').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ToolError);
+      expect(error).toMatchObject({ code: 'output-too-large' });
+    }, 70_000);
+  });
+
   describe('with a single thread', () => {
     it('dispatches a queued call after the running one is aborted', async () => {
       const single = createWorkerPool({ registryModule: FIXTURE_REGISTRY_MODULE, maxThreads: 1 });

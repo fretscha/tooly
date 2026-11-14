@@ -3,7 +3,9 @@ import {
   isCollection,
   isMap,
   isNode,
+  CST,
   isScalar,
+  Lexer,
   parseAllDocuments,
   stringify,
   visit,
@@ -16,6 +18,9 @@ import { ToolError } from '../errors.ts';
 import {
   DepthError,
   MAX_ERRORS,
+  MAX_YAML_NODES,
+  MAX_YAML_TOKENS,
+  countValues,
   UnsupportedValueError,
   depthDiagnostic,
   diagnostic,
@@ -231,6 +236,38 @@ function withStringKeys(root: unknown): unknown {
   return walk(root);
 }
 
+// Whitespace, line breaks, comments and document markers carry no value; the lexer emits a marker before each
+// scalar's text, so only the text is counted.
+const UNCOUNTED_TOKENS = new Set([
+  'byte-order-mark',
+  'doc-mode',
+  'doc-start',
+  'doc-end',
+  'newline',
+  'space',
+  'comment',
+  'scalar',
+]);
+
+/**
+ * Counted on the lexer's token stream, a generator, so nothing is stored. The composer needs several hundred bytes
+ * per node, which the character limit alone does not bound.
+ */
+function exceedsTokenLimit(text: string): boolean {
+  let count = 0;
+  for (const token of new Lexer().lex(text)) {
+    const type = CST.tokenType(token);
+    if (type !== null && UNCOUNTED_TOKENS.has(type)) {
+      continue;
+    }
+    count++;
+    if (count > MAX_YAML_TOKENS) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export type YamlRead =
   | { value: unknown; errors: []; unrepresentable?: ToolError }
   | { value?: undefined; errors: Diagnostic[]; unrepresentable?: undefined };
@@ -240,6 +277,11 @@ export type YamlRead =
  * collection keys) comes back as `unrepresentable` so validation can still call it valid.
  */
 export function readYaml(text: string, rejectNonFinite: boolean): YamlRead {
+  if (exceedsTokenLimit(text)) {
+    return {
+      errors: [diagnostic(`The document has more than ${String(MAX_YAML_TOKENS)} values and separators; split it`)],
+    };
+  }
   const documents = parseAllDocuments(text, PARSE_OPTIONS) as Document[] | Document;
   const docs = Array.isArray(documents) ? documents : [documents];
   const errors: Diagnostic[] = [];
@@ -265,7 +307,7 @@ export function readYaml(text: string, rejectNonFinite: boolean): YamlRead {
     }
     const raw: unknown = doc.toJS({ maxAliasCount: PARSE_OPTIONS.maxAliasCount, mapAsMap: true });
     // Four times the input is generous for any document without aliases, which can only shrink on parsing.
-    inspectTree(raw, rejectNonFinite, Math.max(text.length * 4, MIN_EXPANDED_BUDGET));
+    inspectTree(raw, rejectNonFinite, Math.max(text.length * 4, MIN_EXPANDED_BUDGET), MAX_YAML_NODES);
     return { value: withStringKeys(raw), errors: [] };
   } catch (cause) {
     if (cause instanceof ToolError) {
@@ -299,6 +341,14 @@ export function parseYaml(text: string, rejectNonFinite: boolean): unknown {
 // WHY: the yaml library refuses an indent below 2, so 0 and 1 fall back to 2. lineWidth 0 stops it folding
 // long strings, which keeps the output a faithful, greppable copy of the data.
 export function stringifyYaml(value: unknown, indent: number): string {
+  const nodes = countValues(value);
+  if (nodes > MAX_YAML_NODES) {
+    throw new ToolError(
+      'output-too-large',
+      `The value has ${String(nodes)} values, more than the limit of ${String(MAX_YAML_NODES)} for YAML output. ` +
+        'Split the document.',
+    );
+  }
   try {
     const text = stringify(value, { indent: Math.max(indent, 2), lineWidth: 0 });
     return text.endsWith('\n') ? text : `${text}\n`;
