@@ -134,10 +134,7 @@ test.describe('milestone 2B crypto tools keep their secrets out of the page stat
         .not.toBe('');
 
       for (const needle of needles) expect(page.url()).not.toContain(encodeURIComponent(needle));
-      expect(
-        queryKeys(page.url()).filter((key) => key !== 'mode'),
-        'only the mode id may be in the URL',
-      ).toEqual([]);
+      expect(queryKeys(page.url()), 'a secret mode writes nothing to the URL').toEqual([]);
       expect(await findLeaks(page, needles)).toEqual([]);
       expect(await page.evaluate(() => history.length), 'history entries').toBe(historyLength);
 

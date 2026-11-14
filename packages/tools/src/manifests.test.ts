@@ -38,6 +38,41 @@ describe('the secret rule for crypto modes', () => {
     expect(modes.length).toBeGreaterThan(15);
   });
 
+  // Pins what the rule recognises, so a field reader that stops understanding a schema shape (and so passes
+  // vacuously), or a new credential mode that nobody listed, turns this red.
+  it('recognises exactly the modes known to carry credential fields', () => {
+    const recognised = modes
+      .filter(
+        ({ mode }) =>
+          [
+            ...fieldNames(mode.input).filter((name) => SECRET_INPUT_FIELDS.includes(name)),
+            ...fieldNames(mode.output).filter((name) => SECRET_OUTPUT_FIELDS.includes(name)),
+          ].length > 0,
+      )
+      .map(({ label }) => label)
+      .sort();
+    expect(recognised).toEqual(
+      [
+        'bip39/from-entropy',
+        'bip39/generate',
+        'bip39/to-entropy',
+        'encrypt/decrypt',
+        'encrypt/encrypt',
+        'hash/hmac',
+        'jwt/sign',
+        'jwt/verify',
+        'key-pair/generate',
+        'otp/generate',
+        'otp/new-secret',
+        'otp/verify',
+        'password-hash/hash',
+        'password-hash/verify',
+        'password-strength/analyse',
+        'token/generate',
+      ].sort(),
+    );
+  });
+
   it.each(modes.map(({ label, mode }) => [label, mode] as const))(
     '%s is secret when it takes or returns a credential',
     (_label, mode) => {

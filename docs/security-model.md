@@ -163,15 +163,29 @@ The eight crypto tools (`hash`, `token`, `password-hash`, `key-pair`, `encrypt`,
 follow the rules of secret modes above and these:
 
 - **Where each runs.** Every mode runs in the Web Worker of the page, so a password, passphrase, key or phrase you
-  type is not sent anywhere. The heavy modes (hashing, bcrypt, RSA key generation, AES with PBKDF2) also run in the
-  server's worker pool when called through the HTTP API, and in the `tooly` process when called through the CLI.
+  type is not sent anywhere. Through the HTTP API, the heavy modes (`hash` digest and HMAC, `password-hash`, `key-pair`
+  and `encrypt`) run in the server's worker pool; the other modes (`token`, `bip39`, `otp`, `password-strength`) run in
+  the server's main thread. The CLI runs all of them in the `tooly` process. Every mode is `secret` except the `hash`
+  digest.
 - **Where randomness comes from.** Salts, IVs, tokens, OTP secrets and mnemonic entropy come from the injected
   `randomBytes`, which is `crypto.getRandomValues` of the environment (the page's worker, the server's threads or the
   CLI's Node). RSA key generation is the one exception: it calls WebCrypto `generateKey` itself. Tests replace the
   source with a seeded generator that is never used outside tests. Nothing uses `Math.random()`.
-- **No code of our own for primitives.** Hashes, HMAC, AES, PBKDF2 and RSA are WebCrypto calls; the rest come from
-  maintained libraries (`@noble/hashes`, `@scure/bip39`, `otpauth`, `bcryptjs`, `@zxcvbn-ts/*`). The tools are glue:
-  encoding, framing and validation. No WebAssembly is used, so the CSP needs no `wasm-unsafe-eval`.
+- **Where each primitive comes from.** The tools are glue (encoding, framing, validation); no primitive is written
+  here. No WebAssembly is used, so the CSP needs no `wasm-unsafe-eval`.
+
+  - `hash`: MD5, SHA-1, SHA-2, SHA-3, RIPEMD-160 and HMAC from `@noble/hashes`.
+  - `password-hash`: bcrypt from `bcryptjs`; the salt is built from the injected random bytes.
+  - `key-pair`: RSA generation and SPKI and PKCS#8 export from WebCrypto (`subtle.generateKey`, `subtle.exportKey`).
+  - `encrypt`: `TLY1` (PBKDF2-HMAC-SHA256 and AES-256-GCM) from WebCrypto. The legacy reader decrypts AES-256-CBC with
+    WebCrypto and derives the key with MD5 from `@noble/hashes`.
+  - `bip39`: word lists, checksum and entropy conversion from `@scure/bip39`; generated entropy is the injected random
+    bytes.
+  - `otp`: TOTP from `otpauth`, which uses `@noble/hashes`; new secrets are the injected random bytes.
+  - `password-strength`: `@zxcvbn-ts/core`, `language-common` and `language-en`.
+  - `token`: no primitive; rejection sampling over the injected random bytes, so the alphabet is drawn without modulo
+    bias.
+
 - **API and CLI calls hand the secret over.** A call to `/api/v1/password-hash/hash`, `/api/v1/encrypt/encrypt` or any
   other mode sends the password, passphrase or key to the server; the response carries it back (a generated private
   key, token or mnemonic) with `Cache-Control: no-store`. With the CLI, an argument is stored in the shell history and
@@ -191,12 +205,12 @@ additional authenticated data = the 4 magic bytes
 salt and iv = 16 and 12 random bytes from the injected source, in that order
 ```
 
-All of it is WebCrypto; the iteration count is a constant that no input can change. Decrypt also reads the OpenSSL
-`Salted__` format (salt 8 bytes, AES-256-CBC with PKCS#7, key and IV from MD5 as `openssl enc -aes-256-cbc -md md5 -a`
-derives and writes them) and reports which format it read. The input must be Base64 (`-a`). Current OpenSSL defaults to
-`-md sha256`, whose output this tool cannot read. That format is read-only and unauthenticated. Any failure after the header was
-recognised (wrong passphrase, changed bytes, bad padding, text that is not UTF-8) is the same `decrypt-failed` error, so
-the answer does not tell an attacker which part was wrong.
+The `TLY1` path is all WebCrypto; the iteration count is a constant that no input can change. Decrypt also reads the
+OpenSSL `Salted__` format (salt 8 bytes, AES-256-CBC with PKCS#7, key and IV from MD5 as
+`openssl enc -aes-256-cbc -md md5 -a` derives and writes them) and reports which format it read. The input must be
+Base64 (`-a`). Current OpenSSL defaults to `-md sha256`, whose output this tool cannot read. That format is read-only
+and unauthenticated. Any failure after the header was recognised (wrong passphrase, changed bytes, bad padding, text
+that is not UTF-8) is the same `decrypt-failed` error, so the answer does not tell an attacker which part was wrong.
 
 ## Supply chain
 
