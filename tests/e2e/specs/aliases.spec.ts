@@ -1,5 +1,6 @@
 import { registry } from '@tooly/tools';
 import { expect, test } from '../fixtures.ts';
+import { message, modeTitleKey, toolNameKey } from '../support/messages.ts';
 
 /** The control that shows each alias parameter. A new parameter name fails the test until it is added here. */
 const PARAM_LABELS: Record<string, string> = {
@@ -48,6 +49,50 @@ test.describe('legacy alias URLs', () => {
         const label = PARAM_LABELS[name];
         expect(label, `no control known for alias parameter "${name}" (add it to PARAM_LABELS)`).toBeDefined();
         await expect(page.getByLabel(label ?? '', { exact: true })).toHaveValue(value);
+      }
+    });
+  }
+});
+
+const de = (key: string): string => message('de', key);
+
+/** German alias URLs: the locale prefix must survive the redirect, and the mode and parameters must be applied. */
+const GERMAN_ALIASES = [
+  {
+    alias: 'json-prettify',
+    tool: 'format',
+    mode: 'convert',
+    controls: [
+      { label: 'format_from', value: 'json' },
+      { label: 'format_to', value: 'json' },
+    ],
+  },
+  { alias: 'text-diff', tool: 'diff', mode: 'text', controls: [] },
+];
+
+test.describe('German legacy alias URLs', () => {
+  for (const { alias, tool, mode, controls } of GERMAN_ALIASES) {
+    test(`/de/${alias} lands on the German ${tool} page in ${mode} mode`, async ({ page, site, request }) => {
+      // Static hosts have unprefixed alias pages only (legacy URLs never had a locale prefix); the server redirects
+      // /de/<alias> itself, so the German alias URLs exist on the server hosts only.
+      test.skip(site.kind === 'static', 'no German alias pages on a static host');
+      const known = registry.getTool(tool)?.aliases.find((entry) => entry.slug === alias);
+      expect(known?.mode, `${alias} is an alias of ${tool}`).toBe(mode);
+
+      const hop = await request.get(site.path(`/de/${alias}`), { maxRedirects: 0 });
+      expect(hop.status(), 'the server answers alias URLs with a permanent redirect').toBe(308);
+      const location = new URL(hop.headers()['location'] ?? '', 'http://x.invalid');
+      expect(location.pathname).toBe(site.path(`/de/${tool}`));
+      expect(location.searchParams.get('mode')).toBe(mode);
+
+      await page.goto(site.path(`/de/${alias}`));
+      await page.waitForURL((url) => url.pathname === site.path(`/de/${tool}`));
+      await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
+      await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(de(toolNameKey(tool)));
+      await expect(page.getByRole('tab', { selected: true })).toHaveText(de(modeTitleKey(tool, mode)));
+      for (const { label, value } of controls) {
+        await expect(page.getByLabel(de(label), { exact: true })).toHaveValue(value);
       }
     });
   }

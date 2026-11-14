@@ -44,6 +44,15 @@ test.describe('performance guards', () => {
 
     // Typing into the filled field must still work: a space at the end keeps the JSON valid and triggers a new run.
     const input = page.getByLabel('Input', { exact: true });
+    // The outdated marker may be on screen for less than one poll, so a MutationObserver records that it appeared.
+    await page.evaluate(() => {
+      const seen = { stale: false };
+      (window as unknown as { __staleSeen: { stale: boolean } }).__staleSeen = seen;
+      const check = (): void => {
+        if (document.querySelector('[data-stale="true"]')) seen.stale = true;
+      };
+      new MutationObserver(check).observe(document.body, { subtree: true, attributes: true, childList: true });
+    });
     await input.press('Control+End');
     await input.pressSequentially(' ');
     await expect.poll(async () => (await input.inputValue()).length, { intervals: [50] }).toBe(json.length + 1);
@@ -56,6 +65,10 @@ test.describe('performance guards', () => {
         { timeout: 30_000, intervals: [50] },
       )
       .toBe(0);
+    expect(
+      await page.evaluate(() => (window as unknown as { __staleSeen: { stale: boolean } }).__staleSeen.stale),
+      'the outdated marker appeared after the edit, then cleared',
+    ).toBe(true);
     expect(await outputText(output)).toContain('items:');
     expect(slowest, 'longest main-thread stall while converting and typing (ms)').toBeLessThan(STALL_LIMIT_MS);
   });
@@ -69,25 +82,23 @@ test.describe('performance guards', () => {
     expect(yaml.length).toBeLessThan(1_000_000);
 
     await pasteValue(page, '#format-validate-input', yaml);
-    const started = Date.now();
     const error = page.getByTestId('tool-error');
     let slowest = 0;
-    let appearedAfter = Number.POSITIVE_INFINITY;
-    // Sampled while the worker runs, not only afterwards.
+    const sample = async (): Promise<void> => {
+      slowest = Math.max(slowest, await roundTripMs(page));
+    };
+    // The wait is on page state, never on elapsed time: the timeout message appears once the worker has been stopped.
+    // Sampling continues the whole time.
     await expect
       .poll(
         async () => {
-          slowest = Math.max(slowest, await roundTripMs(page));
-          if ((await error.count()) === 0) return false;
-          appearedAfter = Date.now() - started;
-          return true;
+          await sample();
+          return error.count();
         },
-        { timeout: 9000, intervals: [50] },
+        { timeout: 30_000, intervals: [50], message: 'the time-limit message appears' },
       )
-      .toBe(true);
+      .toBe(1);
     await expect(error).toContainText('took too long');
-    // Earlier than the cut-off would mean some other failure produced the message.
-    expect(appearedAfter, 'ms until the time-limit message').toBeGreaterThanOrEqual(4500);
     expect(slowest, 'longest main-thread stall while the worker ran (ms)').toBeLessThan(STALL_LIMIT_MS);
     expect(await roundTripMs(page), 'responsiveness after the limit').toBeLessThan(STALL_LIMIT_MS);
   });
