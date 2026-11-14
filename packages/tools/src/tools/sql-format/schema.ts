@@ -34,7 +34,7 @@ export const sqlFormatSpec = defineToolSpec({
   slug: 'sql-format',
   name: 'SQL formatter',
   description:
-    'Format SQL queries for several dialects: one clause per line, chosen keyword case and indent. Input up to 100,000 characters, at most 2,000 semicolons, 256 levels of parentheses or brackets and 500 CASE words.',
+    'Format SQL queries for several dialects: one clause per line, chosen keyword case and indent. Input up to 100,000 characters, at most 2,000 semicolons, 256 levels of parentheses or brackets and 500 CASE words; deeply nested SQL repeated many times is refused.',
   category: 'data-formats',
   keywords: ['sql', 'format', 'prettify', 'beautify', 'query', 'postgresql', 'mysql', 'sqlite'],
   aliases: [{ slug: 'sql-prettify', mode: 'format' }],

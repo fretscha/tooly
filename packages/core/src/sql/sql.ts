@@ -30,12 +30,19 @@ export interface SqlFormatInput {
  */
 export const MAX_STATEMENTS = 2_000;
 export const MAX_NESTING = 256;
-/** Cap on the case words of the whole text, not on their depth: see countCases. */
+/** Cap on the case words of the whole text, not on their depth: see assertWithinCaps. */
 export const MAX_CASES = 500;
+/**
+ * Cap on the sum, over every opener, of the depth it opens at. The depth cap alone bounds one nest, but the output is
+ * written per level at an indent proportional to depth, so many deep nests in one text cost their sum: 190
+ * statements 250 deep took 16 s and 300 MB. A statement nested n deep costs about n(n+1)/2.
+ */
+export const MAX_NESTING_BUDGET = 150_000;
 
 function assertWithinCaps(text: string): void {
   let statements = 0;
   let depth = 0;
+  let budget = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);
     if (c === 59) {
@@ -45,7 +52,8 @@ function assertWithinCaps(text: string): void {
         });
     } else if (c === 40 || c === 91) {
       depth++;
-      if (depth > MAX_NESTING) throw tooDeep();
+      budget += depth;
+      if (depth > MAX_NESTING || budget > MAX_NESTING_BUDGET) throw tooDeep();
     } else if ((c === 41 || c === 93) && depth > 0) {
       depth--;
     }

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { ToolError } from '../errors.ts';
-import { MAX_CASES, MAX_NESTING, MAX_STATEMENTS, SQL_DIALECTS, formatSql, type SqlDialect } from './sql.ts';
+import {
+  MAX_CASES,
+  MAX_NESTING,
+  MAX_NESTING_BUDGET,
+  MAX_STATEMENTS,
+  SQL_DIALECTS,
+  formatSql,
+  type SqlDialect,
+} from './sql.ts';
 
 const opts = { dialect: 'sql', keywordCase: 'upper', indent: 2 } as const;
 
@@ -75,6 +83,32 @@ describe('formatSql', () => {
     it('counts square brackets in the nesting depth, mixed with parentheses', () => {
       const text = `select ${'(['.repeat(MAX_NESTING / 2 + 1)}1`;
       expect(thrown(() => formatSql({ text, ...opts, dialect: 'bigquery' })).code).toBe('nested-too-deeply');
+    });
+
+    // The budget is the sum, over every opener, of the depth it opens at: a nest n deep costs n(n+1)/2, so 24 levels
+    // cost 300 and MAX_NESTING_BUDGET / 300 such statements use it up exactly.
+    it('allows a nesting budget of exactly MAX_NESTING_BUDGET and refuses one more opener', () => {
+      const statement = `select ${'('.repeat(24)}1${')'.repeat(24)};`;
+      const atBudget = statement.repeat(MAX_NESTING_BUDGET / 300);
+      expect(() => run(atBudget)).not.toThrow();
+      expect(thrown(() => run(`${atBudget}select (1);`)).code).toBe('nested-too-deeply');
+    });
+
+    it('refuses deep nesting repeated across statements, though each statement is within the depth cap', () => {
+      const statement = `select ${'('.repeat(250)}1${')'.repeat(250)};`;
+      expect(thrown(() => run(statement.repeat(190))).code).toBe('nested-too-deeply');
+      const subselects = `${'select * from ('.repeat(250)}select 1${') t'.repeat(250)};`;
+      expect(thrown(() => run(subselects.repeat(20))).code).toBe('nested-too-deeply');
+    });
+
+    // This script uses about 19,000 of the 150,000 budget (counted by the same rule).
+    it('formats a realistic 2,000-statement script far inside the budget', () => {
+      const script = Array.from({ length: MAX_STATEMENTS }, (_, i) =>
+        i % 2 === 0
+          ? `insert into t (a, b, c) values (${String(i)}, 'x', lower('Y')), (2, upper('z'), coalesce(1, 2));`
+          : `select max(a), coalesce(sum(b), 0) from (select a, b from (select a, b from u where c in (1, 2, 3)) x) y;`,
+      ).join('\n');
+      expect(() => run(script)).not.toThrow();
     });
 
     it('allows MAX_CASES case words, any letter case, and refuses one more', () => {
