@@ -18,6 +18,52 @@ pnpm typecheck
 pnpm build
 ```
 
+## Tools
+
+| Tool           | Slug          | Modes                                                                                          | Runs                                  |
+| -------------- | ------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Codec          | `codec`       | encode, decode (Base64, Base64URL, URL, HTML entities, binary, Unicode escapes, NATO alphabet) | browser                               |
+| Diff           | `diff`        | text, json                                                                                     | browser                               |
+| DNS lookup     | `dns-lookup`  | lookup                                                                                         | server, only with `SERVER_TOOLS=true` |
+| File to Base64 | `file-base64` | encode, decode                                                                                 | browser                               |
+| Format Studio  | `format`      | convert (JSON, YAML, TOML, XML; CSV as output), validate                                       | browser                               |
+| ID generator   | `id`          | generate (UUID v1/v4/v5/v6/v7, ULID, nanoid), inspect                                          | browser                               |
+| JWT            | `jwt`         | decode, verify, sign                                                                           | browser                               |
+| SQL formatter  | `sql-format`  | format                                                                                         | browser                               |
+
+The URLs of the old it-tools slugs that these tools replace (`json-prettify`, `text-diff`, `sql-prettify`, ...) redirect
+to the right tool and mode. Tools that are still to come are listed in `PENDING_LEGACY_SLUGS`
+(`packages/tools/src/legacySlugs.ts`).
+
+### Browser support
+
+Browser tools run in a module Web Worker, so the page stays responsive and a runaway input is stopped after 5 seconds.
+A browser without module Web Workers (Chrome and Edge 80, Firefox 114, Safari 15 are the first versions with them)
+cannot run the browser-side modes: they report the error code `internal` ("The tool could not be started."). There is
+deliberately no fallback that runs the code on the page's main thread, because it could not be interrupted. Server
+tools and the HTTP API do not depend on the browser.
+
+### Known limits
+
+- **Format Studio, TOML:** date-times keep millisecond precision only; a finer fraction is rounded, and a time
+  without a fraction gains `.000`.
+- **Format Studio, CSV output:** with formula neutralising on, header cells are neutralised as well as data cells (a
+  leading `=`, `+`, `-`, `@`, tab or carriage return gets an apostrophe in front). Numbers are data and stay as they
+  are.
+- **Format Studio, XML:** entity declarations (`<!ENTITY ...`, as in a DOCTYPE) are refused. A character reference to a
+  character XML forbids (`&#x0;`) is refused too, but that error carries no line or column.
+- **Diff:** `ignoreWhitespace` applies to line and word granularity only; it has no effect on characters. Texts that
+  need more than 4,000 edits (`MAX_EDIT_LENGTH` in `packages/core/src/diff/text.ts`, counted in lines, words or
+  characters) are refused with `diff-too-large`; try a coarser granularity. The text change list in the web UI shows at
+  most 500 entries and says how many it left out; the unified patch next to it has every change. The JSON mode returns
+  at most 1,000 changes and reports `truncated` beyond that.
+- **SQL formatter:** at most 100,000 characters, 2,000 statements (semicolons), 256 levels of parentheses or square
+  brackets, 500 `CASE` words, and a total nesting budget so that many deep nests in one text are refused too. These
+  checks count raw characters, so brackets, semicolons and the word `case` inside string literals or comments count
+  as well. Unusual input that slips past them is stopped by the 5 second time limit instead of a clean error.
+- **Format Studio, Diff and SQL formatter:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in
+  `packages/core/src/format/limits.ts`) is refused with `output-too-large` before it is built.
+
 ## Layout
 
 - `packages/core` - pure tool logic, no DOM, network, clock or randomness.

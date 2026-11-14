@@ -17,7 +17,8 @@ export type OutputFormatId = FormatId | 'csv';
  *   decimal a double cannot hold rounds to the nearest double. An overflowing exponent (1e999) is rejected.
  * - YAML → JSON / YAML → YAML: big integers are bigint (exact); floats are doubles.
  * - TOML: integers beyond 2^53 are bigint (exact); floats are doubles; date-times become strings. TOML output
- *   ignores `indent`, keeps date-times to millisecond precision (`.000` is added when there is no fraction), has no null, and needs an object at the root.
+ *   ignores `indent`, keeps date-times to millisecond precision (`.000` is added when there is no fraction), has no
+ *   null, and needs an object at the root.
  * - CSV (output only): needs a non-empty list of objects; the header is the union of keys in first-seen order, nested
  *   values are written as JSON text, null and missing cells are empty, and `indent` is ignored. With `escapeFormulas`,
  *   text cells (and header names) that start with = + - @ tab or carriage return get a leading apostrophe.

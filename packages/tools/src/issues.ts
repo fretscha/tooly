@@ -18,7 +18,10 @@ export const SCHEMA_NOUNS: Record<string, string> = {
   bigint: 'an integer',
 };
 
-/** A custom check's message is the schema author's static text, unless it is valibot's default, which quotes the input. */
+/**
+ * A custom check's message is the schema author's static text, unless it is valibot's default, which quotes the
+ * input.
+ */
 function authorMessage(issue: Issue): string | undefined {
   if (issue.message.startsWith('Invalid input') || issue.message.includes(issue.received)) return undefined;
   const input = issue.input;

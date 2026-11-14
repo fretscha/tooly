@@ -6,7 +6,8 @@ import { truncateText } from './text.ts';
 import { exceedsOutputLimit } from './outputSize.ts';
 
 const MAX_ISSUES = 20;
-// Valibot messages quote the offending value; cap them so a large input is not reflected back.
+// Messages name what the schema expected, never the received value (see summarizeIssue); the cap only bounds a long
+// expectation, such as a picklist with many options.
 const MAX_MESSAGE_LENGTH = 200;
 
 export interface FieldError {

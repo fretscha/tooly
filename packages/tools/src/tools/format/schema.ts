@@ -43,7 +43,7 @@ export const formatSpec = defineToolSpec({
   slug: 'format',
   name: 'Format Studio',
   description:
-    'Convert, format, minify and validate JSON, YAML, TOML and XML, and write lists of objects as CSV. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON and XML; TOML output ignores indent; so does CSV.',
+    'Convert, format, minify and validate JSON, YAML, TOML and XML, and write lists of objects as CSV. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON and XML; TOML output ignores indent; so does CSV. TOML date-times keep milliseconds only. With formula neutralising on, CSV header cells are neutralised as well as data cells.',
   category: 'data-formats',
   keywords: ['json', 'yaml', 'toml', 'xml', 'csv', 'convert', 'format', 'minify', 'validate', 'pretty', 'viewer'],
   aliases: [

@@ -26,7 +26,10 @@ export interface BinarySpec {
 
 /** Hints for the generic form UI of the web app; tools with a custom UI ignore them. */
 export interface ModeUi {
-  /** 'live' runs 150 ms after a change; 'submit' runs on a button. Default: 'submit' for secret and server modes, else 'live'. */
+  /**
+   * 'live' runs 150 ms after a change; 'submit' runs on a button. Default: 'submit' for secret and server modes,
+   * else 'live'.
+   */
   run?: 'live' | 'submit';
   fields?: Record<string, { widget?: 'textarea' | 'secret' }>;
 }

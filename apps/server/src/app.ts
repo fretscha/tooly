@@ -19,7 +19,10 @@ export interface AppDeps {
   deps: Deps;
   pool: WorkerPool;
   logger: Logger;
-  /** The registry the OpenAPI document is generated from. Defaults to `registry`; tests with fixture modes that have no JSON form pass a reduced one. */
+  /**
+   * The registry the OpenAPI document is generated from. Defaults to `registry`; tests with fixture modes that have
+   * no JSON form pass a reduced one.
+   */
   documentRegistry?: Registry;
   /** Called with the base-path sub-app before the catch-all 404; later tasks and tests add routes here. */
   extend?: (base: Hono) => void;
@@ -98,7 +101,8 @@ export function createApp(d: AppDeps): Hono {
       logger.warn({ requestId: c.get('requestId'), status: error.status }, 'http exception');
       return problem(c, error.status, code, detail);
     }
-    // The response is fixed text: error messages and causes (which may wrap third-party errors) never leave the process.
+    // The response is fixed text: error messages and causes (which may wrap third-party errors) never leave the
+    // process.
     logger.error(
       { requestId: c.get('requestId'), err: { name: error.name, message: error.message, stack: error.stack } },
       'unhandled error',

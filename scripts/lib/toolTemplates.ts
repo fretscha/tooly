@@ -3,7 +3,10 @@
 
 export interface TemplateVars {
   slug: string;
-  /** camelCase of the slug; the core function is named after it, the spec after it plus "Spec" and the manifest plus "Tool". */
+  /**
+   * camelCase of the slug; the core function is named after it, the spec after it plus "Spec" and the manifest plus
+   * "Tool".
+   */
   ident: string;
   /** Human readable, e.g. "Tmp check". */
   name: string;

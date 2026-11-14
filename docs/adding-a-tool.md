@@ -58,6 +58,23 @@ The German texts start with `[TODO de]` so they are easy to find and cannot be m
 The generated tool is a placeholder (one `run` mode that echoes its text). Rename the mode, replace the schema and
 write the real logic as described below.
 
+The generator names things after the slug: the core folder and file, the identifier (`decode-text` becomes
+`decodeText`, with `decodeTextSpec` and `decodeTextTool`) and the message keys. The tools built so far depart from that
+where the slug is a poor fit, and that is fine; only the registrations must stay consistent:
+
+- Core code is grouped by what it does, not by slug: `sql-format` lives in `packages/core/src/sql/`, and `format` has
+  one file per format (`json.ts`, `yaml.ts`, `toml.ts`, `xml.ts`, `csv.ts`) next to `format.ts`, which dispatches.
+  `diff` has `text.ts` and `json.ts`. Rename or split the generated file and update the export in
+  `packages/core/src/index.ts`.
+- The generated `run` mode is replaced by real mode ids (`convert`, `validate`, `encode`, `decode`, ...). Mode ids
+  appear in message keys (`tool_<slug>_mode_<id>`), so rename those in both catalogues too.
+- A tool that grows an existing one (the TOML, XML and CSV formats in `format`, `nato` in `codec`) is not generated
+  at all: add the format or codec to the existing schema, its tests and its messages, and add the old slugs as
+  `aliases` of the right mode with preset `params`.
+- Old it-tools slugs are tracked in `packages/tools/src/legacySlugs.ts`. When a tool takes over a slug (as the tool's
+  slug or as an alias), remove it from `PENDING_LEGACY_SLUGS`; a test fails otherwise, and another pins the number
+  of pending slugs, so update that count too.
+
 ## 2. The finishing steps the generator cannot do
 
 1. **Make the core test real.** Replace the "replace me" test with the first behaviour you want (see "The TDD loop").
@@ -264,10 +281,53 @@ MIT-compatible licence: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, 
 Pin it to an exact version. The package manager refuses versions that are less than a day old; never work around that
 with `minimumReleaseAgeExclude`. Browser tool code must not pull in anything that makes network requests.
 
+### Limits shared by the data tools
+
+Anything that parses or writes structured text uses the limits in `packages/core/src/format/limits.ts`, so the tools
+refuse the same things in the same way: `MAX_DEPTH` (256 levels), `MAX_ERRORS` and `MAX_MESSAGE_LENGTH` for
+diagnostics, and `MAX_WRITTEN_LENGTH` (16 Mi characters, chosen so that any result the API would return is allowed).
+Writers estimate their output (`estimate.ts`) and call `assertWithinLimit` before building any text, because indentation
+can turn a small deeply nested document into gigabytes. Use `diagnostic()` and `toError()` for syntax errors: they
+clip the message and never quote the input. A tool whose cost is not linear in its input (a quadratic diff, an
+exponential-looking formatter) needs a bound of its own that is counted in input units, not time, so the same input
+gives the same answer everywhere; the 5 second limit of the browser worker is the last resort, not a design.
+
+Write each limit a user can hit into the README's "Known limits" list, and into the mode's description message only
+where that description already states limits.
+
+### The build checks
+
+`pnpm build` runs `apps/web/scripts/check-build.ts` on the output. Two of its checks matter when you add a library:
+
+- `LIBRARIES` maps each library that must run in the worker to a text marker only that library contains (an error
+  message). The build fails if the marker is missing from the worker's chunks (the library was not bundled where
+  expected) or present in a chunk the main thread loads (the library leaked into the page). Add your library here
+  with a marker you have grepped for in the built chunk.
+- `FORBIDDEN` and `NEVER_SHIPPED` list code that must be in no chunk at all (the DNS libraries, and the command-line
+  parser of `sql-formatter`). Add an entry when a dependency drags in something your licence review excluded.
+
+### Licence gates
+
+`pnpm licenses:check` reads the licence of every production dependency of every workspace package and fails on one
+outside the allowed list. Two mechanisms exist for the rare package the list cannot express. Both are decisions of
+the project owner: never add to either to make a check pass; stop and ask.
+
+- `scripts/license-exceptions.json` lets a named package through with a licence that is not on the list (LGPL or MPL
+  build-time tools, or a package whose use is limited to the build). Each entry has a name, the exact licence and a
+  reason. It matches one name and one licence, and the file is validated.
+- `apps/server/src/build/licenseFallbacks.ts` supplies the standard MIT text for a package that declares MIT but
+  ships no licence file, so the third-party licence notice can still be generated. Each entry names an exact version
+  and the copyright line from the package's own author field.
+
+`pnpm pins:check` requires exact versions in every `package.json`; see [ci.md](ci.md).
+
 ## 7. Before you open the pull request
 
-- `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build` all pass.
+- `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm pins:check && pnpm licenses:check`
+  all pass, and `pnpm openapi:write` leaves no diff.
 - No "replace me" text, no `[TODO de]` text and no "TODO: describe" text is left.
-- Every input and output field has its labels (form UI), or the e2e driver exists (custom UI). If a browser is available, run `pnpm e2e` (set `E2E_BROWSER_EXECUTABLE` to a Chromium-based
-  browser if Playwright's own cannot be downloaded).
+- Every input and output field has its labels (form UI), or the e2e driver exists (custom UI). If a browser is
+  available, run `pnpm e2e` (set `E2E_BROWSER_EXECUTABLE` to a Chromium-based browser if Playwright's own cannot be
+  downloaded).
+- Limits a user can hit are in the README's "Known limits".
 - You tick the box in the pull request template: "I did not copy code, tests or text from it-tools".

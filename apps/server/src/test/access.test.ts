@@ -265,8 +265,8 @@ describe('failed-auth throttling', () => {
     expect(statuses.filter((s) => s === 429)).toHaveLength(20);
   });
 
-  // Every request takes a failure point before its token is checked and gives it back on success. That only works
-  // while nothing awaits I/O in between; otherwise 10 valid requests in flight would exhaust the budget.
+  // A valid token only reads the failed-attempt count and never takes a point, so valid requests in flight at the
+  // same time cannot exhaust the budget that 10 failures would.
   it('accepts 40 concurrent requests with a valid token from one client', async () => {
     const app = appWith({ apiEnabled: true, tokens: [T], perMinute: 1000 });
     // A light mode: the codec is heavy and would hit the per-client heavy-call cap instead.

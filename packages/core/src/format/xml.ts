@@ -221,7 +221,10 @@ function checkCharReferences(nodes: XmlNode[]): Diagnostic | undefined {
   return walk(nodes) ? diagnostic('Character reference to a character that XML does not allow') : undefined;
 }
 
-/** The validator's own messages quote tag and attribute names from the input, so only its code and position are used. */
+/**
+ * The validator's own messages quote tag and attribute names from the input, so only its code and position are
+ * used.
+ */
 function checkSyntax(text: string): Diagnostic | undefined {
   const declaration = /<!ENTITY/i.exec(text);
   if (declaration) {

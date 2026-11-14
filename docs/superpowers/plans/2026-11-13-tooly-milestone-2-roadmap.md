@@ -12,7 +12,7 @@ own plan file, written when the batch before it is merged.
 
 | Batch | Plan file | Contents | Status |
 |---|---|---|---|
-| 2A | `2026-11-13-tooly-milestone-2a-foundations-data-encode.md` | Milestone 1 carry-overs, the generic form UI, Data formats, Encode | plan written |
+| 2A | `2026-11-13-tooly-milestone-2a-foundations-data-encode.md` | Milestone 1 carry-overs, the generic form UI, Data formats, Encode | done |
 | 2B | (to write) | Crypto | — |
 | 2C | (to write) | Network, Text | — |
 | 2D | (to write) | Time, Numbers, Validate | — |

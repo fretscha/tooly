@@ -1,5 +1,5 @@
-// Run with `pnpm new-tool <slug> --category <category> [--server] [--ui custom]`. Node strips the types, so this file must stay
-// erasable TypeScript. All logic lives in scripts/lib/generateTool.ts; this is only argument handling and output.
+// Run with `pnpm new-tool <slug> --category <category> [--server] [--ui custom]`. Node strips the types, so this file
+// must stay erasable TypeScript. All logic lives in scripts/lib/generateTool.ts; this is only argument handling and output.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CATEGORIES } from '../packages/tools/src/contract.ts';
@@ -70,10 +70,12 @@ try {
     ui === 'custom'
       ? '3. Add an end-to-end driver for the tool to tests/e2e/drivers.ts (the smoke spec fails without one).'
       : `3. Give every input field and output field a label in both catalogues: tool_${messageId}_field_<field> and
-     tool_${messageId}_out_<field> (a test fails while one is missing). The generic form UI and its e2e driver do the rest.`;
+     tool_${messageId}_out_<field> (a test fails while one is missing). The generic form UI and its e2e driver do the
+     rest.`;
   console.log(`
 Next steps:
-  1. Write the first real test in packages/core/src/${slug}/${slug}.test.ts (it fails on purpose: "replace me"), then implement.
+  1. Write the first real test in packages/core/src/${slug}/${slug}.test.ts (it fails on purpose: "replace me"), then
+     implement.
   2. Fill in name, description, keywords, aliases, schemas and example in packages/tools/src/tools/${slug}/schema.ts,
      and the run functions in packages/tools/src/tools/${slug}/tool.ts.
   ${uiStep}

@@ -178,11 +178,14 @@ HTTP/1.1 400 Bad Request
 content-type: application/problem+json
 ...
 
-{"errors":[{"field":"codec","message":"expected (\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\" | \"nato\")","rule":"one-of","expected":"(\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\" | \"nato\")"}],"type":"urn:tooly:problem:validation","title":"Invalid input","status":400,"detail":"The input is invalid."}
+{"errors":[{"field":"codec","message":"expected (\"base64\" | \"base64url\" | \"url\" | \"html-entities\" | \"binary\" | \"unicode-escape\" | \"nato\")","rule":"one-of","expected":"base64, base64url, url, html-entities, binary, unicode-escape, nato"}],"type":"urn:tooly:problem:validation","title":"Invalid input","status":400,"detail":"The input is invalid."}
 ```
 
 A message names what the schema expected and never the value received, on every mode: a request can carry a key
-or a megabyte of text in any field. The CLI and the web app word the same failure the same way.
+or a megabyte of text in any field. The CLI and the web app use the same structured data (`rule` and `expected`) but
+not the same words: the API keeps the schema's own wording in `message` (above, `expected ("base64" | ...)`), the CLI
+lists a picklist's values in plain words (`expected one of base64, base64url, ...`), and the web app words the failure
+in the page's language from `rule` and `expected` ("Expected one of: ...").
 
 Each entry also carries `rule` (`required`, `type`, `one-of`, `length`, `value`, `format` or `custom`) and, where the
 schema states one, `expected`, so a client can word the failure in its own language. `message` stays the English text.
