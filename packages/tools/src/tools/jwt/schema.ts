@@ -49,6 +49,8 @@ export const verifyModeSpec = defineModeSpec({
     reason: v.optional(v.string()),
   }),
   runsOn: 'browser',
+  // The verification key can be an HMAC secret.
+  secret: true,
   example: { token: EXAMPLE_TOKEN, key: EXAMPLE_SECRET },
 });
 

@@ -1,4 +1,4 @@
-import { createRegistry, defineMode, defineTool } from '@tooly/tools';
+import { createRegistry, defineMode, defineTool, registry as realRegistry } from '@tooly/tools';
 import * as v from 'valibot';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../app.ts';
@@ -539,5 +539,58 @@ describe('tool API', () => {
       expect(calls[0]).toMatchObject({ mode: 'spin', outcome: 'timeout', heavy: true });
       expect(calls[1]).toMatchObject({ mode: 'boom', outcome: 'internal', heavy: false });
     });
+  });
+});
+
+describe('milestone 2B crypto modes on the real registry', () => {
+  const CRYPTO_2B = ['hash', 'token', 'password-hash', 'key-pair', 'encrypt', 'bip39', 'otp', 'password-strength'];
+  let realPool: WorkerPool;
+  beforeAll(() => {
+    realPool = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: 2 });
+  });
+  afterAll(async () => {
+    await realPool.close();
+  });
+
+  const secretModes = realRegistry
+    .apiModes()
+    .filter(({ tool, mode }) => CRYPTO_2B.includes(tool.slug) && mode.secret && mode.runsOn !== 'server');
+
+  it('finds secret modes in every 2B tool that has one', () => {
+    expect(new Set(secretModes.map(({ tool }) => tool.slug)).size).toBeGreaterThanOrEqual(6);
+  });
+
+  it.each(secretModes.map(({ tool, mode }) => [`${tool.slug}/${mode.id}`, tool, mode] as const))(
+    '%s answers with Cache-Control: no-store',
+    async (_name, tool, mode) => {
+      const body = { ...(mode.example as Record<string, unknown>) };
+      const field = mode.binary?.input;
+      if (field && body[field] instanceof Uint8Array) body[field] = Buffer.from(body[field]).toString('base64');
+      const { post } = buildApp(realPool, {}, realRegistry);
+      const res = await post(`/api/v1/${tool.slug}/${mode.id}`, body);
+      expect(res.status).toBe(200);
+      expect(res.headers.get('cache-control')).toBe('no-store');
+    },
+  );
+
+  it('keeps the password and the error message out of the log lines of a failing password-hash call', async () => {
+    const PASSWORD = 'SENTINEL-PASSWORD-9f3a';
+    const { post, lines } = buildApp(realPool, {}, realRegistry);
+    const res = await post('/api/v1/password-hash/verify', { password: PASSWORD, hash: 'not-a-bcrypt-hash' });
+    expect(res.status).toBe(422);
+    const problem = (await res.json()) as Problem;
+    expect(problem.detail.length).toBeGreaterThan(0);
+    const logged = lines.join('');
+    expect(logged).toContain('password-hash');
+    expect(logged).not.toContain(PASSWORD);
+    expect(logged).not.toContain(problem.detail);
+  });
+
+  it('answers a bcrypt hash with an excessive cost as 422 cost-too-high', async () => {
+    const { post } = buildApp(realPool, {}, realRegistry);
+    const hash = `$2b$31$${'a'.repeat(53)}`;
+    const res = await post('/api/v1/password-hash/verify', { password: 'x', hash });
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as Problem).code).toBe('cost-too-high');
   });
 });

@@ -16,3 +16,44 @@ describe('shipped tool manifests', () => {
     expect(text).not.toMatch(SURFACE_SPECIFIC);
   });
 });
+
+// A schema's top-level field names. Object schemas carry `entries`; unions and variants carry `options`, whose fields
+// all count so that a credential in any branch is seen.
+function fieldNames(schema: unknown): string[] {
+  const node = schema as { entries?: Record<string, unknown>; options?: unknown[] };
+  if (node.entries) return Object.keys(node.entries);
+  if (node.options) return node.options.flatMap(fieldNames);
+  return [];
+}
+
+const SECRET_INPUT_FIELDS = ['password', 'passphrase', 'key', 'secret', 'mnemonic'];
+const SECRET_OUTPUT_FIELDS = ['privateKey', 'token', 'secret', 'mnemonic'];
+
+describe('the secret rule for crypto modes', () => {
+  const modes = registry.tools
+    .filter((tool) => tool.category === 'crypto')
+    .flatMap((tool) => tool.modes.map((mode) => ({ label: `${tool.slug}/${mode.id}`, mode })));
+
+  it('covers the crypto category', () => {
+    expect(modes.length).toBeGreaterThan(15);
+  });
+
+  it.each(modes.map(({ label, mode }) => [label, mode] as const))(
+    '%s is secret when it takes or returns a credential',
+    (_label, mode) => {
+      const credentials = [
+        ...fieldNames(mode.input).filter((name) => SECRET_INPUT_FIELDS.includes(name)),
+        ...fieldNames(mode.output).filter((name) => SECRET_OUTPUT_FIELDS.includes(name)),
+      ];
+      if (credentials.length > 0) expect(mode.secret, `credential fields: ${credentials.join(', ')}`).toBe(true);
+    },
+  );
+
+  it.each(modes.filter(({ mode }) => mode.secret).map(({ label, mode }) => [label, mode] as const))(
+    '%s declares no urlFields or persistFields',
+    (_label, mode) => {
+      expect(mode.urlFields ?? []).toEqual([]);
+      expect(mode.persistFields ?? []).toEqual([]);
+    },
+  );
+});

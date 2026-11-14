@@ -41,3 +41,21 @@ test('every legacy slug that milestone 2A took over is no longer pending', () =>
   ];
   for (const slug of taken) expect(PENDING_LEGACY_SLUGS).not.toContain(slug);
 });
+
+test('every legacy slug that milestone 2B took over is no longer pending, and resolves', () => {
+  const taken = [
+    'hash-text',
+    'hmac-generator',
+    'bcrypt',
+    'rsa-key-pair-generator',
+    'encryption',
+    'otp-generator',
+    'bip39-generator',
+    'token-generator',
+    'password-strength-analyser',
+  ];
+  for (const slug of taken) {
+    expect(PENDING_LEGACY_SLUGS).not.toContain(slug);
+    expect(resolves(slug)).toBe(true);
+  }
+});

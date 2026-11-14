@@ -1,7 +1,9 @@
 import { ToolError } from '@tooly/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { registry as realRegistry } from '@tooly/tools';
 import { createWorkerPool, type WorkerPool } from '../worker/pool.ts';
 import { FIXTURE_REGISTRY_MODULE } from './fixtures/module.ts';
+import { buildApp } from './helpers.ts';
 
 let pool: WorkerPool;
 const never = new AbortController().signal;
@@ -119,5 +121,42 @@ describe('worker pool', () => {
         await single.close();
       }
     }, 40_000);
+  });
+});
+
+describe('bcrypt on the real registry', () => {
+  let real: WorkerPool;
+  beforeAll(() => {
+    real = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: 2 });
+  });
+  afterAll(async () => {
+    await real.close();
+  });
+
+  it('keeps the health route responsive while two cost-14 hashes run', async () => {
+    const { request } = buildApp(real, {}, realRegistry);
+    const run = () =>
+      real.run('password-hash', 'hash', { password: 'correct horse', cost: 14 }, AbortSignal.timeout(60_000));
+    const hashes = [run(), run()];
+    // Let both hashes reach their threads before the probe, so the probe measures a busy pool.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const started = performance.now();
+    const res = await request('/healthz');
+    const elapsed = performance.now() - started;
+    expect(res.status).toBe(200);
+    expect(elapsed).toBeLessThan(200);
+    await Promise.all(hashes);
+  }, 30_000);
+
+  it('refuses a verify with cost 31 quickly, as cost-too-high', async () => {
+    const hash = `$2b$31$${'a'.repeat(53)}`;
+    const started = performance.now();
+    const error = await real
+      .run('password-hash', 'verify', { password: 'x', hash }, AbortSignal.timeout(10_000))
+      .catch((e: unknown) => e);
+    const elapsed = performance.now() - started;
+    expect(error).toBeInstanceOf(ToolError);
+    expect(error).toMatchObject({ code: 'cost-too-high' });
+    expect(elapsed).toBeLessThan(200);
   });
 });

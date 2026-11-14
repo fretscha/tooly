@@ -146,7 +146,10 @@ the process. The request id is returned in the `X-Request-Id` header so a report
 
 ## Secret modes
 
-A mode marked `secret: true` handles values such as signing keys (today: JWT signing). The platform then guarantees:
+A mode marked `secret: true` handles credentials such as signing keys, passphrases, passwords, one-time-password secrets
+and recovery phrases. A manifest test (`packages/tools/src/manifests.test.ts`) fails when a mode of the `crypto`
+category takes a `password`, `passphrase`, `key`, `secret` or `mnemonic`, or returns a `privateKey`, `token`, `secret`
+or `mnemonic`, without being marked. The platform then guarantees:
 
 - Responses carry `Cache-Control: no-store` (also on errors).
 - The mode cannot declare `urlFields` or `persistFields`; registry validation rejects a manifest that tries. So its
@@ -154,7 +157,30 @@ A mode marked `secret: true` handles values such as signing keys (today: JWT sig
 - The web UI does not restore such a mode from storage or the URL.
 - Log lines for failures drop the error message.
 
-### Encrypt and decrypt: the `TLY1` format
+## Crypto tools
+
+The eight crypto tools (`hash`, `token`, `password-hash`, `key-pair`, `encrypt`, `bip39`, `otp`, `password-strength`)
+follow the rules of secret modes above and these:
+
+- **Where each runs.** Every mode runs in the Web Worker of the page, so a password, passphrase, key or phrase you
+  type is not sent anywhere. The heavy modes (hashing, bcrypt, RSA key generation, AES with PBKDF2) also run in the
+  server's worker pool when called through the HTTP API, and in the `tooly` process when called through the CLI.
+- **Where randomness comes from.** Salts, IVs, tokens, OTP secrets and mnemonic entropy come from the injected
+  `randomBytes`, which is `crypto.getRandomValues` of the environment (the page's worker, the server's threads or the
+  CLI's Node). RSA key generation is the one exception: it calls WebCrypto `generateKey` itself. Tests replace the
+  source with a seeded generator that is never used outside tests. Nothing uses `Math.random()`.
+- **No code of our own for primitives.** Hashes, HMAC, AES, PBKDF2 and RSA are WebCrypto calls; the rest come from
+  maintained libraries (`@noble/hashes`, `@scure/bip39`, `otpauth`, `bcryptjs`, `@zxcvbn-ts/*`). The tools are glue:
+  encoding, framing and validation. No WebAssembly is used, so the CSP needs no `wasm-unsafe-eval`.
+- **API and CLI calls hand the secret over.** A call to `/api/v1/password-hash/hash`, `/api/v1/encrypt/encrypt` or any
+  other mode sends the password, passphrase or key to the server; the response carries it back (a generated private
+  key, token or mnemonic) with `Cache-Control: no-store`. With the CLI, an argument is stored in the shell history and
+  visible in the process list of the machine. Use the web UI when a value must not leave your machine or your history.
+  The server does not log request bodies, and for a failing secret mode it logs no error message at all.
+- **Limits.** bcrypt costs above 14 are refused (also inside a hash being verified, before any work), a password is at
+  most 72 bytes, a passphrase at most 1,024 characters. These bound the work one call can cause.
+
+### Encrypt and decrypt: the `TLY1` format and the legacy reader
 
 The `encrypt` tool writes one Base64 string (standard alphabet, padded) with this layout:
 
@@ -166,8 +192,9 @@ salt and iv = 16 and 12 random bytes from the injected source, in that order
 ```
 
 All of it is WebCrypto; the iteration count is a constant that no input can change. Decrypt also reads the OpenSSL
-`Salted__` format (`salt` 8 bytes, AES-256-CBC with PKCS#7, key and IV from MD5 as `openssl enc -md md5` derives them)
-and reports which format it read. That format is read-only and unauthenticated. Any failure after the header was
+`Salted__` format (salt 8 bytes, AES-256-CBC with PKCS#7, key and IV from MD5 as `openssl enc -aes-256-cbc -md md5 -a`
+derives and writes them) and reports which format it read. The input must be Base64 (`-a`). Current OpenSSL defaults to
+`-md sha256`, whose output this tool cannot read. That format is read-only and unauthenticated. Any failure after the header was
 recognised (wrong passphrase, changed bytes, bad padding, text that is not UTF-8) is the same `decrypt-failed` error, so
 the answer does not tell an attacker which part was wrong.
 

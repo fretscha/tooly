@@ -1,5 +1,8 @@
 import { createHmac } from 'node:crypto';
+import { registry } from '@tooly/tools';
+import { outputText } from '../drivers.ts';
 import { expect, test, type Page } from '../fixtures.ts';
+import { driverFor } from '../formDriver.ts';
 import { findLeaks } from '../support/leaks.ts';
 
 const KEY = 'SENTINEL-KEY-e2e';
@@ -13,11 +16,11 @@ function signedToken(): string {
 }
 
 /**
- * What the product puts in the query string per tab: the first mode (Decode) writes nothing, the other modes write
- * "?mode=<id>" so that they can be linked to, and secret modes (Sign) write nothing at all. The mode id is not secret;
- * any other parameter (a key, a payload, a token) would be a leak, so the names are compared exactly.
+ * What the product puts in the query string per tab: the first mode (Decode) writes nothing, and the secret modes (Verify,
+ * Sign) write nothing at all, since a link to them could carry no value and the mode id alone is not worth a history
+ * entry. Any parameter (a key, a payload, a token) would be a leak, so the names are compared exactly.
  */
-const EXPECTED_QUERY_KEYS: Record<string, string[]> = { Decode: [], Verify: ['mode'], Sign: [] };
+const EXPECTED_QUERY_KEYS: Record<string, string[]> = { Decode: [], Verify: [], Sign: [] };
 const queryKeys = (url: string): string[] => [...new URL(url).searchParams.keys()];
 
 /**
@@ -75,13 +78,72 @@ test.describe('secrets never leave the page', () => {
     await page.getByLabel('Key or secret', { exact: true }).fill(KEY);
     await expect(page.getByRole('listitem').filter({ hasText: 'Signature valid' })).toBeVisible();
 
-    expect(queryKeys(page.url()), 'only the non-secret mode parameter may be in the URL').toEqual(['mode']);
+    expect(queryKeys(page.url()), 'a secret mode writes nothing to the URL').toEqual([]);
     expect(await findLeaks(page, [KEY, PAYLOAD, token])).toEqual([]);
     await walkTabs(page, ['Sign', 'Decode', 'Verify'], [KEY, PAYLOAD, token], historyLength);
 
     await page.reload();
     await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
+    // Verifying leaves nothing in the URL either, so a reload opens the first tab; go back to the verify form.
+    await page.getByRole('tab', { name: 'Verify', exact: true }).click();
     await expect(page.getByLabel('Key or secret', { exact: true })).toHaveValue('');
     await expect(page.getByLabel('Token', { exact: true })).toHaveValue('');
   });
+});
+
+/**
+ * The 2B crypto modes whose credential is typed into the page. `needles` are the typed values; the example of the mode
+ * supplies every other field. Marker values are valid for their field so that the mode really runs.
+ */
+const MARKER = 'SENTINEL-2B-e2e-marker';
+const MNEMONIC = 'letter advice cage absurd amount doctor acoustic avoid letter advice cage above';
+const CRYPTO_CASES = [
+  { slug: 'hash', mode: 'hmac', fields: { key: MARKER }, needles: [MARKER] },
+  { slug: 'password-hash', mode: 'hash', fields: { password: MARKER, cost: 4 }, needles: [MARKER] },
+  { slug: 'encrypt', mode: 'encrypt', fields: { passphrase: MARKER, text: 'SENTINEL-2B-text' }, needles: [MARKER] },
+  // Base32 alphabet only, so the secret is accepted and the codes are computed.
+  { slug: 'otp', mode: 'generate', fields: { secret: 'SENTINELMARKERKEYE2E' }, needles: ['SENTINELMARKERKEYE2E'] },
+  {
+    slug: 'bip39',
+    mode: 'to-entropy',
+    // A valid phrase other than the manifest example, which the page prints in its API sample.
+    fields: { mnemonic: MNEMONIC },
+    needles: [MNEMONIC],
+  },
+  { slug: 'password-strength', mode: 'analyse', fields: { password: MARKER }, needles: [MARKER] },
+];
+
+test.describe('milestone 2B crypto tools keep their secrets out of the page state', () => {
+  for (const { slug, mode: modeId, fields, needles } of CRYPTO_CASES) {
+    test(`${slug}/${modeId}: typed credentials reach neither the URL, storage, history nor the DOM`, async ({
+      page,
+      site,
+    }) => {
+      const tool = registry.getTool(slug);
+      const mode = tool?.modes.find((entry) => entry.id === modeId);
+      expect(mode, `${slug}/${modeId} exists`).toBeDefined();
+      if (!tool || !mode) return;
+      await site.gotoTool(slug, { mode: modeId });
+      const historyLength = await page.evaluate(() => history.length);
+
+      const example = { ...(mode.example as Record<string, unknown>), ...fields };
+      const output = await driverFor(tool)?.({ page, mode, example });
+      expect(output, `driver for ${slug}`).toBeDefined();
+      await expect
+        .poll(async () => (await outputText((output ?? page.locator('body')).first())).trim(), { timeout: 30_000 })
+        .not.toBe('');
+
+      for (const needle of needles) expect(page.url()).not.toContain(encodeURIComponent(needle));
+      expect(
+        queryKeys(page.url()).filter((key) => key !== 'mode'),
+        'only the mode id may be in the URL',
+      ).toEqual([]);
+      expect(await findLeaks(page, needles)).toEqual([]);
+      expect(await page.evaluate(() => history.length), 'history entries').toBe(historyLength);
+
+      await page.reload();
+      await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
+      expect(await findLeaks(page, needles), 'leaks after a reload').toEqual([]);
+    });
+  }
 });

@@ -20,20 +20,42 @@ pnpm build
 
 ## Tools
 
-| Tool           | Slug          | Modes                                                                                          | Runs                                  |
-| -------------- | ------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------- |
-| Codec          | `codec`       | encode, decode (Base64, Base64URL, URL, HTML entities, binary, Unicode escapes, NATO alphabet) | browser                               |
-| Diff           | `diff`        | text, json                                                                                     | browser                               |
-| DNS lookup     | `dns-lookup`  | lookup                                                                                         | server, only with `SERVER_TOOLS=true` |
-| File to Base64 | `file-base64` | encode, decode                                                                                 | browser                               |
-| Format Studio  | `format`      | convert (JSON, YAML, TOML, XML; CSV as output), validate                                       | browser                               |
-| ID generator   | `id`          | generate (UUID v1/v4/v5/v6/v7, ULID, nanoid), inspect                                          | browser                               |
-| JWT            | `jwt`         | decode, verify, sign                                                                           | browser                               |
-| SQL formatter  | `sql-format`  | format                                                                                         | browser                               |
+| Tool                      | Slug                | Modes                                                                                          | Runs                                  |
+| ------------------------- | ------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------- |
+| BIP39 mnemonics           | `bip39`             | generate, from-entropy, to-entropy (ten word lists, 12 to 24 words)                            | browser                               |
+| Codec                     | `codec`             | encode, decode (Base64, Base64URL, URL, HTML entities, binary, Unicode escapes, NATO alphabet) | browser                               |
+| Diff                      | `diff`              | text, json                                                                                     | browser                               |
+| DNS lookup                | `dns-lookup`        | lookup                                                                                         | server, only with `SERVER_TOOLS=true` |
+| Encrypt and decrypt (AES) | `encrypt`           | encrypt, decrypt (AES-256-GCM with a passphrase; decrypt also reads OpenSSL `Salted__`)        | browser                               |
+| File to Base64            | `file-base64`       | encode, decode                                                                                 | browser                               |
+| Format Studio             | `format`            | convert (JSON, YAML, TOML, XML; CSV as output), validate                                       | browser                               |
+| Hash and HMAC             | `hash`              | digest, hmac (MD5, SHA-1, SHA-2, SHA-3, RIPEMD-160)                                            | browser                               |
+| ID generator              | `id`                | generate (UUID v1/v4/v5/v6/v7, ULID, nanoid), inspect                                          | browser                               |
+| JWT                       | `jwt`               | decode, verify, sign                                                                           | browser                               |
+| One-time passwords        | `otp`               | generate, verify, new-secret (TOTP, RFC 6238)                                                  | browser                               |
+| Password hashing (bcrypt) | `password-hash`     | hash, verify                                                                                   | browser                               |
+| Password strength         | `password-strength` | analyse                                                                                        | browser                               |
+| RSA key pair generator    | `key-pair`          | generate (RSA 2048, 3072, 4096; PEM)                                                           | browser                               |
+| SQL formatter             | `sql-format`        | format                                                                                         | browser                               |
+| Token generator           | `token`             | generate                                                                                       | browser                               |
 
 The URLs of the old it-tools slugs that these tools replace (`json-prettify`, `text-diff`, `sql-prettify`, ...) redirect
 to the right tool and mode. Tools that are still to come are listed in `PENDING_LEGACY_SLUGS`
 (`packages/tools/src/legacySlugs.ts`).
+
+### Old URLs of the crypto tools
+
+| Old URL                       | Opens                         |
+| ----------------------------- | ----------------------------- |
+| `/hash-text`                  | `/hash`, digest               |
+| `/hmac-generator`             | `/hash`, hmac                 |
+| `/bcrypt`                     | `/password-hash`, hash        |
+| `/rsa-key-pair-generator`     | `/key-pair`, generate         |
+| `/encryption`                 | `/encrypt`, encrypt           |
+| `/otp-generator`              | `/otp`, generate              |
+| `/bip39-generator`            | `/bip39`, generate            |
+| `/token-generator`            | `/token`, generate            |
+| `/password-strength-analyser` | `/password-strength`, analyse |
 
 ### Browser support
 
@@ -73,13 +95,15 @@ tools and the HTTP API do not depend on the browser.
   device; the usual timeout error appears and you try again.
 - **Encrypt and decrypt (AES):** text is encrypted with a passphrase as `TLY1` (AES-256-GCM, key from PBKDF2-HMAC-SHA256
   with 600,000 iterations, a fresh random salt and IV per call, so the same input never gives the same ciphertext) and
-  written as one Base64 string. Decrypt reads `TLY1` and, read-only, the OpenSSL format (`openssl enc -aes-256-cbc -md
-md5`, header `Salted__`). The OpenSSL format has no authentication, so a wrong passphrase is not always detected:
-  about one in 256 wrong passphrases passes the padding check and is then refused only if the result is not valid
-  UTF-8. Text is at most 1,000,000 characters, a ciphertext at most 4,100,000 characters, a passphrase 1 to 1,024
-  characters; line breaks and spaces in a pasted ciphertext are ignored. Wrong passphrase, changed ciphertext and
-  non-text content all give the same `decrypt-failed` error. The legacy tool's TripleDES, RC4 and Rabbit ciphers are not
-  offered, and the passphrase is never stored or put in the URL.
+  written as one Base64 string. Decrypt reads `TLY1` and, read-only, the OpenSSL format with the header `Salted__`:
+  AES-256-CBC with the key derived by MD5, as `openssl enc -aes-256-cbc -md md5 -a` writes it. The input must be Base64
+  (`-a`); binary files are not read. Current OpenSSL defaults to `-md sha256`, whose output this tool cannot read. The
+  OpenSSL format has no authentication, so a wrong passphrase is not always detected: about one in 256 wrong
+  passphrases passes the padding check and is then refused only if the result is not valid UTF-8. Text is at most
+  1,000,000 characters, a ciphertext at most 4,100,000 characters, a passphrase 1 to 1,024 characters; line breaks and
+  spaces in a pasted ciphertext are ignored. Wrong passphrase, changed ciphertext and non-text content all give the
+  same `decrypt-failed` error. The legacy tool's TripleDES, RC4 and Rabbit ciphers are not offered, and the passphrase
+  is never stored or put in the URL.
 - **Password strength:** at most 256 characters (the zxcvbn-ts limit is set to the same number). The warning and the
   suggestions are the library's English texts in both languages. The crack time assumes an attacker with the stored
   hashes who tries 10,000 guesses per second; a fast hash would be cracked much sooner. The English dictionaries add

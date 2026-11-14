@@ -13,7 +13,7 @@ own plan file, written when the batch before it is merged.
 | Batch | Plan file | Contents | Status |
 |---|---|---|---|
 | 2A | `2026-11-13-tooly-milestone-2a-foundations-data-encode.md` | Milestone 1 carry-overs, the generic form UI, Data formats, Encode | done |
-| 2B | (to write) | Crypto | — |
+| 2B | `2026-11-14-tooly-milestone-2b-crypto.md` | Crypto | done |
 | 2C | (to write) | Network, Text | — |
 | 2D | (to write) | Time, Numbers, Validate | — |
 | 2E | (to write) | Web, DevOps, parity close-out | — |
@@ -49,17 +49,17 @@ was unreachable from the planning machine). 2A Task 1 records them; please check
 | Tool | Modes | Old slugs | Library candidates |
 |---|---|---|---|
 | `hash` | digest, hmac | hash-text, hmac-generator | @noble/hashes (MIT) |
-| `password-hash` | hash, verify (bcrypt) | bcrypt | hash-wasm (MIT) |
-| `key-pair` | generate (RSA) | rsa-key-pair-generator | WebCrypto, no package |
+| `password-hash` | hash, verify (bcrypt) | bcrypt | bcryptjs (BSD-3-Clause; hash-wasm needs WebAssembly, which the CSP forbids) |
+| `key-pair` | generate (RSA 2048, 3072, 4096) | rsa-key-pair-generator | WebCrypto, no package |
 | `encrypt` | encrypt, decrypt (AES) | encryption | WebCrypto, no package |
-| `otp` | generate, verify (TOTP) | otp-generator | otpauth (MIT) |
+| `otp` | generate, verify, new-secret (TOTP) | otp-generator | otpauth (MIT) |
 | `bip39` | generate, to-entropy, from-entropy | bip39-generator | @scure/bip39 (MIT) |
 | `token` | generate | token-generator | — |
-| `password-strength` | analyse | password-strength-analyser | @zxcvbn-ts/core (MIT) |
+| `password-strength` | analyse | password-strength-analyser | @zxcvbn-ts/core, language-common, language-en (MIT) |
 
-Open decision for 2B: the old `encryption` tool also offered TripleDES, RC4 and Rabbit. Proposal: AES only, plus a
-decrypt mode that reads the OpenSSL "Salted__" passphrase format so old AES outputs still decrypt. The three legacy
-ciphers are dropped as insecure.
+Decision for 2B: the `encrypt` tool offers AES only. Decrypt also reads the OpenSSL `Salted__` passphrase format
+(AES-256-CBC, MD5 key derivation, Base64 input), so old AES outputs still decrypt. The legacy tool's TripleDES, RC4 and
+Rabbit ciphers are dropped as insecure.
 
 ### 2C: Network, Text
 

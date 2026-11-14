@@ -68,6 +68,8 @@ const GERMAN_ALIASES = [
     ],
   },
   { alias: 'text-diff', tool: 'diff', mode: 'text', controls: [] },
+  { alias: 'bcrypt', tool: 'password-hash', mode: 'hash', controls: [] },
+  { alias: 'encryption', tool: 'encrypt', mode: 'encrypt', controls: [] },
 ];
 
 test.describe('German legacy alias URLs', () => {

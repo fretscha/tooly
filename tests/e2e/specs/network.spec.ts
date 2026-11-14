@@ -56,6 +56,35 @@ test.describe('server tools switched off', () => {
   });
 });
 
+test.describe('milestone 2B tools with server tools switched off', () => {
+  test.skip(({ site }) => site.kind !== 'subpath', 'SERVER_TOOLS is only off in the subpath project');
+
+  const CRYPTO_2B = ['hash', 'token', 'password-hash', 'key-pair', 'encrypt', 'bip39', 'otp', 'password-strength'];
+  for (const slug of CRYPTO_2B) {
+    test(`${slug} runs without a single request to the tool API`, async ({ page, site, requests }) => {
+      const tool = registry.getTool(slug);
+      expect(tool, `${slug} is registered`).toBeDefined();
+      for (const mode of tool?.modes ?? []) {
+        await site.gotoTool(slug, { mode: mode.id });
+        const output = await driverFor({ slug })?.({
+          page,
+          mode,
+          example: mode.example as Record<string, unknown>,
+        });
+        expect(output, `driver for ${slug}/${mode.id}`).toBeDefined();
+        await expect
+          .poll(async () => (await outputText((output ?? page.locator('body')).first())).trim(), { timeout: 30_000 })
+          .not.toBe('');
+      }
+      const toolApi = requests().filter(
+        (request) =>
+          request.method !== 'GET' || /^\/(api|internal)(\/|$)/.test(request.pathname.slice(site.basePath.length)),
+      );
+      expect(toolApi.map((r) => `${r.method} ${r.url}`)).toEqual([]);
+    });
+  }
+});
+
 test.describe('server tools switched on', () => {
   test.skip(({ site }) => site.kind !== 'root', 'SERVER_TOOLS is on in the root project');
 
