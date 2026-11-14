@@ -16,7 +16,7 @@ export interface TotpDeps {
   randomBytes(length: number): Uint8Array;
 }
 
-const BASE32 = /^[A-Z2-7]+$/;
+const BASE32 = /^[A-Za-z2-7]+$/;
 const SECRET_BYTES = 20;
 
 /**
@@ -24,8 +24,9 @@ const SECRET_BYTES = 20;
  * checked here, not by the library, so that the error never quotes the secret.
  */
 function readSecret(text: string): Secret {
-  const cleaned = text.replaceAll(/[\s=]/g, '').toUpperCase();
-  const secret = BASE32.test(cleaned) ? Secret.fromBase32(cleaned) : undefined;
+  const stripped = text.replaceAll(/[\s=]/g, '');
+  // Checked before case folding: toUpperCase turns 'ß' into 'SS' and 'ſ' into 'S', which would pass as base32.
+  const secret = BASE32.test(stripped) ? Secret.fromBase32(stripped.toUpperCase()) : undefined;
   if (secret === undefined || secret.bytes.length === 0) {
     throw new ToolError('invalid-secret', 'The secret must be base32 text (letters A to Z and digits 2 to 7).', {
       field: 'secret',

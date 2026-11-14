@@ -10,6 +10,7 @@
   import { failure } from '../../lib/runResult.ts';
   import { getToolEnv } from '../../lib/toolContext.ts';
   import { createToolRun } from '../../lib/toolRun.svelte.ts';
+  import { createWallClock } from './wallClock.svelte.ts';
   import ParamFields from './ParamFields.svelte';
   import { findMode, modeInput, type OtpParams } from './params.ts';
 
@@ -27,12 +28,17 @@
     current: string;
     next: string;
     remainingSeconds: number;
+    /** When the run was asked for; the time left is counted from here. */
+    startedAt: number;
   }
 
   // The codes live in this component's memory only; the mode runs in the worker and nothing is written anywhere.
-  const run = createToolRun((input: Record<string, unknown>) =>
-    mode ? runMode(otpSpec, mode, input) : Promise.resolve(failure('internal', 'missing mode')),
-  );
+  const run = createToolRun(async (input: Record<string, unknown>) => {
+    if (!mode) return failure('internal', 'missing mode');
+    const startedAt = Date.now();
+    const result = await runMode(otpSpec, mode, input);
+    return result.ok ? { ...result, output: { ...(result.output as object), startedAt } } : result;
+  });
   const input = $derived(modeInput(params));
   $effect(() => {
     if (input === undefined) run.reset();
@@ -41,20 +47,12 @@
 
   const codes = $derived(run.error ? undefined : (run.output as Codes | undefined));
 
-  // The time left is counted down here from the last result instead of asking the worker every second. The timer
-  // starts afresh with each result, so the first tick is a full second after the result and the count stays true.
-  let elapsed = $state(0);
-  $effect(() => {
-    if (codes === undefined) return;
-    elapsed = 0;
-    const timer = setInterval(() => {
-      elapsed += 1;
-    }, 1000);
-    return () => {
-      clearInterval(timer);
-    };
-  });
-  const remaining = $derived(codes === undefined ? 0 : Math.max(0, codes.remainingSeconds - elapsed));
+  // The time left is computed from the clock and the result's start time, not by counting ticks: a throttled
+  // background tab delivers few ticks, and the display must still be right when it comes back.
+  const clock = createWallClock(() => codes !== undefined);
+  const remaining = $derived(
+    codes === undefined ? 0 : Math.max(0, codes.remainingSeconds - Math.floor((clock.now - codes.startedAt) / 1000)),
+  );
 
   // The only run between input changes: when the period rolls over. A failed run is not retried in a loop.
   $effect(() => {

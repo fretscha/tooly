@@ -57,18 +57,21 @@ describe('totpCodes', () => {
     expect(totpCodes(p(S256.replaceAll('=', ''), 'sha256', 8), at(59)).current).toBe('46119246');
   });
 
-  it.each(['', '1', 'GEZD!', 'ÄÖ', 'A', '   '])('%j is not a secret', (secret) => {
-    const error = (() => {
-      try {
-        totpCodes(p(secret), at(59));
-      } catch (e) {
-        return e as Error;
-      }
-    })();
-    expect(error).toMatchObject({ code: 'invalid-secret', field: 'secret' });
-    // A one-character secret cannot be told apart from the letters of the fixed message.
-    if (secret.trim().length > 1) expect(error?.message).not.toContain(secret.trim());
-  });
+  it.each(['', '1', 'GEZD!', 'ÄÖ', 'A', '   ', 'ß', 'ſ', 'ı', 'ﬀ', 'GEZDGNBVGY3TQOJſ', 'GEZDGNBVGY3TQOJı'])(
+    '%j is not a secret',
+    (secret) => {
+      const error = (() => {
+        try {
+          totpCodes(p(secret), at(59));
+        } catch (e) {
+          return e as Error;
+        }
+      })();
+      expect(error).toMatchObject({ code: 'invalid-secret', field: 'secret' });
+      // A one-character secret cannot be told apart from the letters of the fixed message.
+      if (secret.trim().length > 1) expect(error?.message).not.toContain(secret.trim());
+    },
+  );
 });
 
 describe('verifyTotp', () => {

@@ -1,8 +1,16 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { runMode } from '../../lib/runMode.ts';
 import { toolContextEntries } from '../../lib/toolContext.ts';
 import { uiProps } from '../testSupport.ts';
 import UI from './UI.svelte';
+
+// Wraps the real run helper so the tests can count how often a view asks the worker for a result.
+vi.mock('../../lib/runMode.ts', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../lib/runMode.ts')>();
+  return { ...original, runMode: vi.fn(original.runMode) };
+});
+const runsOf = (id: string) => vi.mocked(runMode).mock.calls.filter(([, mode]) => mode.id === id).length;
 
 // RFC 6238 secret ("12345678901234567890"); at 59 s: 287082, previous 755224, next 359152.
 const SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
@@ -21,7 +29,9 @@ const secretField = () => screen.getByLabelText('Secret', { exact: true });
 const codeOf = (name: string) => screen.getByRole('region', { name }).querySelector('[data-code]')?.textContent;
 
 beforeEach(() => {
+  vi.mocked(runMode).mockClear();
   localStorage.clear();
+  sessionStorage.clear();
   history.replaceState(null, '', '/otp');
 });
 
@@ -76,16 +86,55 @@ describe('OTP generate view', () => {
     expect(screen.getByText('25 s')).toBeTruthy();
   });
 
-  it('does not run the mode again while the period lasts', async () => {
-    at(29);
-    const { container } = render(UI, { props: uiProps('otp'), context: toolContextEntries() });
+  it('runs the mode once per input and once more at the rollover, not on every tick', async () => {
+    at(9);
+    render(UI, { props: uiProps('otp'), context: toolContextEntries() });
     await fireEvent.input(secretField(), { target: { value: SECRET } });
     await settle();
-    const before = container.querySelector('[data-code]');
+    expect(runsOf('generate')).toBe(1);
     await settle(10_000);
-    // The same DOM node survives: the mode did not re-render the codes.
-    expect(container.querySelector('[data-code]')).toBe(before);
-    expect(screen.getByText(/^\d+ s$/).textContent).not.toBe('1 s');
+    expect(runsOf('generate')).toBe(1);
+    // The period ends at 30 s; the clock is at about 19.4 s.
+    await settle(11_000);
+    expect(runsOf('generate')).toBe(2);
+    expect(codeOf('Current')).toBe('287082');
+  });
+
+  it('measures the time left on the clock, not by counting ticks (throttled timers)', async () => {
+    at(9);
+    render(UI, { props: uiProps('otp'), context: toolContextEntries() });
+    await fireEvent.input(secretField(), { target: { value: SECRET } });
+    await settle();
+    expect(screen.getByText('21 s')).toBeTruthy();
+    // A background tab: the clock moves by 10 s but only one timer callback arrives.
+    vi.setSystemTime(Date.now() + 9_000);
+    await settle(1000);
+    expect(screen.getByText('11 s')).toBeTruthy();
+    expect(runsOf('generate')).toBe(1);
+  });
+
+  it('re-runs once when a single late tick lands after the period ended', async () => {
+    at(9);
+    render(UI, { props: uiProps('otp'), context: toolContextEntries() });
+    await fireEvent.input(secretField(), { target: { value: SECRET } });
+    await settle();
+    expect(codeOf('Current')).toBe('755224');
+    vi.setSystemTime(40_000);
+    await settle(1000);
+    expect(runsOf('generate')).toBe(2);
+    expect(codeOf('Current')).toBe('287082');
+  });
+
+  it('re-runs at once when the page becomes visible again after the period ended', async () => {
+    at(9);
+    render(UI, { props: uiProps('otp'), context: toolContextEntries() });
+    await fireEvent.input(secretField(), { target: { value: SECRET } });
+    await settle();
+    vi.setSystemTime(40_000);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle(50);
+    expect(runsOf('generate')).toBe(2);
+    expect(codeOf('Current')).toBe('287082');
   });
 
   it('stops its timer when the view is destroyed', async () => {
@@ -144,6 +193,18 @@ describe('OTP verify view', () => {
     expect(screen.getByText('Not valid')).toBeTruthy();
   });
 
+  it('drops a verdict when its period has ended and computes it again', async () => {
+    at(9);
+    render(UI, { props: uiProps('otp', 'mode=verify'), context: toolContextEntries() });
+    // 755224 is the code of the period 0 to 30 s; with a tolerance of 0 it is valid only in that period.
+    await verify('755224', '0');
+    expect(screen.getByText('Valid (this period)')).toBeTruthy();
+    vi.setSystemTime(40_000);
+    await settle(1000);
+    expect(screen.getByText('Not valid')).toBeTruthy();
+    expect(screen.queryByText('Valid (this period)')).toBeNull();
+  });
+
   it('keeps the secret when switching between the tabs', async () => {
     at(59);
     render(UI, { props: uiProps('otp'), context: toolContextEntries() });
@@ -172,8 +233,8 @@ describe('OTP secrecy', () => {
     expect(screen.getByText('Valid (this period)')).toBeTruthy();
 
     const secrets = [own, ...shown];
-    const stored = Object.keys(localStorage)
-      .map((key) => `${key}=${localStorage.getItem(key) ?? ''}`)
+    const stored = [localStorage, sessionStorage]
+      .flatMap((storage) => Object.keys(storage).map((key) => `${key}=${storage.getItem(key) ?? ''}`))
       .join('\n');
     const attributes = [...container.querySelectorAll('*')]
       .flatMap((element) => [...element.attributes].map((a) => a.value))
