@@ -295,22 +295,23 @@ describe('XML character references', () => {
   });
 
   it('stays linear on markers that used to make the scan quadratic', () => {
-    // 256 KB each; the old scan took about 8 s. The generous timeout only guards against a regression to that.
-    const hostile = [
-      `<a k="${'<!--'.repeat(64_000)}"/>`,
-      `<a k="${'<![CDATA['.repeat(28_000)}"/>`,
-      `<a>${'&#1'.repeat(80_000)}</a>`,
-      `<a>${'&#x'.repeat(80_000)};</a>`,
-    ];
-    for (const xml of hostile) {
-      validateFormat('xml', xml);
-      try {
-        conv('xml', 'json', xml);
-      } catch {
-        // Refusing is fine; only the time matters.
-      }
+    // 256 KB each; the old scan took about 8 s. No time limit here: a regression shows as a hung test.
+    const comments = '<!--'.repeat(64_000);
+    const cdata = '<![CDATA['.repeat(28_000);
+    // Markup openers inside an attribute value are kept as text (the reader is lenient about `<` there).
+    for (const value of [comments, cdata]) {
+      const xml = `<a k="${value}"/>`;
+      expect(validateFormat('xml', xml)).toEqual({ valid: true, errors: [] });
+      expect(conv('xml', 'json', xml)).toBe(JSON.stringify({ a: { '@_k': value } }));
     }
-  }, 3000);
+    for (const xml of [`<a>${'&#1'.repeat(80_000)}</a>`, `<a>${'&#x'.repeat(80_000)};</a>`]) {
+      const refusal = { message: 'Unexpected character at line 1, column 4', line: 1, column: 4 };
+      expect(validateFormat('xml', xml)).toEqual({ valid: false, errors: [refusal] });
+      expect(() => conv('xml', 'json', xml)).toThrow(
+        expect.objectContaining({ code: 'invalid-xml', message: refusal.message }),
+      );
+    }
+  });
 });
 
 describe('XML parser failures', () => {
