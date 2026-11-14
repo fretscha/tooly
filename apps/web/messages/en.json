@@ -296,5 +296,14 @@
   "tool_token_field_lowercase": "Lowercase letters (a-z)",
   "tool_token_field_numbers": "Digits (0-9)",
   "tool_token_field_symbols": "Symbols (!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~)",
-  "tool_token_out_token": "Token"
+  "tool_token_out_token": "Token",
+  "tool_password_hash_name": "Password hashing (bcrypt)",
+  "tool_password_hash_description": "Hash a password with bcrypt or check a password against a bcrypt hash. Passwords are used as UTF-8, at most 72 bytes.",
+  "tool_password_hash_mode_hash": "Hash",
+  "tool_password_hash_mode_verify": "Verify",
+  "tool_password_hash_field_password": "Password",
+  "tool_password_hash_field_cost": "Cost (work factor)",
+  "tool_password_hash_field_hash": "bcrypt hash",
+  "tool_password_hash_out_hash": "Hash",
+  "tool_password_hash_out_matches": "Matches"
 }

@@ -125,6 +125,7 @@ const LIBRARIES: Record<string, string> = {
   diff: 'No newline at end of file',
   'sql-formatter': 'Parse error: Invalid SQL',
   '@noble/hashes': 'digest() was already called',
+  bcryptjs: 'Illegal number of rounds (4-31)',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

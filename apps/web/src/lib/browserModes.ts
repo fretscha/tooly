@@ -13,6 +13,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   hash: () => import('@tooly/tools/tools/hash').then((m) => m.hashTool),
   id: () => import('@tooly/tools/tools/id').then((m) => m.idTool),
   jwt: () => import('@tooly/tools/tools/jwt').then((m) => m.jwtTool),
+  'password-hash': () => import('@tooly/tools/tools/password-hash').then((m) => m.passwordHashTool),
   'sql-format': () => import('@tooly/tools/tools/sql-format').then((m) => m.sqlFormatTool),
   token: () => import('@tooly/tools/tools/token').then((m) => m.tokenTool),
 };

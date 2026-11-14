@@ -45,11 +45,20 @@ describe.each(targets.map((t) => [`${t.tool.slug}/${t.mode.id}`, t] as const))('
     }
     const json = await res.json();
     // Compare through the documented wire form: bytes as Base64, bigint as decimal strings.
-    const wire = JSON.parse(
-      JSON.stringify(expected, (_k, val: unknown) =>
-        val instanceof Uint8Array ? toBase64(val) : typeof val === 'bigint' ? val.toString() : val,
-      ),
-    ) as unknown;
+    const toWire = (value: unknown) =>
+      JSON.parse(
+        JSON.stringify(value, (_k, val: unknown) =>
+          val instanceof Uint8Array ? toBase64(val) : typeof val === 'bigint' ? val.toString() : val,
+        ),
+      ) as unknown;
+    const wire = toWire(expected);
+    // A heavy mode runs in the worker pool with real randomness, so a mode that draws random bytes (a salt) cannot be
+    // compared with a fixed-deps run: it must only answer an output its own schema accepts.
+    const again = toWire(await mode.run(v.parse(mode.input, mode.example), createFixedDeps({ seed: 2 })));
+    if (JSON.stringify(again) !== JSON.stringify(wire)) {
+      expect(v.safeParse(mode.output, json).success).toBe(true);
+      return;
+    }
     expect(json).toEqual(wire);
   });
 

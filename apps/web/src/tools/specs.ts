@@ -13,6 +13,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   hash: () => import('@tooly/tools/specs/hash').then((m) => m.hashSpec),
   id: () => import('@tooly/tools/specs/id').then((m) => m.idSpec),
   jwt: () => import('@tooly/tools/specs/jwt').then((m) => m.jwtSpec),
+  'password-hash': () => import('@tooly/tools/specs/password-hash').then((m) => m.passwordHashSpec),
   'sql-format': () => import('@tooly/tools/specs/sql-format').then((m) => m.sqlFormatSpec),
   token: () => import('@tooly/tools/specs/token').then((m) => m.tokenSpec),
 };

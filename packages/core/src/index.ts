@@ -19,3 +19,10 @@ export { SQL_DIALECTS, formatSql, type SqlDialect } from './sql/sql.ts';
 export { digestText, hmacText, type HashAlgorithm } from './hash/hash.ts';
 export { type ByteEncoding } from './crypto/encoding.ts';
 export { generateToken, type TokenInput, type TokenSource } from './token/token.ts';
+export {
+  BCRYPT_MAX_COST,
+  BCRYPT_MIN_COST,
+  hashPassword,
+  verifyPassword,
+  type PasswordSource,
+} from './password/bcrypt.ts';

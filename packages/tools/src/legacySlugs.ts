@@ -93,7 +93,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'ascii-text-drawer',
   'base-converter',
   'basic-auth-generator',
-  'bcrypt',
   'benchmark-builder',
   'bip39-generator',
   'camera-recorder',

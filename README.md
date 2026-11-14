@@ -64,6 +64,10 @@ tools and the HTTP API do not depend on the browser.
   characters) are refused with `diff-too-large`; try a coarser granularity. The text change list in the web UI shows at
   most 500 entries and says how many it left out; the unified patch next to it has every change. The JSON mode returns
   at most 1,000 changes and reports `truncated` beyond that.
+- **Password hashing (bcrypt):** the cost is 4 to 14 (a hash asking for more is refused with `cost-too-high` before any
+  work, so a hostile hash cannot keep the worker busy). A password may be at most 72 bytes in UTF-8, counted in bytes
+  rather than characters; a longer one is refused instead of being cut, because bcrypt would otherwise ignore the rest.
+  Hashes are written with the `$2b$` prefix; `$2a$`, `$2b$` and `$2y$` are accepted for verification.
 - **SQL formatter:** at most 100,000 characters, 2,000 statements (semicolons), 256 levels of parentheses or square
   brackets, 500 `CASE` words, and a total nesting budget so that many deep nests in one text are refused too. These
   checks count raw characters, so brackets, semicolons and the word `case` inside string literals or comments count
