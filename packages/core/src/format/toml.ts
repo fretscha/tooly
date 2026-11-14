@@ -5,16 +5,16 @@ import { DepthError, MAX_DEPTH, depthDiagnostic, diagnostic, inspectTree, toErro
 /**
  * Parsed TOML as the other readers return it: tables are Maps, integers beyond 2^53 are bigint, and date-times are
  * strings (offset date-times in RFC 3339, local dates and times in their TOML form), since JSON and YAML have no
- * such type, unless `keepDates` is set (TOML output), where changing a date into a string would change its type.
+ * such type, unless `keepTypes` is set (TOML output), where changing a date into a string would change its type.
  * Integer-like keys ("10") come first in a table because the library builds plain objects.
  * Known library limit: smol-toml keeps date-times as a JS Date, so fractions are cut to milliseconds (not rounded:
  * `.9996` reads as `.999`) and a time or date-time without a fraction gains `.000`; a local date is unchanged.
  * Accepted, not a goal.
  */
-function toTree(root: unknown, keepDates: boolean): unknown {
+function toTree(root: unknown, keepTypes: boolean): unknown {
   const walk = (value: unknown, depth: number): unknown => {
     if (value instanceof TomlDate) {
-      return keepDates ? value : value.toISOString();
+      return keepTypes ? value : value.toISOString();
     }
     if (value === null || typeof value !== 'object') {
       return value;
@@ -35,11 +35,18 @@ function fromTomlError(error: TomlError): Diagnostic {
   return diagnostic(error.message.split('\n')[0] ?? 'Invalid TOML', error.line, error.column);
 }
 
-/** Never throws for bad input. */
-export function readToml(text: string, keepDates = false): { value: unknown } | { error: Diagnostic } {
+/**
+ * Never throws for bad input. With `keepTypes` (TOML output) every integer is a bigint, so the numbers left are
+ * exactly the floats: the writer can then keep `1.0` a float and `1` an integer.
+ */
+export function readToml(text: string, keepTypes = false): { value: unknown } | { error: Diagnostic } {
   try {
-    const parsed: unknown = parse(text, { integersAsBigInt: 'asNeeded', useLegacyDate: true, maxDepth: MAX_DEPTH });
-    return { value: toTree(parsed, keepDates) };
+    const parsed: unknown = parse(text, {
+      integersAsBigInt: keepTypes ? true : 'asNeeded',
+      useLegacyDate: true,
+      maxDepth: MAX_DEPTH,
+    });
+    return { value: toTree(parsed, keepTypes) };
   } catch (cause) {
     if (cause instanceof TomlError) {
       // The inline-depth limit is a depth problem, not a syntax one.
@@ -52,8 +59,8 @@ export function readToml(text: string, keepDates = false): { value: unknown } | 
   }
 }
 
-export function parseToml(text: string, rejectNonFinite: boolean, keepDates: boolean): unknown {
-  const result = readToml(text, keepDates);
+export function parseToml(text: string, rejectNonFinite: boolean, keepTypes: boolean): unknown {
+  const result = readToml(text, keepTypes);
   if ('error' in result) {
     throw toError('invalid-toml', result.error);
   }
@@ -119,10 +126,15 @@ function toPlain(root: unknown): Record<string, unknown> {
   return walk(root, 0) as Record<string, unknown>;
 }
 
-export function stringifyToml(value: unknown): string {
+/**
+ * `numbersAsFloat` is for a tree read with `readToml(text, true)`, where every integer is a bigint: the library then
+ * writes each remaining number as a float, `30.0` included. Other sources have no such split (JSON `1.0` is read as
+ * the number 1), so their whole numbers stay integers.
+ */
+export function stringifyToml(value: unknown, numbersAsFloat = false): string {
   const plain = toPlain(value);
   try {
-    return stringify(plain, { maxDepth: MAX_DEPTH + 1 });
+    return stringify(plain, { maxDepth: MAX_DEPTH + 1, numbersAsFloat });
   } catch (cause) {
     if (cause instanceof ToolError) {
       throw cause;

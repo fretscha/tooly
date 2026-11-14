@@ -47,7 +47,8 @@ tools and the HTTP API do not depend on the browser.
 
 - **Format Studio, TOML:** date-times, local date-times and local times keep millisecond precision only: a finer
   fraction is cut (`.9996` becomes `.999`, not rounded), and one without a fraction gains `.000`. A local date is
-  unchanged.
+  unchanged. TOML to TOML keeps floats and integers apart, but writes them in one spelling (`1e3` becomes `1000.0`,
+  `0xff` becomes `255`) and `-0.0` as `0.0`.
 - **Format Studio, CSV output:** with formula neutralising on, header cells are neutralised as well as data cells (a
   leading `=`, `+`, `-`, `@`, tab or carriage return gets an apostrophe in front). Numbers are data and stay as they
   are.

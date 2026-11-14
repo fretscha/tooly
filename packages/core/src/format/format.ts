@@ -16,8 +16,8 @@ export type OutputFormatId = FormatId | 'csv';
  * - JSON → YAML: integers beyond 2^53 become bigint and stay exact; other numbers become doubles, so a
  *   decimal a double cannot hold rounds to the nearest double. An overflowing exponent (1e999) is rejected.
  * - YAML → JSON / YAML → YAML: big integers are bigint (exact); floats are doubles.
- * - TOML: integers beyond 2^53 are bigint (exact); floats are doubles; date-times become strings. TOML output
- *   ignores `indent`, cuts date-times to millisecond precision (`.000` is added when there is no fraction), has no
+ * - TOML: integers beyond 2^53 are bigint (exact); floats are doubles; date-times become strings. TOML to TOML keeps floats and integers apart
+ *   (`1.0` stays `1.0`; `-0.0` becomes `0.0`). TOML output ignores `indent`, cuts date-times to millisecond precision (`.000` is added when there is no fraction), has no
  *   null, and needs an object at the root.
  * - CSV (output only): needs a non-empty list of objects; the header is the union of keys in first-seen order, nested
  *   values are written as JSON text, null and missing cells are empty, and `indent` is ignored. With `escapeFormulas`,
@@ -70,7 +70,8 @@ export function convertFormat(input: {
     case 'json':
       return stringifyJson(value, indent);
     case 'toml':
-      return stringifyToml(value);
+      // Read from TOML, every integer is a bigint (parseToml with TOML output), so the numbers left are floats.
+      return stringifyToml(value, from === 'toml');
     case 'yaml':
       return stringifyYaml(value, indent);
     case 'xml':

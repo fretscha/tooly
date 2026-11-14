@@ -146,6 +146,75 @@ describe('TOML in convertFormat', () => {
   });
 });
 
+describe('TOML number types', () => {
+  it('keeps floats as floats and integers as integers on toml to toml', () => {
+    const text = [
+      'timeout = 30.0',
+      'ratio = 1.0',
+      'count = 1',
+      'big = 9223372036854775807',
+      'small = -9223372036854775808',
+      'hex = 0xff',
+      'e = 1e3',
+      'f = 1.5e300',
+      'g = 6.02E-23',
+      'n = -1',
+      'arr = [1, 2.0, 3]',
+      'inl = { a = 1.0, b = 2 }',
+      '[[tbl]]',
+      'x = 0.0',
+      'y = 0',
+      '[[tbl]]',
+      'x = [[1.0], [2]]',
+      '',
+    ].join('\n');
+    // Other bases and exponents are normalised by the writer; the type survives.
+    expect(conv('toml', 'toml', text)).toBe(
+      [
+        'timeout = 30.0',
+        'ratio = 1.0',
+        'count = 1',
+        'big = 9223372036854775807',
+        'small = -9223372036854775808',
+        'hex = 255',
+        'e = 1000.0',
+        'f = 1.5e+300',
+        'g = 6.02e-23',
+        'n = -1',
+        'arr = [ 1, 2.0, 3 ]',
+        '',
+        '[inl]',
+        'a = 1.0',
+        'b = 2',
+        '',
+        '[[tbl]]',
+        'x = 0.0',
+        'y = 0',
+        '',
+        '[[tbl]]',
+        'x = [ [ 1.0 ], [ 2 ] ]',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('writes -0.0 as 0.0 on toml to toml (the sign is lost; the type is kept)', () => {
+    expect(conv('toml', 'toml', 'z = -0.0\n')).toBe('z = 0.0\n');
+  });
+
+  // The other paths have no float type of their own on one side, and keep what they did before.
+  it.each([
+    ['toml', 'json', 'a = 1.0\nb = 1\n', '{"a":1,"b":1}'],
+    ['toml', 'yaml', 'a = 1.0\nb = 1\n', 'a: 1\nb: 1\n'],
+    ['toml', 'xml', '[r]\na = 1.0\nb = 1\n', '<r><a>1</a><b>1</b></r>'],
+    ['json', 'toml', '{"a":1.0,"b":1}', 'a = 1\nb = 1\n'],
+    ['yaml', 'toml', 'a: 1.0\nb: 1\n', 'a = 1\nb = 1\n'],
+    ['xml', 'toml', '<r><a>1.0</a></r>', '[r]\na = "1.0"\n'],
+  ] as const)('%s to %s writes a float with a zero fraction as before', (from, to, text, expected) => {
+    expect(conv(from, to, text)).toBe(expected);
+  });
+});
+
 describe('validateFormat for TOML', () => {
   it('reports line and column', () => {
     expect(validateFormat('toml', 'a = 1\nb = \n')).toMatchObject({ valid: false, errors: [{ line: 2 }] });
@@ -252,7 +321,10 @@ describe('TOML estimate bound on built trees', () => {
   it('never estimates less than the writer produces', () => {
     fc.assert(
       fc.property(tree, (value) => {
-        expect(estimateWrittenLength(value, 'toml', 0)).toBeGreaterThanOrEqual(stringifyToml(value).length);
+        const estimate = estimateWrittenLength(value, 'toml', 0);
+        expect(estimate).toBeGreaterThanOrEqual(stringifyToml(value).length);
+        // TOML to TOML writes every number as a float (`30.0`), which the estimate must cover as well.
+        expect(estimate).toBeGreaterThanOrEqual(stringifyToml(value, true).length);
       }),
       { numRuns: 500 },
     );
