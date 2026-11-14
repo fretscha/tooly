@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ToolError } from '../errors.ts';
-import { SQL_DIALECTS, formatSql, type SqlDialect } from './sql.ts';
+import { MAX_CASES, MAX_NESTING, MAX_STATEMENTS, SQL_DIALECTS, formatSql, type SqlDialect } from './sql.ts';
 
 const opts = { dialect: 'sql', keywordCase: 'upper', indent: 2 } as const;
 
@@ -58,9 +58,56 @@ describe('formatSql', () => {
     expect(error.message).not.toContain('SECRET_TOKEN');
   });
 
-  it('reports absurd nesting as invalid-sql instead of crashing', () => {
-    const error = thrown(() => formatSql({ text: `select ${'('.repeat(20_000)}1${')'.repeat(20_000)}`, ...opts }));
-    expect(error.code).toBe('invalid-sql');
-    expect(error.message).toContain('nested too deeply');
+  describe("pre-checks that bound the library's time and memory", () => {
+    const run = (text: string) => formatSql({ text, ...opts });
+
+    it('allows exactly MAX_STATEMENTS semicolons and refuses one more', () => {
+      expect(() => run(';'.repeat(MAX_STATEMENTS))).not.toThrow();
+      expect(thrown(() => run(';'.repeat(MAX_STATEMENTS + 1))).code).toBe('too-many-statements');
+    });
+
+    it('allows nesting of exactly MAX_NESTING parentheses and refuses one more', () => {
+      const nested = (n: number) => `select ${'('.repeat(n)}1${')'.repeat(n)}`;
+      expect(() => run(nested(MAX_NESTING))).not.toThrow();
+      expect(thrown(() => run(nested(MAX_NESTING + 1))).code).toBe('nested-too-deeply');
+    });
+
+    it('counts square brackets in the nesting depth, mixed with parentheses', () => {
+      const text = `select ${'(['.repeat(MAX_NESTING / 2 + 1)}1`;
+      expect(thrown(() => formatSql({ text, ...opts, dialect: 'bigquery' })).code).toBe('nested-too-deeply');
+    });
+
+    it('allows MAX_CASES case words, any letter case, and refuses one more', () => {
+      // `end` also closes begin/if blocks in some dialects, so depth cannot be derived from it soundly: the cap is on
+      // the number of case words instead.
+      const cases = (n: number) => `select ${'CaSe when a then 1 end, '.repeat(n)}1`;
+      expect(() => run(cases(MAX_CASES))).not.toThrow();
+      expect(thrown(() => run(cases(MAX_CASES + 1))).code).toBe('nested-too-deeply');
+    });
+
+    it('does not count case inside a longer word', () => {
+      expect(() => run(`select ${'lowercase, '.repeat(MAX_CASES + 1)}1`)).not.toThrow();
+    });
+
+    it('refuses inputs within the size bound before the library sees them', () => {
+      expect(thrown(() => run(';'.repeat(100_000))).code).toBe('too-many-statements');
+      expect(thrown(() => run('('.repeat(100_000))).code).toBe('nested-too-deeply');
+    });
+
+    // Known, accepted behaviour: the scan is linear and does not tokenise, so a semicolon or parenthesis inside a
+    // string literal or comment counts too. Over-counting is safe; the caps are far above ordinary scripts.
+    it('counts semicolons and parentheses inside string literals', () => {
+      expect(thrown(() => run(`select '${';'.repeat(MAX_STATEMENTS + 1)}'`)).code).toBe('too-many-statements');
+      expect(thrown(() => run(`select '${'('.repeat(MAX_NESTING + 1)}'`)).code).toBe('nested-too-deeply');
+    });
+
+    it('names no input in the refusal messages', () => {
+      for (const text of [`select 'SECRET'${';'.repeat(MAX_STATEMENTS + 1)}`, `SECRET${'('.repeat(MAX_NESTING + 1)}`])
+        expect(thrown(() => run(text)).message).not.toContain('SECRET');
+    });
+
+    it('formats an ordinary script of a few thousand statements within the cap', () => {
+      expect(() => run('select a from t;\n'.repeat(MAX_STATEMENTS))).not.toThrow();
+    });
   });
 });

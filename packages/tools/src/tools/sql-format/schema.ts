@@ -17,7 +17,7 @@ export const formatModeSpec = defineModeSpec({
   id: 'format',
   title: 'Format',
   input: v.object({
-    text: v.pipe(v.string(), v.maxLength(200_000)),
+    text: v.pipe(v.string(), v.maxLength(100_000)),
     dialect: v.optional(v.picklist(SQL_DIALECT_IDS), 'sql'),
     keywordCase: v.optional(v.picklist(['preserve', 'upper', 'lower']), 'upper'),
     indent: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(8)), 2),
@@ -33,7 +33,8 @@ export const formatModeSpec = defineModeSpec({
 export const sqlFormatSpec = defineToolSpec({
   slug: 'sql-format',
   name: 'SQL formatter',
-  description: 'Format SQL queries for several dialects: one clause per line, chosen keyword case and indent.',
+  description:
+    'Format SQL queries for several dialects: one clause per line, chosen keyword case and indent. Input up to 100,000 characters, at most 2,000 semicolons, 256 levels of parentheses or brackets and 500 CASE words.',
   category: 'data-formats',
   keywords: ['sql', 'format', 'prettify', 'beautify', 'query', 'postgresql', 'mysql', 'sqlite'],
   aliases: [{ slug: 'sql-prettify', mode: 'format' }],

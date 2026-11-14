@@ -245,7 +245,7 @@
   "diff_root": "(whole document)",
   "diff_json_truncated": "Only the first 1,000 changes are listed.",
   "tool_sql_format_name": "SQL formatter",
-  "tool_sql_format_description": "Format SQL queries for several dialects: one clause per line, chosen keyword case and indent.",
+  "tool_sql_format_description": "Format SQL queries for several dialects: one clause per line, chosen keyword case and indent. Input up to 100,000 characters, at most 2,000 semicolons, 256 levels of parentheses or brackets and 500 CASE words.",
   "tool_sql_format_mode_format": "Format",
   "tool_sql_format_field_text": "SQL",
   "tool_sql_format_field_dialect": "Dialect",

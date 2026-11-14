@@ -40,7 +40,7 @@
     },
     {
       "name": "SQL formatter",
-      "description": "Format SQL queries for several dialects: one clause per line, chosen keyword case and indent."
+      "description": "Format SQL queries for several dialects: one clause per line, chosen keyword case and indent. Input up to 100,000 characters, at most 2,000 semicolons, 256 levels of parentheses or brackets and 500 CASE words."
     }
   ],
   "security": [
@@ -2459,7 +2459,7 @@
       "post": {
         "operationId": "sql-format_format",
         "summary": "Format",
-        "description": "Format SQL queries for several dialects: one clause per line, chosen keyword case and indent.",
+        "description": "Format SQL queries for several dialects: one clause per line, chosen keyword case and indent. Input up to 100,000 characters, at most 2,000 semicolons, 256 levels of parentheses or brackets and 500 CASE words.",
         "tags": [
           "SQL formatter"
         ],
@@ -2472,7 +2472,7 @@
                 "properties": {
                   "text": {
                     "type": "string",
-                    "maxLength": 200000
+                    "maxLength": 100000
                   },
                   "dialect": {
                     "enum": [

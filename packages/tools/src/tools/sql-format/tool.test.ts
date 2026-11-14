@@ -44,7 +44,7 @@ describe('sql-format dialects', () => {
   it('bounds the input', () => {
     const mode = tool.modes[0];
     if (!mode) throw new Error('no mode');
-    expect(v.safeParse(mode.input, { text: 'x'.repeat(200_001) }).success).toBe(false);
+    expect(v.safeParse(mode.input, { text: 'x'.repeat(100_001) }).success).toBe(false);
     expect(v.safeParse(mode.input, { text: 'x', indent: 9 }).success).toBe(false);
     expect(v.safeParse(mode.input, { text: 'x', indent: 0 }).success).toBe(false);
   });

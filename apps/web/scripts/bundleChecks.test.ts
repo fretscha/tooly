@@ -56,6 +56,10 @@ describe('forbiddenLibraries', () => {
     expect(forbiddenLibraries(markers, chunks)).toEqual([]);
   });
 
+  it('fails when there was nothing to scan, so a changed build layout cannot pass silently', () => {
+    expect(forbiddenLibraries(markers, new Map())).toEqual(['no chunks were scanned for forbidden libraries']);
+  });
+
   it('names the library and the chunk that carries it, wherever it sits', () => {
     const leaked = new Map([...chunks, ['_astro/tool-sql.js', 'throw Error("unrecognized arguments: %s")']]);
     expect(forbiddenLibraries(markers, leaked)).toEqual(['argparse is in _astro/tool-sql.js, which must never ship']);

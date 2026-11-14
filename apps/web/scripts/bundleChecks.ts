@@ -46,6 +46,8 @@ export function librariesOutside(
  * browser, such as a dependency that is licensed only for build-time use.
  */
 export function forbiddenLibraries(markers: Record<string, string>, chunks: ReadonlyMap<string, string>): string[] {
+  // An empty scan would pass for any marker, for example after the build's output layout changed.
+  if (chunks.size === 0) return ['no chunks were scanned for forbidden libraries'];
   const problems: string[] = [];
   for (const [name, marker] of Object.entries(markers))
     for (const [file, code] of chunks)

@@ -245,7 +245,7 @@
   "diff_root": "(gesamtes Dokument)",
   "diff_json_truncated": "Es werden nur die ersten 1.000 Änderungen aufgeführt.",
   "tool_sql_format_name": "SQL-Formatierer",
-  "tool_sql_format_description": "SQL-Abfragen für mehrere Dialekte formatieren: eine Klausel pro Zeile, wählbare Schreibweise der Schlüsselwörter und Einrückung.",
+  "tool_sql_format_description": "SQL-Abfragen für mehrere Dialekte formatieren: eine Klausel pro Zeile, wählbare Schreibweise der Schlüsselwörter und Einrückung. Eingabe bis 100.000 Zeichen, höchstens 2.000 Semikola, 256 Klammerebenen (rund oder eckig) und 500 CASE-Wörter.",
   "tool_sql_format_mode_format": "Formatieren",
   "tool_sql_format_field_text": "SQL",
   "tool_sql_format_field_dialect": "Dialekt",
