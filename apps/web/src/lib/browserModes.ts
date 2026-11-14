@@ -12,6 +12,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   format: () => import('@tooly/tools/tools/format').then((m) => m.formatTool),
   id: () => import('@tooly/tools/tools/id').then((m) => m.idTool),
   jwt: () => import('@tooly/tools/tools/jwt').then((m) => m.jwtTool),
+  'sql-format': () => import('@tooly/tools/tools/sql-format').then((m) => m.sqlFormatTool),
 };
 
 export async function loadBrowserMode(toolSlug: string, modeId: string): Promise<ModeDef | undefined> {

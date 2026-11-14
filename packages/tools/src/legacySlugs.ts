@@ -142,7 +142,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'rsa-key-pair-generator',
   'safelink-decoder',
   'slugify-string',
-  'sql-prettify',
   'string-obfuscator',
   'svg-placeholder-generator',
   'temperature-converter',

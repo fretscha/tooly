@@ -136,6 +136,10 @@ such a package is looked at again. There are no wildcards or version ranges, and
 fails. This is separate from `scripts/license-exceptions.json`, which governs which licences `pnpm licenses:check`
 accepts.
 
+In particular the exception that `scripts/license-exceptions.json` makes for `argparse` (Python-2.0; sql-formatter's
+command-line-only dependency) does not apply here: if argparse were ever bundled into the server, this check would
+fail the build naming it (`src/test/licenses.test.ts` pins that).
+
 ## Refreshing the base image digests
 
 The digests are the multi-arch image indexes, so amd64 and arm64 builds both resolve:

@@ -12,4 +12,5 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   format: () => import('@tooly/tools/specs/format').then((m) => m.formatSpec),
   id: () => import('@tooly/tools/specs/id').then((m) => m.idSpec),
   jwt: () => import('@tooly/tools/specs/jwt').then((m) => m.jwtSpec),
+  'sql-format': () => import('@tooly/tools/specs/sql-format').then((m) => m.sqlFormatSpec),
 };

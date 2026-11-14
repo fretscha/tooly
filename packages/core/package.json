@@ -20,6 +20,7 @@
     "nanoid": "6.0.2",
     "papaparse": "5.7.1",
     "smol-toml": "1.9.1",
+    "sql-formatter": "15.9.0",
     "tr46": "7.0.0",
     "uint8array-extras": "1.6.0",
     "ulid": "3.0.2",

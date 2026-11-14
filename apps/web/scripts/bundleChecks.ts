@@ -41,6 +41,18 @@ export function librariesOutside(
   return problems;
 }
 
+/**
+ * Problems for each library whose marker appears in any chunk at all. For code that must not ship anywhere in the
+ * browser, such as a dependency that is licensed only for build-time use.
+ */
+export function forbiddenLibraries(markers: Record<string, string>, chunks: ReadonlyMap<string, string>): string[] {
+  const problems: string[] = [];
+  for (const [name, marker] of Object.entries(markers))
+    for (const [file, code] of chunks)
+      if (code.includes(marker)) problems.push(`${name} is in ${file}, which must never ship`);
+  return problems;
+}
+
 /** Tool slug to the UI chunk its loader imports, read from the TOOL_UIS map in whichever chunk holds it. */
 export function toolUiChunks(chunks: ReadonlyMap<string, string>): Map<string, string> {
   const result = new Map<string, string>();

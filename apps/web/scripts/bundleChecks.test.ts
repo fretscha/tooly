@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { formToolChunk, librariesOutside, reachableChunks, toolUiChunks } from './bundleChecks.ts';
+import { forbiddenLibraries, formToolChunk, librariesOutside, reachableChunks, toolUiChunks } from './bundleChecks.ts';
 
 // Shapes copied from real minified output: static imports, and dynamic imports with template literals.
 const chunks = new Map([
@@ -46,6 +46,19 @@ describe('librariesOutside', () => {
     expect(librariesOutside({ yaml: 'YAMLParseError' }, chunks, worker)).toEqual([
       'yaml was not found in any chunk (marker changed?)',
     ]);
+  });
+});
+
+describe('forbiddenLibraries', () => {
+  const markers = { argparse: 'unrecognized arguments: %s' };
+
+  it('reports nothing when no chunk carries a forbidden marker', () => {
+    expect(forbiddenLibraries(markers, chunks)).toEqual([]);
+  });
+
+  it('names the library and the chunk that carries it, wherever it sits', () => {
+    const leaked = new Map([...chunks, ['_astro/tool-sql.js', 'throw Error("unrecognized arguments: %s")']]);
+    expect(forbiddenLibraries(markers, leaked)).toEqual(['argparse is in _astro/tool-sql.js, which must never ship']);
   });
 });
 

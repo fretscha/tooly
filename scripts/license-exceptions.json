@@ -68,5 +68,10 @@
     "name": "@bytecodealliance/*",
     "license": "(Apache-2.0 WITH LLVM-exception)",
     "reason": "Pulled in by paraglide's compiler (jco) during the @tooly/web build. Apache-2.0 plus the LLVM exception, which only adds permissions; build time only, not in the image."
+  },
+  {
+    "name": "argparse",
+    "license": "Python-2.0",
+    "reason": "Dependency of sql-formatter that only its command-line script (bin/sql-formatter-cli.cjs) uses; the library entry point tooly imports never loads it. Owner-approved for this package alone; apps/web/scripts/check-build.ts fails the web build if argparse code reaches a browser chunk, and the server build fails if it is bundled."
   }
 ]

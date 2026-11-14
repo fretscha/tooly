@@ -21,6 +21,11 @@ An exception matches one package name and one licence; a wildcard is accepted on
 (`@scope/prefix-*`), the unscoped lightningcss binaries are listed one by one, and the file is validated (unknown keys
 are an error). A new package with the same licence still fails.
 
+One entry is not build-time only: `argparse` (Python-2.0), the command-line-only dependency of sql-formatter, which the
+library entry point tooly imports never loads. It is excepted on that basis alone, and two checks keep it so:
+`apps/web/scripts/check-build.ts` fails the web build if argparse code appears in any browser chunk, and the server
+bundle's own licence gate (below) refuses it because Python-2.0 is not on its allowlist.
+
 What enforces what: the image build checks only what the **server bundle** inlines (and the copied piscina and Scalar
 licences); it does not look at `apps/web/dist`. Third-party code in the web bundle is covered by `licenses:check`, which
 is the check that has the exceptions. None of the excepted packages is in the web output: on 2026-11-13,

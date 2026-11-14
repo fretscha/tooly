@@ -42,6 +42,14 @@ describe('isAllowedLicense', () => {
 });
 
 describe('renderLicenseFile', () => {
+  // argparse (Python-2.0) is excepted for `pnpm licenses:check` only because it is the CLI-only dependency of
+  // sql-formatter. This gate has its own allowlist, so it must fail the server build if it is ever bundled.
+  it('refuses to bundle argparse, whose Python-2.0 licence is not on the allowlist', () => {
+    expect(() => renderLicenseFile([pkg('argparse', 'Python-2.0'), pkg('sql-formatter', 'MIT')], [], [])).toThrow(
+      'argparse@1.0.0 has the licence "Python-2.0", which is not allowed.',
+    );
+  });
+
   it('lists each package with name, version, licence and text, sorted by name', () => {
     const text = renderLicenseFile([pkg('zeta', 'MIT', 'ZETA TEXT'), pkg('alpha', 'ISC', 'ALPHA TEXT')], [], []);
     expect(text).toMatch(/alpha@1\.0\.0 \(ISC\)[\s\S]*ALPHA TEXT[\s\S]*zeta@1\.0\.0 \(MIT\)[\s\S]*ZETA TEXT/);
