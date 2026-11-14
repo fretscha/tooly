@@ -1,6 +1,53 @@
 import { applyPatch } from 'diff';
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { diffText } from './text.ts';
+import { collapseLines, diffText } from './text.ts';
+
+/** The regular expression collapseLines used before; quadratic on a long line that ends in a lone carriage return. */
+function collapseLinesByRegExp(text: string): string {
+  return text.replace(/[^\r\n]*(?:\r\n|\n|$)/g, (line) => {
+    const body = line.replace(/\r?\n$/, '');
+    return `${body.replace(/\s+/g, ' ').trim()}${line.slice(body.length)}`;
+  });
+}
+
+describe('collapseLines', () => {
+  it.each([
+    ['a  b\n  c \t d  \n', 'a b\nc d\n'],
+    ['a  b\r\nc  d', 'a b\r\nc d'],
+    ['  \n\n', '\n\n'],
+    // A lone carriage return is no line end: the text before it on its line stays as written.
+    ['a  b\rc  d\n', 'a  b\rc d\n'],
+    ['x  y\ra  b\rc  d', 'x  y\ra  b\rc d'],
+    ['a \r', 'a \r'],
+    ['\r\r\n  a  ', '\r\r\na'],
+    ['', ''],
+    [' ', ''],
+    ['\u2028a  \u00a0b', 'a b'],
+  ])('collapses %j to %j', (text, collapsed) => {
+    expect(collapseLines(text)).toBe(collapsed);
+  });
+
+  it('gives the same result as the regular expression it replaced', () => {
+    const text = fc.string({ unit: fc.constantFrom('a', 'b', ' ', '\t', '\r', '\n', '\u00a0'), maxLength: 40 });
+    fc.assert(
+      fc.property(text, (t) => {
+        expect(collapseLines(t)).toBe(collapseLinesByRegExp(t));
+      }),
+      { numRuns: 2000 },
+    );
+  });
+
+  it('handles a schema-size line that ends in a lone carriage return', () => {
+    // 500,000 characters is the schema bound of each side; the old expression took minutes on this.
+    const before = `${'a'.repeat(499_998)}\rb`;
+    const r = diffText({ before, after: 'x', granularity: 'line', ignoreWhitespace: true });
+    expect(r.changes).toEqual([
+      { kind: 'removed', text: before },
+      { kind: 'added', text: 'x' },
+    ]);
+  });
+});
 
 describe('diffText', () => {
   it('line diff', () => {

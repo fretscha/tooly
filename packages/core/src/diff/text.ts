@@ -50,14 +50,37 @@ function tooLarge(): ToolError {
   return new ToolError('diff-too-large', TOO_LARGE);
 }
 
-const LINE_PARTS = /[^\r\n]*(?:\r\n|\n|$)/g;
+const collapse = (line: string): string => line.replace(/\s+/g, ' ').trim();
 
-/** Collapses whitespace inside each line and trims it, keeping every line ending, so line numbers stay aligned. */
-function collapseLines(text: string): string {
-  return text.replace(LINE_PARTS, (line) => {
-    const body = line.replace(/\r?\n$/, '');
-    return `${body.replace(/\s+/g, ' ').trim()}${line.slice(body.length)}`;
-  });
+/**
+ * Collapses whitespace inside each line and trims it, keeping every line ending, so line numbers stay aligned.
+ * A lone carriage return is no line end, and the text before it on its line is kept as written (what the regular
+ * expression this replaces did; that expression retried from every character of such a line, which is quadratic).
+ */
+export function collapseLines(text: string): string {
+  const parts: string[] = [];
+  let start = 0;
+  for (;;) {
+    let end = start;
+    while (end < text.length && text.charCodeAt(end) !== 13 && text.charCodeAt(end) !== 10) {
+      end++;
+    }
+    const body = text.slice(start, end);
+    if (end === text.length) {
+      parts.push(collapse(body));
+      return parts.join('');
+    }
+    if (text.charCodeAt(end) === 10) {
+      parts.push(collapse(body), '\n');
+      start = end + 1;
+    } else if (text.charCodeAt(end + 1) === 10) {
+      parts.push(collapse(body), '\r\n');
+      start = end + 2;
+    } else {
+      parts.push(body, '\r');
+      start = end + 1;
+    }
+  }
 }
 
 const splitLines = (text: string): string[] => text.match(/[^\n]*\n|[^\n]+$/g) ?? [];

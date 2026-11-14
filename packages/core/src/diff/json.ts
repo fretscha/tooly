@@ -43,9 +43,13 @@ function canonicalNumber(text: string): string {
   if (digits === '') {
     return '0';
   }
-  const trimmed = digits.replace(/0+$/, '');
-  const exp = BigInt(exponent) - BigInt(fraction.length) + BigInt(digits.length - trimmed.length);
-  digits = trimmed;
+  // A backwards scan, not /0+$/: that expression retries from every zero of an inner run, which is quadratic.
+  let end = digits.length;
+  while (digits.charCodeAt(end - 1) === 48) {
+    end--;
+  }
+  const exp = BigInt(exponent) - BigInt(fraction.length) + BigInt(digits.length - end);
+  digits = digits.slice(0, end);
   return `${sign}${digits}e${exp.toString()}`;
 }
 

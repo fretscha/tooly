@@ -26,6 +26,17 @@ describe('diffJson', () => {
     });
   });
 
+  it('compares a schema-size number with a long run of inner zeros', () => {
+    // 500,000 characters is the schema bound of each side; trimming the zeros by regular expression took minutes.
+    const before = `1${'0'.repeat(499_998)}1`;
+    expect(diffJson({ before, after: '2' })).toEqual({
+      equal: false,
+      truncated: false,
+      changes: [{ path: '', kind: 'changed', before: `${before.slice(0, 199)}…`, after: '2' }],
+    });
+    expect(diffJson({ before: `1${'0'.repeat(499_998)}`, after: '1e499998' })).toMatchObject({ equal: true });
+  });
+
   it('pointer escaping, removed keys, type changes, longer lists', () => {
     expect(diffJson({ before: '{"a/b":1,"x~y":[1],"t":1}', after: '{"x~y":[1,2],"t":"1"}' }).changes).toEqual([
       { path: '/a~1b', kind: 'removed', before: '1' },
