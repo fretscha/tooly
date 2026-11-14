@@ -6,11 +6,19 @@ describe('utf8Bytes', () => {
     expect(utf8Bytes('a👋', 'text')).toEqual(new Uint8Array([0x61, 0xf0, 0x9f, 0x91, 0x8b]));
   });
 
-  it('refuses a lone surrogate and names the field without echoing it', () => {
-    expect(() => utf8Bytes('\ud83d', 'key')).toThrow(
-      expect.objectContaining({ code: 'invalid-unicode', field: 'key' }),
-    );
-    expect(() => utf8Bytes('\ud83d', 'key')).toThrow(expect.not.stringContaining('d83d'));
+  it('refuses a lone surrogate, names the field and never echoes the input', () => {
+    let thrown: unknown;
+    try {
+      utf8Bytes('MARKER-ZQ\ud83d', 'key');
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({
+      code: 'invalid-unicode',
+      field: 'key',
+      message: 'The value contains a lone surrogate and cannot be encoded as UTF-8.',
+    });
+    expect((thrown as Error).message).not.toContain('MARKER-ZQ');
   });
 });
 

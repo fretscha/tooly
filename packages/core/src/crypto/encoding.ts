@@ -13,7 +13,7 @@ export function assertWellFormed(text: string, field?: string): void {
   if (!text.isWellFormed()) {
     throw new ToolError(
       'invalid-unicode',
-      'The text contains a lone surrogate and cannot be encoded as UTF-8.',
+      'The value contains a lone surrogate and cannot be encoded as UTF-8.',
       field === undefined ? {} : { field },
     );
   }
