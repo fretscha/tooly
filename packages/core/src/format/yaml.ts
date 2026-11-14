@@ -8,6 +8,7 @@ import {
   stringify,
   visit,
   type Document,
+  type ErrorCode,
   type Scalar,
   type YAMLError,
 } from 'yaml';
@@ -39,16 +40,61 @@ const PARSE_OPTIONS = {
   uniqueKeys: true,
 } as const;
 
+/**
+ * The library's own messages quote anchors, tags, directives, escapes and characters from the input, so only its
+ * error code is used: each code has a fixed text, and a code added by a later version gets the generic one.
+ */
+const YAML_MESSAGES: Record<ErrorCode, string> = {
+  ALIAS_PROPS: 'An alias cannot have an anchor or a tag',
+  BAD_ALIAS: 'Invalid anchor or alias',
+  BAD_COLLECTION_TYPE: 'The tag does not fit this kind of collection',
+  BAD_DIRECTIVE: 'Unknown or invalid directive',
+  BAD_DQ_ESCAPE: 'Invalid escape sequence in a double-quoted string',
+  BAD_INDENT: 'Bad indentation',
+  BAD_PROP_ORDER: 'Anchors and tags must come after the indicator',
+  BAD_SCALAR_START: 'A plain value cannot start with this character',
+  BLOCK_AS_IMPLICIT_KEY: 'A block collection cannot be an implicit mapping key',
+  BLOCK_IN_FLOW: 'Block collections are not allowed inside flow collections',
+  DUPLICATE_KEY: 'Duplicate key: mapping keys must be unique',
+  IMPOSSIBLE: 'Invalid YAML structure',
+  KEY_OVER_1024_CHARS: 'An implicit key must end within 1024 characters',
+  MISSING_CHAR: 'A character is missing, such as a closing quote, bracket or separator',
+  MULTILINE_IMPLICIT_KEY: 'Implicit keys must be on a single line',
+  MULTIPLE_ANCHORS: 'A node can have at most one anchor',
+  MULTIPLE_DOCS: 'The input contains multiple documents; only one is supported',
+  MULTIPLE_TAGS: 'A node can have at most one tag',
+  NON_STRING_KEY: 'Mapping keys must be strings',
+  RESOURCE_EXHAUSTION: 'The document is too complex to read',
+  TAB_AS_INDENT: 'Tabs are not allowed as indentation',
+  TAG_RESOLVE_FAILED: 'Unknown tag, or a value that does not fit its tag',
+  UNEXPECTED_TOKEN: 'Unexpected token',
+};
+
+const INVALID_YAML = 'Invalid YAML';
+
 function fromYamlError(error: YAMLError): Diagnostic {
   const [first] = error.linePos ?? [];
-  // The library appends a source excerpt after the first line; only the first line is a stable message.
-  const summary = (error.message.split('\n')[0] ?? error.message).replace(/ at line \d+, column \d+:?$/, '');
-  // The composer recurses per nesting level; a stack overflow there is a depth problem, not a syntax one.
-  if (/call stack/i.test(summary)) {
+  // The composer recurses per nesting level and reports a stack overflow under this code; that is a depth problem.
+  if (error.code === 'RESOURCE_EXHAUSTION' && /call stack/i.test(error.message)) {
     return depthDiagnostic();
   }
-  const base = error.code === 'DUPLICATE_KEY' ? 'Duplicate key: mapping keys must be unique' : summary;
-  return diagnostic(base, first?.line, first?.col);
+  return diagnostic(
+    Object.hasOwn(YAML_MESSAGES, error.code) ? YAML_MESSAGES[error.code] : INVALID_YAML,
+    first?.line,
+    first?.col,
+  );
+}
+
+/** Errors thrown while resolving aliases carry no code; their messages quote the alias, so only known ones map. */
+function fromThrown(cause: unknown): Diagnostic {
+  const message = cause instanceof Error ? cause.message : '';
+  if (message.startsWith('Unresolved alias')) {
+    return diagnostic('Unresolved alias: the anchor must be set before the alias');
+  }
+  if (message.startsWith('Excessive alias count')) {
+    return diagnostic('Excessive alias count indicates a resource exhaustion attack');
+  }
+  return diagnostic(INVALID_YAML);
 }
 
 interface KeyInfo {
@@ -101,7 +147,7 @@ function inspectDocument(doc: Document, text: string): Diagnostic | undefined {
     if (isScalar(node) || isCollection(node)) {
       const tag = node.tag;
       if (tag !== undefined && !CORE_TAGS.has(tag)) {
-        found = diagnostic(`Unsupported tag ${tag}`);
+        found = diagnostic('Unsupported tag: only the YAML core schema tags are supported');
         return visit.BREAK;
       }
     }
@@ -128,14 +174,14 @@ function inspectDocument(doc: Document, text: string): Diagnostic | undefined {
         // Two plain scalars with equal values were already rejected by the library's own uniqueKeys.
         if (earlierViaAlias !== undefined && (viaAlias || earlierViaAlias)) {
           const { line, column } = lineAndColumn(text, isNode(pair.key) ? (pair.key.range?.[0] ?? 0) : 0);
-          found = diagnostic(`Duplicate key: mapping keys must be unique ('${name}')`, line, column);
+          found = diagnostic('Duplicate key: mapping keys must be unique', line, column);
           return visit.BREAK;
         }
         const clash = names.get(name);
         if (clash !== undefined && clash !== identity && !collision) {
           collision = new ToolError(
             'unrepresentable-value',
-            `Distinct YAML keys both become the key '${name.slice(0, 50)}' in the output.`,
+            'Distinct YAML keys (such as 1 and "1") both become the same key in the output.',
           );
         }
         identities.set(identity, viaAlias);
@@ -234,9 +280,7 @@ export function readYaml(text: string, rejectNonFinite: boolean): YamlRead {
       return { errors: [diagnostic('The document uses a tag that has no JSON equivalent')] };
     }
     // Alias errors (unresolved anchor, excessive alias count) surface here rather than in doc.errors.
-    return {
-      errors: [diagnostic(cause instanceof Error ? (cause.message.split('\n')[0] ?? 'Invalid YAML') : 'Invalid YAML')],
-    };
+    return { errors: [fromThrown(cause)] };
   }
 }
 

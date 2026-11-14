@@ -83,15 +83,41 @@ function scan(text: string): Scan {
   return { objects };
 }
 
+/**
+ * lossless-json quotes the duplicate key, the unexpected character, the escape or the number read so far; messages
+ * must not echo input, so each known message start maps to a fixed text and anything else to a generic one.
+ */
+const JSON_MESSAGES: readonly (readonly [string, string])[] = [
+  ['Duplicate key', 'Duplicate key'],
+  ['Invalid number', 'Invalid number, expecting a digit'],
+  ['Invalid character', 'Invalid character'],
+  ['Invalid escape character', 'Invalid escape character'],
+  ['Invalid unicode character', 'Invalid unicode escape'],
+  ["Comma ',' expected after value", "Comma ',' expected after value"],
+  ["Colon ':' expected after property name", "Colon ':' expected after property name"],
+  ['JSON value expected', 'JSON value expected'],
+  ['Array item expected', 'Array item expected'],
+  ['Expected end of input', 'Expected end of input'],
+  [`End of string '"' expected`, `End of string '"' expected`],
+  ["Quoted object key or end of object '}' expected", "Quoted object key or end of object '}' expected"],
+  ['Quoted object key expected', 'Quoted object key expected'],
+  ["Array item or end of array ']' expected", "Array item or end of array ']' expected"],
+  ["Object value expected after ':'", "Object value expected after ':'"],
+];
+
+function fixedMessage(message: string): string {
+  const known = JSON_MESSAGES.find(([start]) => message.startsWith(start))?.[1] ?? 'Invalid JSON';
+  // "but reached end of input" names no input, and says why the text ended too early.
+  return message.includes('but reached end of input') ? `${known} but reached end of input` : known;
+}
+
 function describeSyntaxError(text: string, error: SyntaxError): Diagnostic {
   const match = /^(.*?)\s+at position (\d+)$/s.exec(error.message);
   if (!match) {
-    return diagnostic(error.message);
+    return diagnostic(fixedMessage(error.message));
   }
   const { line, column } = lineAndColumn(text, Number(match[2]));
-  // lossless-json names the duplicate key; messages must not echo input values.
-  const message = match[1]?.startsWith('Duplicate key') ? 'Duplicate key' : (match[1] ?? error.message);
-  return diagnostic(message, line, column);
+  return diagnostic(fixedMessage(match[1] ?? ''), line, column);
 }
 
 // "-0" is an integer to parseNumberAndBigInt, which would turn it into 0n and drop the sign.
