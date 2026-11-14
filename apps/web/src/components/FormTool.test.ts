@@ -228,7 +228,7 @@ describe('FormTool output', () => {
     expect(
       within(words)
         .getAllByRole('listitem')
-        .map((item) => item.textContent),
+        .map((item) => item.querySelector('span')?.textContent),
     ).toEqual(['ab', '<b>x</b>']);
     const table = screen.getByRole('table', { name: 'Rows' });
     expect(

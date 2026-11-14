@@ -95,6 +95,7 @@
   "ui_toolbar_label": "Output actions",
   "ui_characters": "{count} characters",
   "ui_copy": "Copy",
+  "ui_copy_value": "Copy {label}",
   "ui_copied": "Copied to the clipboard.",
   "ui_copy_failed": "Copying failed. Select the text and copy it yourself.",
   "ui_download": "Download",

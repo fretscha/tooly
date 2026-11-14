@@ -1,5 +1,5 @@
-import { render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import ResultView from './ResultView.svelte';
 
 const labels: Record<string, string> = { valid: 'Valid', length: 'Length', words: 'Words', rows: 'Rows', word: 'Word' };
@@ -15,7 +15,7 @@ describe('ResultView', () => {
     const list = container.querySelector('dl');
     expect(list).not.toBeNull();
     const terms = [...(list?.querySelectorAll('dt') ?? [])].map((dt) => dt.textContent);
-    const values = [...(list?.querySelectorAll('dd') ?? [])].map((dd) => dd.textContent);
+    const values = [...(list?.querySelectorAll('dd') ?? [])].map((dd) => dd.querySelector('span')?.textContent);
     expect(terms).toEqual(['Valid', 'Length', 'note']);
     expect(values).toEqual(['true', '42', 'null']);
   });
@@ -32,7 +32,7 @@ describe('ResultView', () => {
     expect(
       within(list)
         .getAllByRole('listitem')
-        .map((item) => item.textContent),
+        .map((item) => item.querySelector('span')?.textContent),
     ).toEqual(['alpha', 'beta']);
   });
 
@@ -72,7 +72,10 @@ describe('ResultView', () => {
 
   it('shows a result that is not an object by the same rules', () => {
     show(['one', 'two']);
-    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['one', 'two']);
+    expect(screen.getAllByRole('listitem').map((item) => item.querySelector('span')?.textContent)).toEqual([
+      'one',
+      'two',
+    ]);
   });
 
   it('renders every value as text, never as HTML', () => {
@@ -87,5 +90,57 @@ describe('ResultView', () => {
     const { container } = show({ valid: true }, true);
     expect(container.querySelector('[data-stale="true"]')).not.toBeNull();
     expect(screen.getByText('Outdated: this output belongs to an earlier input.')).toBeTruthy();
+  });
+});
+
+describe('ResultView copy buttons', () => {
+  function stubClipboard() {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    return writeText;
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('offers one copy button per string value, named after the field label', async () => {
+    const writeText = stubClipboard();
+    show({ words: 'abc', word: 'def' });
+    expect(screen.getAllByRole('button')).toHaveLength(2);
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy Word' }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('def');
+    });
+    expect(screen.getByRole('button', { name: 'Copy Words' })).toBeTruthy();
+  });
+
+  it('keeps line breaks of a multi-line value, wraps it and copies it unchanged', async () => {
+    const writeText = stubClipboard();
+    const pem = '-----BEGIN X-----\nAAAA\n-----END X-----';
+    const { container } = show({ words: pem });
+    const cell = container.querySelector('dd');
+    expect(cell?.textContent).toContain(pem);
+    expect(cell?.querySelector('.whitespace-pre-wrap')?.textContent).toBe(pem);
+    await fireEvent.click(screen.getByRole('button', { name: 'Copy Words' }));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(pem);
+    });
+  });
+
+  it('gives no button to booleans, numbers, null or an empty string', () => {
+    show({ valid: true, length: 3, note: null, word: '' });
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('gives each entry of a string list a button and table cells none', async () => {
+    const writeText = stubClipboard();
+    show({ words: ['alpha', 'beta'], rows: [{ word: 'a' }] });
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(2);
+    await fireEvent.click(buttons[1] as HTMLElement);
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('beta');
+    });
+    expect(within(screen.getByRole('table')).queryAllByRole('button')).toHaveLength(0);
   });
 });

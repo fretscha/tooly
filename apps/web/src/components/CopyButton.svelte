@@ -7,9 +7,11 @@
     /** Read on click, so a large output is not copied into a prop on every change. */
     text: () => string;
     label?: string | undefined;
+    /** Accessible name when several buttons share the visible label, so each says what it copies. */
+    accessibleName?: string | undefined;
     disabled?: boolean;
   }
-  let { text, label, disabled = false }: Props = $props();
+  let { text, label, accessibleName, disabled = false }: Props = $props();
   const { locale } = getToolEnv();
   const announce = getAnnouncer();
 
@@ -25,6 +27,6 @@
   }
 </script>
 
-<button type="button" class="btn btn-ghost btn-xs" {disabled} onclick={copy}>
+<button type="button" class="btn btn-ghost btn-xs" {disabled} aria-label={accessibleName} onclick={copy}>
   {label ?? m.ui_copy({}, { locale })}
 </button>

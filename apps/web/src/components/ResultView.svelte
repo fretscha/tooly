@@ -1,6 +1,7 @@
 <script lang="ts">
   import { m } from '../paraglide/messages.js';
   import { getToolEnv } from '../lib/toolContext.ts';
+  import CopyButton from './CopyButton.svelte';
   import OutputPane from './OutputPane.svelte';
 
   /**
@@ -44,13 +45,24 @@
   );
 </script>
 
+{#snippet copy(value: string, name: string)}
+  {#if value !== ''}
+    <CopyButton text={() => value} accessibleName={m.ui_copy_value({ label: name }, { locale })} />
+  {/if}
+{/snippet}
+
 {#snippet block(key: string, item: unknown, index: number)}
   {@const title = isRecord(value) ? label(key) : key}
   {#if isStringList(item)}
     <div class="flex flex-col gap-1">
       <h3 id="{id}-{index}" class="text-sm font-medium">{title}</h3>
-      <ul aria-labelledby="{id}-{index}" class="list-inside list-disc font-mono text-sm break-all">
-        {#each item as entry, position (position)}<li>{entry}</li>{/each}
+      <ul aria-labelledby="{id}-{index}" class="list-inside list-disc font-mono text-sm">
+        {#each item as entry, position (position)}
+          <li>
+            <span class="break-all whitespace-pre-wrap">{entry}</span>
+            {@render copy(entry, title)}
+          </li>
+        {/each}
       </ul>
     </div>
   {:else if isTable(item)}
@@ -87,7 +99,10 @@
     <dl class="grid w-fit grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
       {#each scalars as [key, item] (key)}
         <dt class="text-base-content/60">{label(key)}</dt>
-        <dd class="font-mono break-all">{text(item)}</dd>
+        <dd class="flex items-start gap-2 font-mono">
+          <span class="min-w-0 break-all whitespace-pre-wrap">{text(item)}</span>
+          {#if typeof item === 'string'}{@render copy(item, label(key))}{/if}
+        </dd>
       {/each}
     </dl>
   {/if}

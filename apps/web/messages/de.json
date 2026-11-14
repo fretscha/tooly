@@ -95,6 +95,7 @@
   "ui_toolbar_label": "Aktionen für die Ausgabe",
   "ui_characters": "{count} Zeichen",
   "ui_copy": "Kopieren",
+  "ui_copy_value": "{label} kopieren",
   "ui_copied": "In die Zwischenablage kopiert.",
   "ui_copy_failed": "Kopieren fehlgeschlagen. Markieren Sie den Text und kopieren Sie ihn selbst.",
   "ui_download": "Herunterladen",
