@@ -65,21 +65,36 @@ function neutralise(text: string): string {
   return FORMULA_START.test(text) ? `'${text}` : text;
 }
 
+const UNPARSE_CONFIG = { newline: '\r\n', skipEmptyLines: false } as const;
+
+/** papaparse decides the quoting; an empty cell never needs any, and most cells of a sparse table are empty. */
+function quoted(cell: string): string {
+  return cell === '' ? '' : Papa.unparse([[cell]], UNPARSE_CONFIG);
+}
+
+/**
+ * Written line by line, each line joined into one flat string. A sparse table (many rows, each with its own key) has
+ * rows x fields cells, nearly all empty: 3,000 such rows are a 33 KB input but 9 million cells. Handing papaparse the
+ * whole matrix built it cell by cell into a chain of millions of string pieces, which took the API worker past its
+ * 256 MB heap; this way memory follows the output length.
+ */
 export function stringifyCsv(value: unknown, options: CsvOptions): string {
   const { fields, rows } = toTable(value);
   const text = (cell: string, isText: boolean): string => (options.escapeFormulas && isText ? neutralise(cell) : cell);
-  const data = rows.map((row) => {
+  const lines = [fields.map((field) => quoted(text(field, true))).join(',')];
+  for (const row of rows) {
     const byKey = new Map<string, unknown>();
     for (const [key, cell] of row) {
       byKey.set(keyString(key), cell);
     }
-    return fields.map((field) => {
-      const cell = byKey.get(field);
-      return text(cellText(cell), typeof cell === 'string');
-    });
-  });
-  return Papa.unparse(
-    { fields: fields.map((field) => text(field, true)), data },
-    { newline: '\r\n', header: true, skipEmptyLines: false },
-  );
+    lines.push(
+      fields
+        .map((field) => {
+          const cell = byKey.get(field);
+          return quoted(text(cellText(cell), typeof cell === 'string'));
+        })
+        .join(','),
+    );
+  }
+  return lines.join('\r\n');
 }
