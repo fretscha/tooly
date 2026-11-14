@@ -18,6 +18,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   'key-pair': () => import('@tooly/tools/specs/key-pair').then((m) => m.keyPairSpec),
   otp: () => import('@tooly/tools/specs/otp').then((m) => m.otpSpec),
   'password-hash': () => import('@tooly/tools/specs/password-hash').then((m) => m.passwordHashSpec),
+  'password-strength': () => import('@tooly/tools/specs/password-strength').then((m) => m.passwordStrengthSpec),
   'sql-format': () => import('@tooly/tools/specs/sql-format').then((m) => m.sqlFormatSpec),
   token: () => import('@tooly/tools/specs/token').then((m) => m.tokenSpec),
 };

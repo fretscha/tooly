@@ -13,6 +13,7 @@ import { jwtTool } from './tools/jwt/tool.ts';
 import { keyPairTool } from './tools/key-pair/tool.ts';
 import { otpTool } from './tools/otp/tool.ts';
 import { passwordHashTool } from './tools/password-hash/tool.ts';
+import { passwordStrengthTool } from './tools/password-strength/tool.ts';
 import { sqlFormatTool } from './tools/sql-format/tool.ts';
 import { tokenTool } from './tools/token/tool.ts';
 
@@ -37,6 +38,7 @@ const tools: ToolDef[] = [
   keyPairTool,
   otpTool,
   passwordHashTool,
+  passwordStrengthTool,
   sqlFormatTool,
   tokenTool,
 ];

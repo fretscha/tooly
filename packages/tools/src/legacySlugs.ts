@@ -124,7 +124,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'mime-types',
   'numeronym-generator',
   'og-meta-generator',
-  'password-strength-analyser',
   'pdf-signature-checker',
   'percentage-calculator',
   'phone-parser-and-formatter',

@@ -372,5 +372,15 @@
   "otp_valid_earlier": "Valid ({count} periods earlier)",
   "otp_valid_later_one": "Valid (1 period later)",
   "otp_valid_later": "Valid ({count} periods later)",
-  "otp_invalid": "Not valid"
+  "otp_invalid": "Not valid",
+  "tool_password_strength_name": "Password strength",
+  "tool_password_strength_description": "Estimate how guessable a password is: a score from 0 to 4, the number of guesses, the time an attacker with a stolen hash database would need, and advice. Passwords are at most 256 characters.",
+  "tool_password_strength_mode_analyse": "Analyse",
+  "tool_password_strength_field_password": "Password",
+  "tool_password_strength_out_score": "Score (0 to 4)",
+  "tool_password_strength_out_guessesLog10": "Guesses (log10)",
+  "tool_password_strength_out_crackTimeSeconds": "Offline crack time (seconds)",
+  "tool_password_strength_out_length": "Length (characters)",
+  "tool_password_strength_out_warning": "Warning",
+  "tool_password_strength_out_suggestions": "Suggestions"
 }

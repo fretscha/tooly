@@ -128,6 +128,8 @@ const LIBRARIES: Record<string, string> = {
   bcryptjs: 'Illegal number of rounds (4-31)',
   '@scure/bip39': 'Wordlist: expected array of 2048 strings',
   otpauth: 'Return value must be at least 19 bytes',
+  '@zxcvbn-ts/core': 'graph adjacency must be a string or null',
+  '@zxcvbn-ts/language-en': 'Straight rows of keys on your keyboard are easy to guess.',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

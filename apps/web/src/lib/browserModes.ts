@@ -18,6 +18,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   'key-pair': () => import('@tooly/tools/tools/key-pair').then((m) => m.keyPairTool),
   otp: () => import('@tooly/tools/tools/otp').then((m) => m.otpTool),
   'password-hash': () => import('@tooly/tools/tools/password-hash').then((m) => m.passwordHashTool),
+  'password-strength': () => import('@tooly/tools/tools/password-strength').then((m) => m.passwordStrengthTool),
   'sql-format': () => import('@tooly/tools/tools/sql-format').then((m) => m.sqlFormatTool),
   token: () => import('@tooly/tools/tools/token').then((m) => m.tokenTool),
 };

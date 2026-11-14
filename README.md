@@ -80,6 +80,10 @@ md5`, header `Salted__`). The OpenSSL format has no authentication, so a wrong p
   characters; line breaks and spaces in a pasted ciphertext are ignored. Wrong passphrase, changed ciphertext and
   non-text content all give the same `decrypt-failed` error. The legacy tool's TripleDES, RC4 and Rabbit ciphers are not
   offered, and the passphrase is never stored or put in the URL.
+- **Password strength:** at most 256 characters (the zxcvbn-ts limit is set to the same number). The warning and the
+  suggestions are the library's English texts in both languages. The crack time assumes an attacker with the stored
+  hashes who tries 10,000 guesses per second; a fast hash would be cracked much sooner. The English dictionaries add
+  about 820 KiB (gzip) to the tool's download, loaded the first time it runs.
 - **SQL formatter:** at most 100,000 characters, 2,000 statements (semicolons), 256 levels of parentheses or square
   brackets, 500 `CASE` words, and a total nesting budget so that many deep nests in one text are refused too. These
   checks count raw characters, so brackets, semicolons and the word `case` inside string literals or comments count

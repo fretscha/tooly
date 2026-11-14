@@ -1,4 +1,5 @@
 import { bytes, defineModeSpec, type ModeSpec } from '@tooly/tools/contract';
+import { analyseModeSpec } from '@tooly/tools/specs/password-strength';
 import * as v from 'valibot';
 import { describe, expect, test } from 'vitest';
 import { formInputSchema, formLabels, formMessageKeys, formModel } from './formModel.ts';
@@ -236,5 +237,13 @@ describe('formInputSchema', () => {
     expect(field('count', 10)).toBe(false);
     expect(field('count', 2.5)).toBe(false);
     expect(field('strict', 'true')).toBe(false);
+  });
+});
+
+describe('formModel of a secret mode that runs live', () => {
+  test('an explicit ui.run wins over the secret default, and the password field is a secret widget', () => {
+    const model = formModel('password-strength', analyseModeSpec);
+    expect(model.run).toBe('live');
+    expect(model.fields.map((f) => [f.name, f.kind])).toEqual([['password', 'secret']]);
   });
 });

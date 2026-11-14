@@ -49,3 +49,4 @@ export {
   type TotpDeps,
   type TotpParams,
 } from './otp/totp.ts';
+export { analysePassword, STRENGTH_MAX_LENGTH, type PasswordStrength } from './password/strength.ts';
