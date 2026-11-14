@@ -136,7 +136,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'regex-memo',
   'regex-tester',
   'roman-numeral-converter',
-  'rsa-key-pair-generator',
   'safelink-decoder',
   'slugify-string',
   'string-obfuscator',

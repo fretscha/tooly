@@ -241,10 +241,21 @@ describe('contract: --json <example> --json-output equals mode.run(example)', ()
     return value;
   };
   const dns: DnsResolver = { resolve: (name, type) => Promise.resolve([`${type}:${name}`]) };
+  // A mode that ignores Deps (RSA key generation uses WebCrypto's own entropy) gives a different result on every run,
+  // so it can only be checked for shape. Every other mode is compared byte for byte.
+  const RANDOM_OUTPUT = new Set(['key-pair generate']);
 
   for (const { tool, mode } of realRegistry.apiModes()) {
     it(`${tool.slug} ${mode.id}`, async () => {
       const deps = createFixedDeps({ dns });
+      if (RANDOM_OUTPUT.has(`${tool.slug} ${mode.id}`)) {
+        const argv = [tool.slug, mode.id, '--json', JSON.stringify(toJsonForm(mode.example)), '--json-output'];
+        const r = await run(argv, { registry: realRegistry, dns });
+        expect(r.err).toBe('');
+        expect(r.code).toBe(0);
+        expect(v.safeParse(mode.output, JSON.parse(r.out)).success).toBe(true);
+        return;
+      }
       const expected = serialise(await mode.run(v.parse(mode.input, mode.example), deps));
       const argv = [tool.slug, mode.id, '--json', JSON.stringify(toJsonForm(mode.example)), '--json-output'];
       const r = await run(argv, { registry: realRegistry, dns });

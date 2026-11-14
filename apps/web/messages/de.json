@@ -305,5 +305,14 @@
   "tool_password_hash_field_cost": "Kosten (Arbeitsfaktor)",
   "tool_password_hash_field_hash": "bcrypt-Hash",
   "tool_password_hash_out_hash": "Hash",
-  "tool_password_hash_out_matches": "Stimmt überein"
+  "tool_password_hash_out_matches": "Stimmt überein",
+  "tool_key_pair_name": "RSA-Schlüsselpaar-Generator",
+  "tool_key_pair_description": "Erzeugt ein RSA-Schlüsselpaar im PEM-Format (öffentlicher Schlüssel als SPKI, privater als PKCS#8).",
+  "tool_key_pair_mode_generate": "Erzeugen",
+  "tool_key_pair_field_type": "Schlüsseltyp",
+  "tool_key_pair_out_publicKey": "Öffentlicher Schlüssel",
+  "tool_key_pair_out_privateKey": "Privater Schlüssel",
+  "tool_key_pair_option_type_rsa_2048": "RSA 2048 Bit",
+  "tool_key_pair_option_type_rsa_3072": "RSA 3072 Bit",
+  "tool_key_pair_option_type_rsa_4096": "RSA 4096 Bit"
 }

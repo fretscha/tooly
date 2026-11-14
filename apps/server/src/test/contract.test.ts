@@ -17,7 +17,7 @@ const targets = registry.apiModes().filter(({ mode }) => mode.runsOn !== 'server
 
 // Heavy modes run in the worker pool with real randomness, so a heavy mode that draws random bytes cannot be compared
 // with a fixed-deps run. Every such mode must be listed here on purpose; all other modes are compared exactly.
-const EXPECTED_RELAXED = ['password-hash/hash'];
+const EXPECTED_RELAXED = ['key-pair/generate', 'password-hash/hash'];
 const relaxed = new Set<string>();
 
 const toBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');

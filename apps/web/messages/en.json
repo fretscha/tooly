@@ -1,7 +1,7 @@
 {
   "$schema": "https://inlang.com/schema/inlang-message-format",
   "site_name": "tooly",
-  "site_tagline": "Developer utilities that run in your browser.",
+  "site_tagline": "Developer utilities that run.",
   "skip_to_content": "Skip to content",
   "nav_label": "Tool categories",
   "nav_menu": "Menu",
@@ -68,7 +68,7 @@
   "tool_id_name": "ID generator",
   "tool_id_description": "Generate UUIDs (v1, v4, v5, v6, v7), ULIDs and nanoids, and inspect the version and timestamp of an id.",
   "tool_jwt_name": "JWT",
-  "tool_jwt_description": "Decode, verify and sign JSON Web Tokens in your browser. Keys never leave the page.",
+  "tool_jwt_description": "Decode, verify and sign JSON Web Tokens. Keys never leave the page.",
   "tool_format_name": "Format Studio",
   "tool_format_description": "Convert, format, minify and validate JSON, YAML, TOML and XML, and write lists of objects as CSV. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON and XML; TOML output ignores indent; so does CSV. TOML date-times keep milliseconds only. With formula neutralising on, CSV header cells are neutralised as well as data cells.",
   "tool_file_base64_name": "File ↔ Base64",
@@ -305,5 +305,14 @@
   "tool_password_hash_field_cost": "Cost (work factor)",
   "tool_password_hash_field_hash": "bcrypt hash",
   "tool_password_hash_out_hash": "Hash",
-  "tool_password_hash_out_matches": "Matches"
+  "tool_password_hash_out_matches": "Matches",
+  "tool_key_pair_name": "RSA key pair generator",
+  "tool_key_pair_description": "Generate an RSA key pair in PEM format (public key as SPKI, private key as PKCS#8).",
+  "tool_key_pair_mode_generate": "Generate",
+  "tool_key_pair_field_type": "Key type",
+  "tool_key_pair_out_publicKey": "Public key",
+  "tool_key_pair_out_privateKey": "Private key",
+  "tool_key_pair_option_type_rsa_2048": "RSA 2048 bit",
+  "tool_key_pair_option_type_rsa_3072": "RSA 3072 bit",
+  "tool_key_pair_option_type_rsa_4096": "RSA 4096 bit"
 }

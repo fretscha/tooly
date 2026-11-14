@@ -8,6 +8,7 @@ import { formatTool } from './tools/format/tool.ts';
 import { hashTool } from './tools/hash/tool.ts';
 import { idTool } from './tools/id/tool.ts';
 import { jwtTool } from './tools/jwt/tool.ts';
+import { keyPairTool } from './tools/key-pair/tool.ts';
 import { passwordHashTool } from './tools/password-hash/tool.ts';
 import { sqlFormatTool } from './tools/sql-format/tool.ts';
 import { tokenTool } from './tools/token/tool.ts';
@@ -28,6 +29,7 @@ const tools: ToolDef[] = [
   hashTool,
   idTool,
   jwtTool,
+  keyPairTool,
   passwordHashTool,
   sqlFormatTool,
   tokenTool,

@@ -26,3 +26,4 @@ export {
   verifyPassword,
   type PasswordSource,
 } from './password/bcrypt.ts';
+export { generateRsaKeyPair, type KeyPairType } from './keypair/rsa.ts';

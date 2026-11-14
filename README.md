@@ -68,6 +68,9 @@ tools and the HTTP API do not depend on the browser.
   work, so a hostile hash cannot keep the worker busy). A password may be at most 72 bytes in UTF-8, counted in bytes
   rather than characters; a longer one is refused instead of being cut, because bcrypt would otherwise ignore the rest.
   Hashes are written with the `$2b$` prefix; `$2a$`, `$2b$` and `$2y$` are accepted for verification.
+- **RSA key pair generator:** RSA 2048, 3072 and 4096 bit only, as PEM (public key SPKI, private key PKCS#8). Each call
+  makes a fresh random key that cannot be reproduced. A 4096 bit key can take longer than the 5 second limit on a slow
+  device; the usual timeout error appears and you try again.
 - **SQL formatter:** at most 100,000 characters, 2,000 statements (semicolons), 256 levels of parentheses or square
   brackets, 500 `CASE` words, and a total nesting budget so that many deep nests in one text are refused too. These
   checks count raw characters, so brackets, semicolons and the word `case` inside string literals or comments count

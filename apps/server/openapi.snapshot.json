@@ -43,6 +43,10 @@
       "description": "Decode, verify and sign JSON Web Tokens."
     },
     {
+      "name": "RSA key pair generator",
+      "description": "Generate an RSA key pair in PEM format (public key as SPKI, private key as PKCS#8)."
+    },
+    {
       "name": "Password hashing (bcrypt)",
       "description": "Hash a password with bcrypt or check a password against a bcrypt hash. Passwords are used as UTF-8, at most 72 bytes."
     },
@@ -2739,6 +2743,156 @@
                   },
                   "required": [
                     "token"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-secret": true
+      }
+    },
+    "/api/v1/key-pair/generate": {
+      "post": {
+        "operationId": "key-pair_generate",
+        "summary": "Generate",
+        "description": "Generate an RSA key pair in PEM format (public key as SPKI, private key as PKCS#8). The response is sent with Cache-Control: no-store.",
+        "tags": [
+          "RSA key pair generator"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "rsa-2048",
+                      "rsa-3072",
+                      "rsa-4096"
+                    ],
+                    "type": "string",
+                    "default": "rsa-2048"
+                  }
+                },
+                "required": []
+              },
+              "example": {
+                "type": "rsa-2048"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "publicKey": {
+                      "type": "string"
+                    },
+                    "privateKey": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "publicKey",
+                    "privateKey"
                   ]
                 }
               }
