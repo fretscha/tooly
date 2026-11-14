@@ -52,6 +52,10 @@ function jsonDepth(text: string): number {
   return deepest;
 }
 
+function tooDeep(what: string): ToolError {
+  return new ToolError('invalid-jwt', `The ${what} is nested more than ${String(MAX_SEGMENT_DEPTH)} levels deep.`);
+}
+
 function isJwtAlg(alg: unknown): alg is JwtAlg {
   return typeof alg === 'string' && (JWT_ALGS as readonly string[]).includes(alg);
 }
@@ -71,7 +75,7 @@ function decodeSegment(segment: string, what: string): Record<string, unknown> {
   try {
     const text = strictDecoder.decode(base64ToUint8Array(segment));
     if (jsonDepth(text) > MAX_SEGMENT_DEPTH) {
-      throw new ToolError('invalid-jwt', `The ${what} is nested more than ${String(MAX_SEGMENT_DEPTH)} levels deep.`);
+      throw tooDeep(what);
     }
     const parsed: unknown = JSON.parse(text);
     if (!isRecord(parsed)) {
@@ -292,6 +296,25 @@ async function toSignKey(key: string, alg: JwtAlg): Promise<CryptoKey | Uint8Arr
   throw new ToolError('invalid-key', `${alg} needs a PKCS#8 private key PEM or a private JWK.`, { field: 'key' });
 }
 
+/** Serialises `value`, refusing nesting over the cap; a stack overflow while serialising is the same condition. */
+function assertShallow(value: Record<string, unknown>, what: string): string {
+  let text: string;
+  try {
+    text = JSON.stringify(value);
+  } catch (cause) {
+    if (cause instanceof RangeError) {
+      throw tooDeep(what);
+    }
+    throw new ToolError('sign-failed', 'The token could not be signed with the given key, algorithm and header.', {
+      cause,
+    });
+  }
+  if (jsonDepth(text) > MAX_SEGMENT_DEPTH) {
+    throw tooDeep(what);
+  }
+  return text;
+}
+
 /** Signs `payload` exactly as given (no automatic iat). The `alg` argument always overrides `header.alg`. */
 export async function signJwt(input: {
   payload: Record<string, unknown>;
@@ -304,10 +327,12 @@ export async function signJwt(input: {
   }
   const signKey = await toSignKey(input.key, input.alg);
   assertRsaStrength(signKey);
+  // The same cap the decode path applies, so every token this tool signs is one it can decode and print.
+  const header = { typ: 'JWT', ...input.header, alg: input.alg };
+  assertShallow(header, 'header');
+  const payload = assertShallow(input.payload, 'payload');
   try {
-    const token = await new CompactSign(encoder.encode(JSON.stringify(input.payload)))
-      .setProtectedHeader({ typ: 'JWT', ...input.header, alg: input.alg })
-      .sign(signKey);
+    const token = await new CompactSign(encoder.encode(payload)).setProtectedHeader(header).sign(signKey);
     return { token };
   } catch (cause) {
     throw new ToolError('sign-failed', 'The token could not be signed with the given key, algorithm and header.', {

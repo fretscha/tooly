@@ -80,6 +80,60 @@ describe('decodeJwt', () => {
   });
 });
 
+const nestedIn = (depth: number): Record<string, unknown> => {
+  let value: unknown = 1;
+  for (let i = 1; i < depth; i++) value = [value];
+  return { a: value };
+};
+
+describe('signJwt nesting cap', () => {
+  // Same cap as the decode path: a token this tool signs must be one it can decode and print.
+  it('signs a payload or header nested 64 levels deep and decodes it again', async () => {
+    const { token } = await signJwt({
+      payload: nestedIn(64),
+      header: { x: nestedIn(63) },
+      key: 'secret',
+      alg: 'HS256',
+    });
+    expect(decodeJwt(token).payload).toEqual(nestedIn(64));
+  });
+
+  it('refuses a payload nested deeper than 64 levels with the decode error code', async () => {
+    for (const depth of [65, 2000]) {
+      await expect(signJwt({ payload: nestedIn(depth), key: 'secret', alg: 'HS256' })).rejects.toMatchObject({
+        code: 'invalid-jwt',
+        message: expect.stringMatching(/nested more than 64/) as string,
+      });
+    }
+  });
+
+  it('refuses a header nested deeper than 64 levels', async () => {
+    await expect(
+      signJwt({ payload: {}, header: { x: nestedIn(65) }, key: 'secret', alg: 'HS256' }),
+    ).rejects.toMatchObject({ code: 'invalid-jwt' });
+  });
+});
+
+describe('verifyJwt nesting cap', () => {
+  it('refuses a token whose payload or header is nested deeper than 64 levels', async () => {
+    const signature = 'c2ln';
+    for (const token of [
+      `${b64url({ alg: 'HS256' })}.${b64url(nestedIn(65))}.${signature}`,
+      `${b64url({ alg: 'HS256', x: nestedIn(65) })}.${b64url({})}.${signature}`,
+    ]) {
+      await expect(verifyJwt({ token, key: 'secret', now })).rejects.toMatchObject({
+        code: 'invalid-jwt',
+        message: expect.stringMatching(/nested more than 64/) as string,
+      });
+    }
+  });
+
+  it('still verifies a token nested exactly 64 levels deep', async () => {
+    const { token } = await signJwt({ payload: nestedIn(64), key: 'secret', alg: 'HS256' });
+    expect(await verifyJwt({ token, key: 'secret', now })).toMatchObject({ signatureValid: true });
+  });
+});
+
 describe('verifyJwt with HMAC', () => {
   it('verifies and reports expiry independently of the signature', async () => {
     const { token } = await signJwt({ payload: { sub: '1', exp: 1_800_000_000 }, key: 'secret', alg: 'HS256' });
