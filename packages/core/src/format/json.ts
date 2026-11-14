@@ -111,13 +111,18 @@ function fixedMessage(message: string): string {
   return message.includes('but reached end of input') ? `${known} but reached end of input` : known;
 }
 
+const POSITION_MARK = ' at position ';
+
 function describeSyntaxError(text: string, error: SyntaxError): Diagnostic {
-  const match = /^(.*?)\s+at position (\d+)$/s.exec(error.message);
-  if (!match) {
+  // Not a regular expression: the library quotes the offending key in its message, and a pattern that skips
+  // whitespace before the marker rescans a key made of spaces from every start (quadratic, minutes at the bound).
+  const at = error.message.lastIndexOf(POSITION_MARK);
+  const digits = at < 0 ? '' : error.message.slice(at + POSITION_MARK.length);
+  if (!/^\d+$/.test(digits)) {
     return diagnostic(fixedMessage(error.message));
   }
-  const { line, column } = lineAndColumn(text, Number(match[2]));
-  return diagnostic(fixedMessage(match[1] ?? ''), line, column);
+  const { line, column } = lineAndColumn(text, Number(digits));
+  return diagnostic(fixedMessage(error.message.slice(0, at)), line, column);
 }
 
 // "-0" is an integer to parseNumberAndBigInt, which would turn it into 0n and drop the sign.

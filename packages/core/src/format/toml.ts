@@ -60,8 +60,10 @@ export function readToml(text: string, keepTypes = false): { value: unknown } | 
     return { value: toTree(parsed, keepTypes) };
   } catch (cause) {
     if (cause instanceof TomlError) {
-      // The inline-depth limit is a depth problem, not a syntax one.
-      return { error: /depth/i.test(cause.message) ? depthDiagnostic(cause.line, cause.column) : fromTomlError(cause) };
+      // The inline-depth limit is a depth problem, not a syntax one. Only the first line is the library's own text;
+      // the rest is an excerpt of the source, which may contain the word itself.
+      const summary = cause.message.split('\n', 1)[0] ?? '';
+      return { error: /depth/i.test(summary) ? depthDiagnostic(cause.line, cause.column) : fromTomlError(cause) };
     }
     if (cause instanceof IntegerRangeError) {
       // The library keeps no position for values, so this error has no line or column.

@@ -444,3 +444,21 @@ describe('properties', () => {
     );
   });
 });
+
+describe('JSON duplicate key made of whitespace', () => {
+  // The library quotes the key in its message; a regular expression that skips whitespace before "at position"
+  // rescans the run from every start, so this input used to take minutes instead of milliseconds.
+  // The library points one character into the repeated key, after its opening quote.
+  it('reports the position of the duplicate without rescanning the key', () => {
+    const key = ' '.repeat(200_000);
+    const result = validateFormat('json', `{"${key}":1,"${key}":2}`);
+    expect(result.valid).toBe(false);
+    expect(result.errors[0]).toMatchObject({ line: 1, column: 200_008 });
+    expect(result.errors[0]?.message.length).toBeLessThan(100);
+  });
+
+  it('takes the position from the end of the message, not from text inside the key', () => {
+    const result = validateFormat('json', '{"k at position 1":1,\n"k at position 1":2}');
+    expect(result.errors[0]).toMatchObject({ line: 2, column: 2 });
+  });
+});

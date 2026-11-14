@@ -380,3 +380,11 @@ function readParsed(json: string): unknown {
         : v;
   return toMap(JSON.parse(json));
 }
+
+describe('TOML syntax errors that mention depth in the source', () => {
+  it.each(['depth = ', 'x = "depth"\ny = ', '# depth\na = = 1'])('is not reported as a nesting error: %j', (text) => {
+    const result = validateFormat('toml', text);
+    expect(result.valid).toBe(false);
+    expect(result.errors[0]?.message).not.toMatch(/nesting/i);
+  });
+});
