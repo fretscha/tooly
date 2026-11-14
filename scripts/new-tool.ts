@@ -1,5 +1,6 @@
 // Run with `pnpm new-tool <slug> --category <category> [--server] [--ui custom]`. Node strips the types, so this file
-// must stay erasable TypeScript. All logic lives in scripts/lib/generateTool.ts; this is only argument handling and output.
+// must stay erasable TypeScript. All logic lives in scripts/lib/generateTool.ts; this is only argument handling and
+// output.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { CATEGORIES } from '../packages/tools/src/contract.ts';

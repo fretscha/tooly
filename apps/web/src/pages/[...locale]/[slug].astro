@@ -7,8 +7,8 @@ import { BASE_LOCALE, LOCALES, localeFromParam } from '../../lib/locale.ts';
 
 /**
  * One route for tool pages and alias pages: two dynamic routes with the same pattern would collide. Alias pages
- * exist for static hosts; the server answers alias URLs with a 308 before this file is ever served. They are only
- * emitted unprefixed, like the server's alias handling (legacy URLs never had a locale prefix).
+ * exist for static hosts; the server answers alias URLs, with or without a locale prefix, with a 308 before this file
+ * is ever served. Only the static build omits locale-prefixed alias pages (legacy URLs never had a locale prefix).
  */
 export function getStaticPaths() {
   const tools = LOCALES.flatMap((locale) =>

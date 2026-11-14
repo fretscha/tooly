@@ -45,8 +45,9 @@ tools and the HTTP API do not depend on the browser.
 
 ### Known limits
 
-- **Format Studio, TOML:** date-times keep millisecond precision only; a finer fraction is rounded, and a time
-  without a fraction gains `.000`.
+- **Format Studio, TOML:** date-times, local date-times and local times keep millisecond precision only: a finer
+  fraction is cut (`.9996` becomes `.999`, not rounded), and one without a fraction gains `.000`. A local date is
+  unchanged.
 - **Format Studio, CSV output:** with formula neutralising on, header cells are neutralised as well as data cells (a
   leading `=`, `+`, `-`, `@`, tab or carriage return gets an apostrophe in front). Numbers are data and stay as they
   are.
@@ -61,8 +62,13 @@ tools and the HTTP API do not depend on the browser.
   brackets, 500 `CASE` words, and a total nesting budget so that many deep nests in one text are refused too. These
   checks count raw characters, so brackets, semicolons and the word `case` inside string literals or comments count
   as well. Unusual input that slips past them is stopped by the 5 second time limit instead of a clean error.
-- **Format Studio, Diff and SQL formatter:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in
-  `packages/core/src/format/limits.ts`) is refused with `output-too-large` before it is built.
+- **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
+  refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
+  writes anything. The SQL formatter and the text diff build their result first and check it afterwards. The JSON
+  diff counts what its change list would hold while it walks the documents and stops there. The NATO codec checks the
+  length as it spells the text.
+- **Old URLs:** locale-prefixed old URLs such as `/de/json-prettify` need the tooly server, which redirects them. A
+  static-only host serves the unprefixed old URLs (`/json-prettify`) only.
 
 ## Layout
 

@@ -323,8 +323,8 @@ the project owner: never add to either to make a check pass; stop and ask.
 
 ## 7. Before you open the pull request
 
-- `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm pins:check && pnpm licenses:check`
-  all pass, and `pnpm openapi:write` leaves no diff.
+- `pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build && pnpm pins:check &&
+  pnpm licenses:check` all pass, and `pnpm openapi:write` leaves no diff.
 - No "replace me" text, no `[TODO de]` text and no "TODO: describe" text is left.
 - Every input and output field has its labels (form UI), or the e2e driver exists (custom UI). If a browser is
   available, run `pnpm e2e` (set `E2E_BROWSER_EXECUTABLE` to a Chromium-based browser if Playwright's own cannot be

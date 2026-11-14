@@ -34,16 +34,39 @@ describe('TOML in convertFormat', () => {
     expect(conv('toml', 'toml', 'at = 1979-05-27T07:32:00+01:30\n')).toBe('at = 1979-05-27T07:32:00.000+01:30\n');
   });
 
-  it('known library limit: date-times are rounded to milliseconds and gain .000 (toml to json)', () => {
+  it('known library limit: date-times are cut to milliseconds and gain .000 (toml to json)', () => {
     const out = JSON.parse(
       conv('toml', 'json', 'a = 1979-05-27T07:32:00.123456\nb = 1979-05-27T07:32:00Z\nc = 07:32:00.123456\n'),
     ) as Record<string, string>;
     expect(out).toEqual({ a: '1979-05-27T07:32:00.123', b: '1979-05-27T07:32:00.000Z', c: '07:32:00.123' });
   });
 
-  it('known library limit: date-times are rounded to milliseconds and gain .000 (toml to toml)', () => {
+  it('known library limit: date-times are cut to milliseconds and gain .000 (toml to toml)', () => {
     expect(conv('toml', 'toml', 'a = 1979-05-27T07:32:00.123456\nb = 1979-05-27T07:32:00Z\n')).toBe(
       'a = 1979-05-27T07:32:00.123\nb = 1979-05-27T07:32:00.000Z\n',
+    );
+  });
+
+  it('known library limit: a finer fraction is cut, not rounded, and only a local date stays without .000', () => {
+    const text = [
+      'a = 1979-05-27T07:32:00.9996',
+      'b = 1979-05-27',
+      'c = 07:32:00',
+      'd = 07:32:00.9996',
+      'e = 1979-05-27T07:32:00',
+      'f = 1979-05-27T07:32:00Z',
+      '',
+    ].join('\n');
+    expect(conv('toml', 'toml', text)).toBe(
+      [
+        'a = 1979-05-27T07:32:00.999',
+        'b = 1979-05-27',
+        'c = 07:32:00.000',
+        'd = 07:32:00.999',
+        'e = 1979-05-27T07:32:00.000',
+        'f = 1979-05-27T07:32:00.000Z',
+        '',
+      ].join('\n'),
     );
   });
 
