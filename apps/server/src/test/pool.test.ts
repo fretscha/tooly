@@ -74,6 +74,17 @@ describe('worker pool', () => {
     }, 70_000);
   });
 
+  describe('YAML document markers', () => {
+    it('refuses a quarter of a million document markers as a ToolError', async () => {
+      const text = '---\n'.repeat(250_000);
+      const error = await pool
+        .run('format', 'convert', { from: 'yaml', to: 'json', text, indent: 0 }, AbortSignal.timeout(60_000))
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ToolError);
+      expect(error).toMatchObject({ code: 'invalid-yaml' });
+    }, 70_000);
+  });
+
   describe('with a single thread', () => {
     it('dispatches a queued call after the running one is aborted', async () => {
       const single = createWorkerPool({ registryModule: FIXTURE_REGISTRY_MODULE, maxThreads: 1 });

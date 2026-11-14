@@ -1,9 +1,9 @@
 import {
+  CST,
   isAlias,
   isCollection,
   isMap,
   isNode,
-  CST,
   isScalar,
   Lexer,
   parseAllDocuments,
@@ -20,8 +20,8 @@ import {
   MAX_ERRORS,
   MAX_YAML_NODES,
   MAX_YAML_TOKENS,
-  countValues,
   UnsupportedValueError,
+  countValues,
   depthDiagnostic,
   diagnostic,
   inspectTree,
@@ -236,36 +236,55 @@ function withStringKeys(root: unknown): unknown {
   return walk(root);
 }
 
-// Whitespace, line breaks, comments and document markers carry no value; the lexer emits a marker before each
-// scalar's text, so only the text is counted.
-const UNCOUNTED_TOKENS = new Set([
-  'byte-order-mark',
-  'doc-mode',
-  'doc-start',
-  'doc-end',
-  'newline',
-  'space',
-  'comment',
-  'scalar',
-]);
+// Whitespace, line breaks, comments and the lexer's per-scalar marker carry no value of their own (the marker comes
+// before each scalar's text, so only the text is counted).
+const UNCOUNTED_TOKENS = new Set(['byte-order-mark', 'doc-mode', 'newline', 'space', 'comment', 'scalar']);
+
+const MULTIPLE_DOCUMENTS = 'The input contains multiple documents; only one is supported';
 
 /**
- * Counted on the lexer's token stream, a generator, so nothing is stored. The composer needs several hundred bytes
- * per node, which the character limit alone does not bound.
+ * Runs on the lexer's token stream, a generator, so nothing is stored, and before anything is composed: the
+ * composer needs several hundred bytes per node, and a Document with its schema about 1 KB per marker, which the
+ * character limit alone does not bound. Refuses a second document as soon as it starts (only one is supported, and
+ * `---\n` repeated is a quarter of a million of them), and a document with too many values and separators.
  */
-function exceedsTokenLimit(text: string): boolean {
+function precheck(text: string): Diagnostic | undefined {
   let count = 0;
+  let started = false;
+  let hasContent = false;
+  let ended = false;
   for (const token of new Lexer().lex(text)) {
     const type = CST.tokenType(token);
+    if (type === 'doc-start') {
+      if (started || hasContent || ended) {
+        return diagnostic(MULTIPLE_DOCUMENTS);
+      }
+      started = true;
+      continue;
+    }
+    if (type === 'doc-end') {
+      if (ended) {
+        return diagnostic(MULTIPLE_DOCUMENTS);
+      }
+      ended = true;
+      continue;
+    }
     if (type !== null && UNCOUNTED_TOKENS.has(type)) {
       continue;
     }
+    // A directive may precede the start marker; anything after the end marker belongs to another document.
+    if (ended) {
+      return diagnostic(MULTIPLE_DOCUMENTS);
+    }
+    if (type !== 'directive-line') {
+      hasContent = true;
+    }
     count++;
     if (count > MAX_YAML_TOKENS) {
-      return true;
+      return diagnostic(`The document has more than ${String(MAX_YAML_TOKENS)} values and separators; split it`);
     }
   }
-  return false;
+  return undefined;
 }
 
 export type YamlRead =
@@ -277,10 +296,9 @@ export type YamlRead =
  * collection keys) comes back as `unrepresentable` so validation can still call it valid.
  */
 export function readYaml(text: string, rejectNonFinite: boolean): YamlRead {
-  if (exceedsTokenLimit(text)) {
-    return {
-      errors: [diagnostic(`The document has more than ${String(MAX_YAML_TOKENS)} values and separators; split it`)],
-    };
+  const refused = precheck(text);
+  if (refused) {
+    return { errors: [refused] };
   }
   const documents = parseAllDocuments(text, PARSE_OPTIONS) as Document[] | Document;
   const docs = Array.isArray(documents) ? documents : [documents];
@@ -291,7 +309,7 @@ export function readYaml(text: string, rejectNonFinite: boolean): YamlRead {
     }
   }
   if (docs.length > 1) {
-    errors.unshift(diagnostic('The input contains multiple documents; only one is supported'));
+    errors.unshift(diagnostic(MULTIPLE_DOCUMENTS));
   }
   if (errors.length > 0) {
     return { errors: errors.slice(0, MAX_ERRORS) };

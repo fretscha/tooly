@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { convertFormat, validateFormat } from './format.ts';
 
 const list = (n: number): string => '- 1\n'.repeat(n);
@@ -38,5 +38,34 @@ describe('YAML value limits', () => {
     expect(() =>
       convertFormat({ from: 'yaml', to: 'json', text: '# c\n\n'.repeat(160_000) + 'a: 1\n', indent: 0 }),
     ).not.toThrow();
+  });
+
+  describe('document markers', () => {
+    const MULTIPLE = 'multiple documents';
+    // The old code needs seconds and about 1 KB per marker; the pre-check stops at the second marker.
+    it.each([
+      ['---\n'.repeat(250_000)],
+      ['...\n'.repeat(250_000)],
+      ['--- a\n'.repeat(166_666)],
+      ['a\n---\nb\n'],
+      ['a: 1\n---\nb: 2\n'],
+      ['---\na: 1\n---\nb: 2\n'],
+      ['---\na: 1\n...\n---\nb: 2\n'],
+    ])('refuses a second document before composing it (%#)', (text) => {
+      const started = performance.now();
+      expect(() => convertFormat({ from: 'yaml', to: 'json', text, indent: 0 })).toThrow(
+        expect.objectContaining({ code: 'invalid-yaml', message: expect.stringContaining(MULTIPLE) as unknown }),
+      );
+      expect(validateFormat('yaml', text)).toMatchObject({ valid: false });
+      expect(performance.now() - started).toBeLessThan(1_000);
+    });
+
+    it.each([['---\na: 1\n...\n'], ['%YAML 1.2\n---\na: 1\n'], ['# c\n---\na: 1\n'], ['---\n...\n']])(
+      'still reads one document with its markers (%#)',
+      (text) => {
+        expect(() => convertFormat({ from: 'yaml', to: 'json', text, indent: 0 })).not.toThrow();
+        expect(validateFormat('yaml', text)).toMatchObject({ valid: true });
+      },
+    );
   });
 });
