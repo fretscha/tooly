@@ -41,3 +41,11 @@ export {
   type Bip39Language,
   type Bip39Source,
 } from './bip39/bip39.ts';
+export {
+  newTotpSecret,
+  totpCodes,
+  verifyTotp,
+  type TotpAlgorithm,
+  type TotpDeps,
+  type TotpParams,
+} from './otp/totp.ts';

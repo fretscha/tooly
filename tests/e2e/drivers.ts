@@ -89,6 +89,21 @@ export const drivers: Record<string, Driver> = {
     return page.getByLabel('Output', { exact: true });
   },
 
+  otp: async ({ page, mode, example }) => {
+    if (mode.id === 'new-secret') {
+      // "New secret" is a button of the generate view, not a tab; the new secret then shows its codes.
+      await page.getByRole('button', { name: 'New secret', exact: true }).click();
+      return page.getByRole('region', { name: 'Current', exact: true });
+    }
+    await page.getByLabel('Secret', { exact: true }).fill(text(example['secret']));
+    if (mode.id === 'verify') {
+      await page.getByLabel('Code', { exact: true }).fill(text(example['code']));
+      // The example code is a fixed value, so against the real clock it is "Not valid"; any verdict is output.
+      return page.getByText(/^(Valid|Not valid)/);
+    }
+    return page.getByRole('region', { name: 'Current', exact: true });
+  },
+
   'dns-lookup': async ({ page, example }) => {
     await page.getByLabel('Host name', { exact: true }).fill(text(example['name']));
     const wanted = Array.isArray(example['types']) ? example['types'].map(String) : [];

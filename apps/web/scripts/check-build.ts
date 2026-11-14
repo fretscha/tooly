@@ -127,6 +127,7 @@ const LIBRARIES: Record<string, string> = {
   '@noble/hashes': 'digest() was already called',
   bcryptjs: 'Illegal number of rounds (4-31)',
   '@scure/bip39': 'Wordlist: expected array of 2048 strings',
+  otpauth: 'Return value must be at least 19 bytes',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

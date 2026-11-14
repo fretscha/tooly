@@ -15,6 +15,7 @@ export const TOOL_UIS: Readonly<Record<string, () => Promise<ToolUiModule>>> = {
   format: () => import('./format/UI.svelte'),
   id: () => import('./id/UI.svelte'),
   jwt: () => import('./jwt/UI.svelte'),
+  otp: () => import('./otp/UI.svelte'),
 };
 
 /**

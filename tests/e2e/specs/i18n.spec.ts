@@ -52,6 +52,8 @@ test.describe('internationalisation', () => {
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(de(toolNameKey(tool.slug)));
       if (mounted && tool.modes.length > 1) {
         for (const mode of tool.modes) {
+          // "New secret" of the OTP tool is a button of its generate view, not a tab.
+          if (tool.slug === 'otp' && mode.id === 'new-secret') continue;
           await expect(
             page.getByRole('tab', { name: de(modeTitleKey(tool.slug, mode.id)), exact: true }),
           ).toBeVisible();

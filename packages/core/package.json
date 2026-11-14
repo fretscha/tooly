@@ -21,6 +21,7 @@
     "jose": "6.2.17",
     "lossless-json": "4.3.3",
     "nanoid": "6.0.2",
+    "otpauth": "9.6.0",
     "papaparse": "5.7.1",
     "smol-toml": "1.9.1",
     "sql-formatter": "15.9.0",
