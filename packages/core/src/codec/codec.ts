@@ -1,5 +1,6 @@
 import { decode as decodeEntities, escape as escapeEntities } from 'he';
 import { decodeBase64 as decodeBase64Bytes, encodeBase64 } from '../base64.ts';
+import { assertWellFormed } from '../crypto/encoding.ts';
 import { ToolError } from '../errors.ts';
 import { decodeNato, encodeNato } from './nato.ts';
 
@@ -8,13 +9,6 @@ export type CodecId = 'base64' | 'base64url' | 'url' | 'html-entities' | 'binary
 const encoder = new TextEncoder();
 // ignoreBOM keeps a leading U+FEFF in the output; the default would silently strip it and break round trips.
 const strictDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
-
-function assertWellFormed(text: string): void {
-  // TextEncoder would silently replace a lone surrogate with U+FFFD, corrupting the data.
-  if (!text.isWellFormed()) {
-    throw new ToolError('invalid-unicode', 'The text contains a lone surrogate and cannot be encoded as UTF-8.');
-  }
-}
 
 function toBytes(text: string): Uint8Array {
   assertWellFormed(text);

@@ -31,6 +31,10 @@
       "description": "Convert, format, minify and validate JSON, YAML, TOML and XML, and write lists of objects as CSV. Large integers keep every digit. Indent 0 or 1 gives 2 for YAML output; 0 minifies JSON and XML; TOML output ignores indent; so does CSV. TOML date-times keep milliseconds only. With formula neutralising on, CSV header cells are neutralised as well as data cells."
     },
     {
+      "name": "Hash and HMAC",
+      "description": "Hash text with MD5, SHA-1, SHA-2, SHA-3 and RIPEMD-160, or compute an HMAC. Text is hashed as UTF-8. MD5 and SHA-1 are broken for security use."
+    },
+    {
       "name": "ID generator",
       "description": "Generate UUIDs (v1, v4, v5, v6, v7), ULIDs and nanoids, and inspect the version and timestamp of an id."
     },
@@ -1637,6 +1641,377 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/hash/digest": {
+      "post": {
+        "operationId": "hash_digest",
+        "summary": "Digest",
+        "description": "Hash text with MD5, SHA-1, SHA-2, SHA-3 and RIPEMD-160, or compute an HMAC. Text is hashed as UTF-8. MD5 and SHA-1 are broken for security use.",
+        "tags": [
+          "Hash and HMAC"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 1000000
+                  },
+                  "encoding": {
+                    "enum": [
+                      "hex",
+                      "base64",
+                      "base64url",
+                      "binary"
+                    ],
+                    "type": "string",
+                    "default": "hex"
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              },
+              "example": {
+                "text": "abc",
+                "encoding": "hex"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "md5": {
+                      "type": "string"
+                    },
+                    "sha1": {
+                      "type": "string"
+                    },
+                    "sha224": {
+                      "type": "string"
+                    },
+                    "sha256": {
+                      "type": "string"
+                    },
+                    "sha384": {
+                      "type": "string"
+                    },
+                    "sha512": {
+                      "type": "string"
+                    },
+                    "sha3-224": {
+                      "type": "string"
+                    },
+                    "sha3-256": {
+                      "type": "string"
+                    },
+                    "sha3-384": {
+                      "type": "string"
+                    },
+                    "sha3-512": {
+                      "type": "string"
+                    },
+                    "ripemd160": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "md5",
+                    "sha1",
+                    "sha224",
+                    "sha256",
+                    "sha384",
+                    "sha512",
+                    "sha3-224",
+                    "sha3-256",
+                    "sha3-384",
+                    "sha3-512",
+                    "ripemd160"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/hash/hmac": {
+      "post": {
+        "operationId": "hash_hmac",
+        "summary": "HMAC",
+        "description": "Hash text with MD5, SHA-1, SHA-2, SHA-3 and RIPEMD-160, or compute an HMAC. Text is hashed as UTF-8. MD5 and SHA-1 are broken for security use. The response is sent with Cache-Control: no-store.",
+        "tags": [
+          "Hash and HMAC"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 1000000
+                  },
+                  "key": {
+                    "type": "string",
+                    "maxLength": 1024
+                  },
+                  "algorithm": {
+                    "enum": [
+                      "md5",
+                      "sha1",
+                      "sha224",
+                      "sha256",
+                      "sha384",
+                      "sha512",
+                      "sha3-224",
+                      "sha3-256",
+                      "sha3-384",
+                      "sha3-512",
+                      "ripemd160"
+                    ],
+                    "type": "string",
+                    "default": "sha256"
+                  },
+                  "encoding": {
+                    "enum": [
+                      "hex",
+                      "base64",
+                      "base64url",
+                      "binary"
+                    ],
+                    "type": "string",
+                    "default": "hex"
+                  }
+                },
+                "required": [
+                  "text",
+                  "key"
+                ]
+              },
+              "example": {
+                "text": "The quick brown fox jumps over the lazy dog",
+                "key": "key",
+                "algorithm": "sha256",
+                "encoding": "hex"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "mac": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "mac"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-secret": true
       }
     },
     "/api/v1/id/generate": {

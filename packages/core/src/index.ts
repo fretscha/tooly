@@ -16,3 +16,5 @@ export { lookupDns, normalizeDnsName, type DnsLookupError, type DnsLookupResult 
 export { diffText, type TextChange } from './diff/text.ts';
 export { diffJson, type JsonChange } from './diff/json.ts';
 export { SQL_DIALECTS, formatSql, type SqlDialect } from './sql/sql.ts';
+export { digestText, hmacText, type HashAlgorithm } from './hash/hash.ts';
+export { type ByteEncoding } from './crypto/encoding.ts';

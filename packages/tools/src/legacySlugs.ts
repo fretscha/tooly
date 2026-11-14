@@ -110,8 +110,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'encryption',
   'eta-calculator',
   'git-memo',
-  'hash-text',
-  'hmac-generator',
   'html-wysiwyg-editor',
   'http-status-codes',
   'iban-validator-and-parser',

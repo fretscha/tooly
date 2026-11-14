@@ -5,6 +5,7 @@ import { diffTool } from './tools/diff/tool.ts';
 import { dnsLookupTool } from './tools/dns-lookup/tool.ts';
 import { fileBase64Tool } from './tools/file-base64/tool.ts';
 import { formatTool } from './tools/format/tool.ts';
+import { hashTool } from './tools/hash/tool.ts';
 import { idTool } from './tools/id/tool.ts';
 import { jwtTool } from './tools/jwt/tool.ts';
 import { sqlFormatTool } from './tools/sql-format/tool.ts';
@@ -22,6 +23,7 @@ const tools: ToolDef[] = [
   dnsLookupTool,
   fileBase64Tool,
   formatTool,
+  hashTool,
   idTool,
   jwtTool,
   sqlFormatTool,

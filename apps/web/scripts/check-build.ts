@@ -124,6 +124,7 @@ const LIBRARIES: Record<string, string> = {
   papaparse: 'Unable to auto-detect delimiting character',
   diff: 'No newline at end of file',
   'sql-formatter': 'Parse error: Invalid SQL',
+  '@noble/hashes': 'digest() was already called',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

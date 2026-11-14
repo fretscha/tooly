@@ -60,6 +60,31 @@ test.describe('narrow screens with huge single-line output', () => {
   });
 });
 
+test.describe('narrow screens with long hash values', () => {
+  test('Hash: the digest of a text (128-character SHA-512) fits and every copy button is reachable', async ({
+    page,
+    site,
+  }) => {
+    await site.gotoTool('hash', { mode: 'digest' });
+    await page.getByLabel('Text', { exact: true }).fill('abc');
+    const sha512 = page.getByRole('button', { name: 'Copy SHA-512' });
+    await expect(sha512).toBeVisible({ timeout: 20_000 });
+    const width = await page.evaluate(() => window.innerWidth);
+    const buttons = page.getByRole('button', { name: /^Copy / });
+    expect(await buttons.count(), 'one copy button per digest').toBe(11);
+    for (const button of await buttons.all()) {
+      await button.scrollIntoViewIfNeeded();
+      const box = await button.boundingBox();
+      expect(box, 'the copy button has a box').not.toBeNull();
+      expect(box?.x ?? -1).toBeGreaterThanOrEqual(0);
+      expect((box?.x ?? width) + (box?.width ?? 0), 'the copy button ends inside the viewport').toBeLessThanOrEqual(
+        width,
+      );
+    }
+    await expectNoHorizontalScroll(page);
+  });
+});
+
 test.describe('narrow screens: no sideways scrolling', () => {
   test('home page', async ({ page, site }) => {
     await site.gotoHome();

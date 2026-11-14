@@ -10,6 +10,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   diff: () => import('@tooly/tools/specs/diff').then((m) => m.diffSpec),
   'file-base64': () => import('@tooly/tools/specs/file-base64').then((m) => m.fileBase64Spec),
   format: () => import('@tooly/tools/specs/format').then((m) => m.formatSpec),
+  hash: () => import('@tooly/tools/specs/hash').then((m) => m.hashSpec),
   id: () => import('@tooly/tools/specs/id').then((m) => m.idSpec),
   jwt: () => import('@tooly/tools/specs/jwt').then((m) => m.jwtSpec),
   'sql-format': () => import('@tooly/tools/specs/sql-format').then((m) => m.sqlFormatSpec),

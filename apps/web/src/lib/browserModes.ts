@@ -10,6 +10,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   diff: () => import('@tooly/tools/tools/diff').then((m) => m.diffTool),
   'file-base64': () => import('@tooly/tools/tools/file-base64').then((m) => m.fileBase64Tool),
   format: () => import('@tooly/tools/tools/format').then((m) => m.formatTool),
+  hash: () => import('@tooly/tools/tools/hash').then((m) => m.hashTool),
   id: () => import('@tooly/tools/tools/id').then((m) => m.idTool),
   jwt: () => import('@tooly/tools/tools/jwt').then((m) => m.jwtTool),
   'sql-format': () => import('@tooly/tools/tools/sql-format').then((m) => m.sqlFormatTool),
