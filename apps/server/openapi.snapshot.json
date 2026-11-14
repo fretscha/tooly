@@ -23,6 +23,10 @@
       "description": "Look up A, AAAA, CNAME, MX, NS, TXT, SOA, CAA, SRV and PTR records for a hostname."
     },
     {
+      "name": "Encrypt and decrypt (AES)",
+      "description": "Encrypt text with a passphrase (AES-256-GCM, key from PBKDF2) and decrypt it again. Also reads ciphertexts made by OpenSSL with aes-256-cbc and md5."
+    },
+    {
       "name": "File ↔ Base64",
       "description": "Encode a file as Base64 or a data URI, and turn Base64 or a data URI back into a file."
     },
@@ -965,6 +969,314 @@
           }
         },
         "x-runs-on": "server"
+      }
+    },
+    "/api/v1/encrypt/encrypt": {
+      "post": {
+        "operationId": "encrypt_encrypt",
+        "summary": "Encrypt",
+        "description": "Encrypt text with a passphrase (AES-256-GCM, key from PBKDF2) and decrypt it again. Also reads ciphertexts made by OpenSSL with aes-256-cbc and md5. The response is sent with Cache-Control: no-store.",
+        "tags": [
+          "Encrypt and decrypt (AES)"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 1000000
+                  },
+                  "passphrase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  }
+                },
+                "required": [
+                  "text",
+                  "passphrase"
+                ]
+              },
+              "example": {
+                "text": "Meet at the old bridge at noon.",
+                "passphrase": "correct horse battery staple"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ciphertext": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "ciphertext"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-secret": true
+      }
+    },
+    "/api/v1/encrypt/decrypt": {
+      "post": {
+        "operationId": "encrypt_decrypt",
+        "summary": "Decrypt",
+        "description": "Encrypt text with a passphrase (AES-256-GCM, key from PBKDF2) and decrypt it again. Also reads ciphertexts made by OpenSSL with aes-256-cbc and md5. The response is sent with Cache-Control: no-store.",
+        "tags": [
+          "Encrypt and decrypt (AES)"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ciphertext": {
+                    "type": "string",
+                    "maxLength": 4100000
+                  },
+                  "passphrase": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1024
+                  }
+                },
+                "required": [
+                  "ciphertext",
+                  "passphrase"
+                ]
+              },
+              "example": {
+                "ciphertext": "VExZMRVhMFyPqGLylroZ0kG77z148Ify3wVV/fE7SurfadpAtJ+FPfNpE250L641IHzXKAcnXGPRXHQC/gXRxZua0rRh/MSNqECuyhTt+A==",
+                "passphrase": "correct horse battery staple"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "format": {
+                      "enum": [
+                        "tooly-v1",
+                        "openssl-legacy"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "format"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-secret": true
       }
     },
     "/api/v1/file-base64/encode": {

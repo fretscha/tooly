@@ -154,6 +154,23 @@ A mode marked `secret: true` handles values such as signing keys (today: JWT sig
 - The web UI does not restore such a mode from storage or the URL.
 - Log lines for failures drop the error message.
 
+### Encrypt and decrypt: the `TLY1` format
+
+The `encrypt` tool writes one Base64 string (standard alphabet, padded) with this layout:
+
+```
+"TLY1" (4 bytes) | salt (16) | iv (12) | AES-256-GCM ciphertext | tag (16)
+key = PBKDF2-HMAC-SHA256(UTF-8 passphrase, salt, 600,000 iterations, 32 bytes)
+additional authenticated data = the 4 magic bytes
+salt and iv = 16 and 12 random bytes from the injected source, in that order
+```
+
+All of it is WebCrypto; the iteration count is a constant that no input can change. Decrypt also reads the OpenSSL
+`Salted__` format (`salt` 8 bytes, AES-256-CBC with PKCS#7, key and IV from MD5 as `openssl enc -md md5` derives them)
+and reports which format it read. That format is read-only and unauthenticated. Any failure after the header was
+recognised (wrong passphrase, changed bytes, bad padding, text that is not UTF-8) is the same `decrypt-failed` error, so
+the answer does not tell an attacker which part was wrong.
+
 ## Supply chain
 
 - **Release-age gate.** The repository uses pnpm 11, whose default `minimumReleaseAge` of one day refuses package

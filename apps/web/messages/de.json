@@ -314,5 +314,17 @@
   "tool_key_pair_out_privateKey": "Privater Schlüssel",
   "tool_key_pair_option_type_rsa_2048": "RSA 2048 Bit",
   "tool_key_pair_option_type_rsa_3072": "RSA 3072 Bit",
-  "tool_key_pair_option_type_rsa_4096": "RSA 4096 Bit"
+  "tool_key_pair_option_type_rsa_4096": "RSA 4096 Bit",
+  "tool_encrypt_name": "Verschlüsseln und entschlüsseln (AES)",
+  "tool_encrypt_description": "Verschlüsselt Text mit einer Passphrase (AES-256-GCM, Schlüssel aus PBKDF2) und entschlüsselt ihn wieder. Liest auch Chiffretexte, die OpenSSL mit aes-256-cbc und md5 erzeugt hat.",
+  "tool_encrypt_mode_encrypt": "Verschlüsseln",
+  "tool_encrypt_mode_decrypt": "Entschlüsseln",
+  "tool_encrypt_field_text": "Text",
+  "tool_encrypt_field_passphrase": "Passphrase",
+  "tool_encrypt_field_ciphertext": "Chiffretext",
+  "tool_encrypt_out_ciphertext": "Chiffretext",
+  "tool_encrypt_out_text": "Text",
+  "tool_encrypt_out_format": "Format",
+  "tool_encrypt_option_format_tooly_v1": "tooly v1 (authentifiziert)",
+  "tool_encrypt_option_format_openssl_legacy": "OpenSSL Legacy (nicht authentifiziert)"
 }

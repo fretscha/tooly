@@ -71,6 +71,15 @@ tools and the HTTP API do not depend on the browser.
 - **RSA key pair generator:** RSA 2048, 3072 and 4096 bit only, as PEM (public key SPKI, private key PKCS#8). Each call
   makes a fresh random key that cannot be reproduced. A 4096 bit key can take longer than the 5 second limit on a slow
   device; the usual timeout error appears and you try again.
+- **Encrypt and decrypt (AES):** text is encrypted with a passphrase as `TLY1` (AES-256-GCM, key from PBKDF2-HMAC-SHA256
+  with 600,000 iterations, a fresh random salt and IV per call, so the same input never gives the same ciphertext) and
+  written as one Base64 string. Decrypt reads `TLY1` and, read-only, the OpenSSL format (`openssl enc -aes-256-cbc -md
+md5`, header `Salted__`). The OpenSSL format has no authentication, so a wrong passphrase is not always detected:
+  about one in 256 wrong passphrases passes the padding check and is then refused only if the result is not valid
+  UTF-8. Text is at most 1,000,000 characters, a ciphertext at most 4,100,000 characters, a passphrase 1 to 1,024
+  characters; line breaks and spaces in a pasted ciphertext are ignored. Wrong passphrase, changed ciphertext and
+  non-text content all give the same `decrypt-failed` error. The legacy tool's TripleDES, RC4 and Rabbit ciphers are not
+  offered, and the passphrase is never stored or put in the URL.
 - **SQL formatter:** at most 100,000 characters, 2,000 statements (semicolons), 256 levels of parentheses or square
   brackets, 500 `CASE` words, and a total nesting budget so that many deep nests in one text are refused too. These
   checks count raw characters, so brackets, semicolons and the word `case` inside string literals or comments count

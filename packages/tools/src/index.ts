@@ -3,6 +3,7 @@ import { createRegistry } from './registry.ts';
 import { codecTool } from './tools/codec/tool.ts';
 import { diffTool } from './tools/diff/tool.ts';
 import { dnsLookupTool } from './tools/dns-lookup/tool.ts';
+import { encryptTool } from './tools/encrypt/tool.ts';
 import { fileBase64Tool } from './tools/file-base64/tool.ts';
 import { formatTool } from './tools/format/tool.ts';
 import { hashTool } from './tools/hash/tool.ts';
@@ -24,6 +25,7 @@ const tools: ToolDef[] = [
   codecTool,
   diffTool,
   dnsLookupTool,
+  encryptTool,
   fileBase64Tool,
   formatTool,
   hashTool,

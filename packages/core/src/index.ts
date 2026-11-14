@@ -27,3 +27,10 @@ export {
   type PasswordSource,
 } from './password/bcrypt.ts';
 export { generateRsaKeyPair, type KeyPairType } from './keypair/rsa.ts';
+export {
+  decryptText,
+  encryptText,
+  PBKDF2_ITERATIONS,
+  type DecryptFormat,
+  type EncryptSource,
+} from './encrypt/encrypt.ts';
