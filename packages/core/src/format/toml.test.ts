@@ -215,6 +215,45 @@ describe('TOML number types', () => {
   });
 });
 
+describe('TOML integer range (64-bit signed)', () => {
+  const max = '9223372036854775807';
+  const min = '-9223372036854775808';
+
+  it('writes the boundaries and refuses one beyond each side', () => {
+    expect(conv('json', 'toml', `{"a":${max},"b":${min}}`)).toBe(`a = ${max}\nb = ${min}\n`);
+    for (const json of ['{"a":9223372036854775808}', '{"a":-9223372036854775809}']) {
+      expect(() => conv('json', 'toml', json)).toThrow(
+        expect.objectContaining({
+          code: 'unrepresentable-value',
+          message: expect.not.stringContaining('922337') as unknown,
+        }),
+      );
+    }
+    expect(() => conv('yaml', 'toml', 'a: 9223372036854775808\n')).toThrow(
+      expect.objectContaining({ code: 'unrepresentable-value' }),
+    );
+  });
+
+  it('reads the boundaries and refuses one beyond each side as invalid TOML', () => {
+    expect(conv('toml', 'json', `a = ${max}\nb = ${min}\nc = 0x7fffffffffffffff\n`)).toBe(
+      `{"a":${max},"b":${min},"c":${max}}`,
+    );
+    for (const text of ['a = 9223372036854775808\n', 'a = -9223372036854775809\n', 'a = 0x8000000000000000\n']) {
+      for (const to of ['json', 'toml'] as const) {
+        expect(() => conv('toml', to, text)).toThrow(
+          expect.objectContaining({
+            code: 'invalid-toml',
+            message: expect.not.stringMatching(/922337|8000/) as unknown,
+          }),
+        );
+      }
+      const result = validateFormat('toml', text);
+      expect(result.valid).toBe(false);
+      expect(result.errors[0]?.message).toMatch(/out of range/i);
+    }
+  });
+});
+
 describe('validateFormat for TOML', () => {
   it('reports line and column', () => {
     expect(validateFormat('toml', 'a = 1\nb = \n')).toMatchObject({ valid: false, errors: [{ line: 2 }] });
@@ -303,7 +342,8 @@ describe('TOML estimate bound on built trees', () => {
     fc.string({ maxLength: 8 }),
     fc.double(),
     fc.constant(-0),
-    fc.bigInt({ min: -(2n ** 200n), max: 2n ** 200n }),
+    // TOML integers are 64-bit signed; the writer refuses anything longer.
+    fc.bigInt({ min: -(2n ** 63n), max: 2n ** 63n - 1n }),
     fc.boolean(),
     fc.date({ noInvalidDate: true, min: new Date('0001-01-01'), max: new Date('9999-12-31') }),
   );

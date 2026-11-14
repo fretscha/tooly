@@ -2,6 +2,14 @@ import { TomlDate, TomlError, parse, stringify } from 'smol-toml';
 import { ToolError } from '../errors.ts';
 import { DepthError, MAX_DEPTH, depthDiagnostic, diagnostic, inspectTree, toError, type Diagnostic } from './limits.ts';
 
+/** TOML integers are 64-bit signed; the library reads longer ones as bigint without complaint. */
+const MIN_INTEGER = -(2n ** 63n);
+const MAX_INTEGER = 2n ** 63n - 1n;
+
+const OUT_OF_RANGE = 'Integer out of range: TOML integers are 64-bit signed';
+
+class IntegerRangeError extends Error {}
+
 /**
  * Parsed TOML as the other readers return it: tables are Maps, integers beyond 2^53 are bigint, and date-times are
  * strings (offset date-times in RFC 3339, local dates and times in their TOML form), since JSON and YAML have no
@@ -15,6 +23,9 @@ function toTree(root: unknown, keepTypes: boolean): unknown {
   const walk = (value: unknown, depth: number): unknown => {
     if (value instanceof TomlDate) {
       return keepTypes ? value : value.toISOString();
+    }
+    if (typeof value === 'bigint' && (value < MIN_INTEGER || value > MAX_INTEGER)) {
+      throw new IntegerRangeError();
     }
     if (value === null || typeof value !== 'object') {
       return value;
@@ -52,6 +63,10 @@ export function readToml(text: string, keepTypes = false): { value: unknown } | 
       // The inline-depth limit is a depth problem, not a syntax one.
       return { error: /depth/i.test(cause.message) ? depthDiagnostic(cause.line, cause.column) : fromTomlError(cause) };
     }
+    if (cause instanceof IntegerRangeError) {
+      // The library keeps no position for values, so this error has no line or column.
+      return { error: diagnostic(OUT_OF_RANGE) };
+    }
     if (cause instanceof DepthError || cause instanceof RangeError) {
       return { error: depthDiagnostic() };
     }
@@ -86,6 +101,9 @@ function toPlain(root: unknown): Record<string, unknown> {
     if (typeof value !== 'object') {
       if (typeof value === 'function' || typeof value === 'symbol') {
         throw new ToolError('unrepresentable-value', UNREPRESENTABLE);
+      }
+      if (typeof value === 'bigint' && (value < MIN_INTEGER || value > MAX_INTEGER)) {
+        throw new ToolError('unrepresentable-value', 'TOML integers must fit in 64 bits (signed).');
       }
       return value;
     }
