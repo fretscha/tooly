@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashPassword, verifyPassword, type PasswordSource } from './bcrypt.ts';
+import { BCRYPT_MAX_COST, BCRYPT_MIN_COST, hashPassword, verifyPassword, type PasswordSource } from './bcrypt.ts';
 
 // Core cannot import createFixedDeps from @tooly/tools, so this is a minimal seeded source (mulberry32; not secure).
 function seeded(seed = 7): PasswordSource {
@@ -59,12 +59,22 @@ describe('bcrypt', () => {
   });
 
   it('a hash that asks for too much work is refused before any work', () => {
-    const started = performance.now();
-    expect(() => verifyPassword({ password: 'x', hash: H4.replace('$04$', '$31$') })).toThrow(
-      expect.objectContaining({ code: 'cost-too-high', field: 'hash' }),
-    );
-    expect(performance.now() - started).toBeLessThan(100);
+    // Cost 31 would take hours if the library were asked to do it, so returning at all proves it was not.
+    for (const cost of ['15', '31'])
+      expect(() => verifyPassword({ password: 'x', hash: H4.replace('$04$', `$${cost}$`) })).toThrow(
+        expect.objectContaining({ code: 'cost-too-high', field: 'hash' }),
+      );
   });
+
+  it('works at the lowest and the highest cost', () => {
+    const low = hashPassword({ password: 'edge', cost: BCRYPT_MIN_COST }, seeded());
+    expect(low).toMatch(/^\$2b\$04\$/);
+    expect(verifyPassword({ password: 'edge', hash: low })).toBe(true);
+    const high = hashPassword({ password: 'edge', cost: BCRYPT_MAX_COST }, seeded());
+    expect(high).toMatch(/^\$2b\$14\$/);
+    expect(verifyPassword({ password: 'edge', hash: high })).toBe(true);
+    expect(verifyPassword({ password: 'edgf', hash: high })).toBe(false);
+  }, 30_000);
 
   it.each(['', 'nope', '$2b$10$short', '$1$abc$def', H4.slice(0, -1), H4 + 'x', H4.replace('$04$', '$4$')])(
     '%j is not a bcrypt hash',

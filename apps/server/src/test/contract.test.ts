@@ -15,6 +15,11 @@ afterAll(async () => {
 type Target = ReturnType<typeof registry.apiModes>[number];
 const targets = registry.apiModes().filter(({ mode }) => mode.runsOn !== 'server');
 
+// Heavy modes run in the worker pool with real randomness, so a heavy mode that draws random bytes cannot be compared
+// with a fixed-deps run. Every such mode must be listed here on purpose; all other modes are compared exactly.
+const EXPECTED_RELAXED = ['password-hash/hash'];
+const relaxed = new Set<string>();
+
 const toBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 
 // JSON cannot carry bytes, so the request sends the binary field as Base64, as the API documents.
@@ -52,12 +57,13 @@ describe.each(targets.map((t) => [`${t.tool.slug}/${t.mode.id}`, t] as const))('
         ),
       ) as unknown;
     const wire = toWire(expected);
-    // A heavy mode runs in the worker pool with real randomness, so a mode that draws random bytes (a salt) cannot be
-    // compared with a fixed-deps run: it must only answer an output its own schema accepts.
-    const again = toWire(await mode.run(v.parse(mode.input, mode.example), createFixedDeps({ seed: 2 })));
-    if (JSON.stringify(again) !== JSON.stringify(wire)) {
-      expect(v.safeParse(mode.output, json).success).toBe(true);
-      return;
+    if (mode.heavy) {
+      const again = toWire(await mode.run(v.parse(mode.input, mode.example), createFixedDeps({ seed: 2 })));
+      if (JSON.stringify(again) !== JSON.stringify(wire)) {
+        relaxed.add(`${target.tool.slug}/${mode.id}`);
+        expect(v.safeParse(mode.output, json).success).toBe(true);
+        return;
+      }
     }
     expect(json).toEqual(wire);
   });
@@ -72,6 +78,10 @@ describe.each(targets.map((t) => [`${t.tool.slug}/${t.mode.id}`, t] as const))('
 });
 
 describe('contract: coverage', () => {
+  it('relaxes the exact comparison only for the listed heavy random modes', () => {
+    expect([...relaxed].sort()).toEqual(EXPECTED_RELAXED);
+  });
+
   it('exercises at least one binary mode and one heavy mode', () => {
     expect(targets.some(({ mode }) => mode.binary?.input)).toBe(true);
     expect(targets.some(({ mode }) => mode.binary?.output)).toBe(true);
