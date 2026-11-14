@@ -45,6 +45,10 @@
     {
       "name": "SQL formatter",
       "description": "Format SQL queries for several dialects: one clause per line, chosen keyword case and indent. Input up to 100,000 characters, at most 2,000 semicolons, 256 levels of parentheses or brackets and 500 CASE words; deeply nested SQL repeated many times is refused. Nesting is counted on the raw characters, so brackets inside string literals or comments count too; unusual input that slips past the check is stopped by the time limit instead of a clean error."
+    },
+    {
+      "name": "Token generator",
+      "description": "Generate a random token from uppercase and lowercase letters, digits and symbols. Every character is equally likely."
     }
   ],
   "security": [
@@ -3002,6 +3006,169 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/token/generate": {
+      "post": {
+        "operationId": "token_generate",
+        "summary": "Generate",
+        "description": "Generate a random token from uppercase and lowercase letters, digits and symbols. Every character is equally likely. The response is sent with Cache-Control: no-store.",
+        "tags": [
+          "Token generator"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "length": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 512,
+                    "default": 64
+                  },
+                  "uppercase": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "lowercase": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "numbers": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "symbols": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": []
+              },
+              "example": {
+                "length": 64,
+                "uppercase": true,
+                "lowercase": true,
+                "numbers": true,
+                "symbols": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "token"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-secret": true
       }
     }
   },

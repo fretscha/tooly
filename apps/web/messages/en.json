@@ -287,5 +287,14 @@
   "tool_hash_option_encoding_hex": "Hex",
   "tool_hash_option_encoding_base64": "Base64",
   "tool_hash_option_encoding_base64url": "Base64 URL-safe",
-  "tool_hash_option_encoding_binary": "Binary"
+  "tool_hash_option_encoding_binary": "Binary",
+  "tool_token_name": "Token generator",
+  "tool_token_description": "Generate a random token from uppercase and lowercase letters, digits and symbols. Every character is equally likely.",
+  "tool_token_mode_generate": "Generate",
+  "tool_token_field_length": "Length",
+  "tool_token_field_uppercase": "Uppercase letters (A-Z)",
+  "tool_token_field_lowercase": "Lowercase letters (a-z)",
+  "tool_token_field_numbers": "Digits (0-9)",
+  "tool_token_field_symbols": "Symbols (!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~)",
+  "tool_token_out_token": "Token"
 }

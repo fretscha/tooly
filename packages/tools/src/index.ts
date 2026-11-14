@@ -9,6 +9,7 @@ import { hashTool } from './tools/hash/tool.ts';
 import { idTool } from './tools/id/tool.ts';
 import { jwtTool } from './tools/jwt/tool.ts';
 import { sqlFormatTool } from './tools/sql-format/tool.ts';
+import { tokenTool } from './tools/token/tool.ts';
 
 export * from './contract.ts';
 export * from './deps.ts';
@@ -27,6 +28,7 @@ const tools: ToolDef[] = [
   idTool,
   jwtTool,
   sqlFormatTool,
+  tokenTool,
 ];
 
 export const registry = createRegistry(tools);

@@ -18,3 +18,4 @@ export { diffJson, type JsonChange } from './diff/json.ts';
 export { SQL_DIALECTS, formatSql, type SqlDialect } from './sql/sql.ts';
 export { digestText, hmacText, type HashAlgorithm } from './hash/hash.ts';
 export { type ByteEncoding } from './crypto/encoding.ts';
+export { generateToken, type TokenInput, type TokenSource } from './token/token.ts';
