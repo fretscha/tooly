@@ -19,6 +19,9 @@ export const analyseModeSpec = defineModeSpec({
     suggestions: v.array(v.string()),
   }),
   runsOn: 'browser',
+  // zxcvbn's check is synchronous and takes close to a second for some 256-character passwords ('1' repeated), which
+  // would stall the server's event loop; in the pool it stalls one thread only.
+  heavy: true,
   secret: true,
   ui: { run: 'live', fields: { password: { widget: 'secret' } } },
   example: { password: 'correct horse battery staple' },

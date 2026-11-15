@@ -163,8 +163,8 @@ The eight crypto tools (`hash`, `token`, `password-hash`, `key-pair`, `encrypt`,
 follow the rules of secret modes above and these:
 
 - **Where each runs.** Every mode runs in the Web Worker of the page, so a password, passphrase, key or phrase you
-  type is not sent anywhere. Through the HTTP API, the heavy modes (`hash` digest and HMAC, `password-hash`, `key-pair`
-  and `encrypt`) run in the server's worker pool; the other modes (`token`, `bip39`, `otp`, `password-strength`) run in
+  type is not sent anywhere. Through the HTTP API, the heavy modes (`hash` digest and HMAC, `password-hash`, `key-pair`,
+  `encrypt` and `password-strength`) run in the server's worker pool; the other modes (`token`, `bip39`, `otp`) run in
   the server's main thread. The CLI runs all of them in the `tooly` process. Every mode is `secret` except the `hash`
   digest.
 - **Where randomness comes from.** Salts, IVs, tokens, OTP secrets and mnemonic entropy come from the injected

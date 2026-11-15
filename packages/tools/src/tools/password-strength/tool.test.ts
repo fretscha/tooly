@@ -35,6 +35,10 @@ describe('password-strength analyse mode', () => {
     expect(mode.ui).toEqual({ run: 'live', fields: { password: { widget: 'secret' } } });
   });
 
+  it('is heavy, so a slow analysis runs in the server worker pool and not in its event loop', () => {
+    expect(mode.heavy).toBe(true);
+  });
+
   it('limits the password to the length the library checks', () => {
     expect(PASSWORD_MAX_LENGTH).toBe(STRENGTH_MAX_LENGTH);
     expect(v.safeParse(mode.input, { password: 'a'.repeat(PASSWORD_MAX_LENGTH) }).success).toBe(true);

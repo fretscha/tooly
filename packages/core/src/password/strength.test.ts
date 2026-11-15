@@ -29,10 +29,18 @@ describe('analysePassword', () => {
     expect(typeof result.warning).toBe('string');
   });
 
-  it('the longest allowed password finishes quickly', async () => {
+  // The repeated digits and the leet-speak word are the slowest shapes known (about 0.9 s each alone), which is why the
+  // mode is heavy on the server; the bound catches a library change that makes them far slower.
+  it.each([
+    ['abcabcabc123'.repeat(21).slice(0, 256)],
+    ['qwertyuiop'.repeat(26).slice(0, 256)],
+    ['1'.repeat(256)],
+    ['19'.repeat(128)],
+    ['2020'.repeat(64)],
+    ['p4$$w0rd'.repeat(32)],
+  ])('the longest allowed password finishes in bounded time (%#)', { timeout: 10_000 }, async (password) => {
     const started = performance.now();
-    await analysePassword({ password: 'abcabcabc123'.repeat(21).slice(0, 256) });
-    await analysePassword({ password: 'qwertyuiop'.repeat(26).slice(0, 256) });
-    expect(performance.now() - started).toBeLessThan(2_000);
+    await analysePassword({ password });
+    expect(performance.now() - started).toBeLessThan(3_000);
   });
 });

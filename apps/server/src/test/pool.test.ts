@@ -180,3 +180,31 @@ describe('bcrypt on the real registry', () => {
     expect(elapsed).toBeLessThan(200);
   });
 });
+
+describe('password strength on the real registry', () => {
+  let real: WorkerPool;
+  beforeAll(() => {
+    real = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: 2 });
+  });
+  afterAll(async () => {
+    await real.close();
+  });
+
+  // zxcvbn's check is synchronous and takes close to a second for these 256-character passwords.
+  const SLOW = ['1'.repeat(256), '19'.repeat(128), '2020'.repeat(64), 'p4$$w0rd'.repeat(32)];
+
+  it('keeps the health route responsive while slow analyses run through the API', async () => {
+    const { post, request } = buildApp(real, {}, realRegistry);
+    // Loads the dictionaries wherever the mode runs, so the timed part measures the checks only.
+    expect((await post('/api/v1/password-strength/analyse', { password: 'warm up' })).status).toBe(200);
+    const started = performance.now();
+    const calls = SLOW.map((password) => post('/api/v1/password-strength/analyse', { password }));
+    // A blocked event loop fires this timer only after the checks: the probe then starts late.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const res = await request('/healthz');
+    const elapsed = performance.now() - started;
+    expect(res.status).toBe(200);
+    expect(elapsed).toBeLessThan(300);
+    expect((await Promise.all(calls)).map((r) => r.status)).toEqual([200, 200, 200, 200]);
+  }, 30_000);
+});
