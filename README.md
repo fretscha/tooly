@@ -63,7 +63,9 @@ Browser tools run in a module Web Worker, so the page stays responsive and a run
 A browser without module Web Workers (Chrome and Edge 80, Firefox 114, Safari 15 are the first versions with them)
 cannot run the browser-side modes: they report the error code `internal` ("The tool could not be started."). There is
 deliberately no fallback that runs the code on the page's main thread, because it could not be interrupted. Server
-tools and the HTTP API do not depend on the browser.
+tools and the HTTP API do not depend on the browser. The RSA key pair generator and encrypt and decrypt need WebCrypto,
+which browsers offer only on a secure page (HTTPS or localhost): on a page served over plain `http://` from another
+host they report `webcrypto-unavailable`.
 
 ### Known limits
 

@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { generateRsaKeyPair } from './rsa.ts';
 
 const der = (pem: string) => Uint8Array.from(atob(pem.replace(/-----[^-]+-----|\s/g, '')), (c) => c.charCodeAt(0));
@@ -27,3 +27,17 @@ test('two calls give different keys; 4096 bits is honoured', async () => {
   const pub = await crypto.subtle.importKey('spki', der(big.publicKey), alg, true, ['verify']);
   expect(modulusLength(pub)).toBe(4096);
 }, 60_000);
+
+test('without WebCrypto (a page on plain http://) it says so instead of a TypeError', async () => {
+  vi.stubGlobal('crypto', {});
+  try {
+    await expect(generateRsaKeyPair({ type: 'rsa-2048' })).rejects.toThrow(
+      expect.objectContaining({
+        code: 'webcrypto-unavailable',
+        message: 'This tool needs WebCrypto, which browsers offer only on a secure page (HTTPS or localhost).',
+      }),
+    );
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

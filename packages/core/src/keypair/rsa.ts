@@ -1,4 +1,5 @@
 import { encodeBase64 } from '../base64.ts';
+import { requireSubtle } from '../crypto/webcrypto.ts';
 
 export type KeyPairType = 'rsa-2048' | 'rsa-3072' | 'rsa-4096';
 
@@ -16,7 +17,8 @@ function toPem(label: string, der: ArrayBuffer): string {
 export async function generateRsaKeyPair(input: {
   type: KeyPairType;
 }): Promise<{ publicKey: string; privateKey: string }> {
-  const { publicKey, privateKey } = await globalThis.crypto.subtle.generateKey(
+  const subtle = requireSubtle();
+  const { publicKey, privateKey } = await subtle.generateKey(
     {
       name: 'RSASSA-PKCS1-v1_5',
       modulusLength: MODULUS_BITS[input.type],
@@ -26,9 +28,6 @@ export async function generateRsaKeyPair(input: {
     true,
     ['sign', 'verify'],
   );
-  const [spki, pkcs8] = await Promise.all([
-    globalThis.crypto.subtle.exportKey('spki', publicKey),
-    globalThis.crypto.subtle.exportKey('pkcs8', privateKey),
-  ]);
+  const [spki, pkcs8] = await Promise.all([subtle.exportKey('spki', publicKey), subtle.exportKey('pkcs8', privateKey)]);
   return { publicKey: toPem('PUBLIC KEY', spki), privateKey: toPem('PRIVATE KEY', pkcs8) };
 }

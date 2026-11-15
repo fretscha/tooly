@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, pbkdf2Sync } from 'node:crypto';
 import fc from 'fast-check';
-import { describe, expect, it, test } from 'vitest';
+import { afterEach, describe, expect, it, test, vi } from 'vitest';
 import { decryptText, encryptText, PBKDF2_ITERATIONS, type EncryptSource } from './encrypt.ts';
 
 // Core cannot import createFixedDeps from @tooly/tools, so this is a minimal seeded source (mulberry32; not secure).
@@ -161,5 +161,34 @@ describe('encryptText / decryptText', () => {
       ),
       { numRuns: 5 },
     );
+  });
+});
+
+// A page served over plain http:// on a LAN host has a crypto object without subtle.
+describe('without WebCrypto', () => {
+  const unavailable: unknown = expect.objectContaining({
+    code: 'webcrypto-unavailable',
+    message: 'This tool needs WebCrypto, which browsers offer only on a secure page (HTTPS or localhost).',
+  });
+  const withoutSubtle = () =>
+    vi.stubGlobal('crypto', { getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto) });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('encrypt says WebCrypto is missing', async () => {
+    withoutSubtle();
+    await expect(enc('hello')).rejects.toThrow(unavailable);
+  });
+
+  it('decrypt of a valid ciphertext with the right passphrase says WebCrypto is missing, not decrypt-failed', async () => {
+    const ciphertext = await enc('hello');
+    withoutSubtle();
+    await expect(decryptText({ ciphertext, passphrase: 'correct-horse' })).rejects.toThrow(unavailable);
+  });
+
+  it('decrypt of a legacy ciphertext says WebCrypto is missing', async () => {
+    withoutSubtle();
+    await expect(decryptText({ ciphertext: LEGACY, passphrase: 'p' })).rejects.toThrow(unavailable);
   });
 });
