@@ -76,9 +76,9 @@ test.describe('performance guards', () => {
   test('a huge YAML document hits the 5 s time limit while the page keeps responding', async ({ page, site }) => {
     await site.gotoTool('format', { mode: 'validate' });
     await page.getByLabel('Format', { exact: true }).selectOption('yaml');
-    // The duplicate-key check is quadratic: 40 000 keys already ran past the 5 s limit on a fast laptop, so twice that
-    // leaves a wide margin on faster machines. Short keys keep the text under the 1 MB input limit.
-    const yaml = Array.from({ length: 80_000 }, (_, index) => `k${String(index)}: 1`).join('\n');
+    // The duplicate-key check is quadratic: 40 000 keys already ran past the 5 s limit on a fast laptop. 50 000 keys
+    // (150 000 tokens) is the most MAX_YAML_TOKENS admits; it takes about 14 s in Node, so the margin stays wide.
+    const yaml = Array.from({ length: 50_000 }, (_, index) => `k${String(index)}: 1`).join('\n');
     expect(yaml.length).toBeLessThan(1_000_000);
 
     await pasteValue(page, '#format-validate-input', yaml);

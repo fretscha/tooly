@@ -76,11 +76,12 @@ tools and the HTTP API do not depend on the browser.
   are.
 - **Format Studio, XML:** entity declarations (`<!ENTITY ...`, as in a DOCTYPE) are refused. A character reference to a
   character XML forbids (`&#x0;`) is refused too, but that error carries no line or column.
-- **Format Studio, YAML:** value limits. A YAML document with more than 300,000 values and separators
+- **Format Studio, YAML:** value limits. A YAML document with more than 150,000 values and separators
   (`MAX_YAML_TOKENS` in `packages/core/src/format/limits.ts`; comments, blank lines and document markers do not count)
   is refused before it is parsed, and one with more than 200,000 values once aliases are expanded (`MAX_YAML_NODES`,
   same file) is refused after it. YAML output is refused above `MAX_YAML_NODES` values too. The input character limit
-  alone does not bound memory: the YAML library needs several hundred bytes per value.
+  alone does not bound memory: the YAML library needs several hundred bytes per value, most for nested sequences
+  (`- - - 1`), where every `-` opens one. A flat list of 75,000 items, or 50,000 `key: value` lines, fits.
 - **Diff:** `ignoreWhitespace` applies to line and word granularity only; it has no effect on characters. Texts that
   need more than 4,000 edits (`MAX_EDIT_LENGTH` in `packages/core/src/diff/text.ts`, counted in lines, words or
   characters) are refused with `diff-too-large`; try a coarser granularity. The text change list in the web UI shows at

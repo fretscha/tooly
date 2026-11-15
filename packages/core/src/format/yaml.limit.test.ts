@@ -6,9 +6,42 @@ const list = (n: number): string => '- 1\n'.repeat(n);
 describe('YAML value limits', () => {
   test('a document with too many values is refused before it is composed', () => {
     expect(() => convertFormat({ from: 'yaml', to: 'json', text: list(400_000), indent: 0 })).toThrow(
-      expect.objectContaining({ code: 'invalid-yaml', message: expect.stringContaining('300000') as unknown }),
+      expect.objectContaining({ code: 'invalid-yaml', message: expect.stringContaining('150000') as unknown }),
     );
     expect(validateFormat('yaml', list(400_000))).toMatchObject({ valid: false });
+  });
+
+  // Each `- ` opens a sequence, the costliest node per token: at 300,000 tokens this exhausted a 256 MB worker heap.
+  test('a nested block sequence is refused before it is composed', () => {
+    const text = ('- '.repeat(50) + '1\n').repeat(5_882);
+    const tooMany: unknown = expect.objectContaining({
+      code: 'invalid-yaml',
+      message: 'The document has more than 150000 values and separators; split it',
+    });
+    expect(() => convertFormat({ from: 'yaml', to: 'json', text, indent: 0 })).toThrow(tooMany);
+    expect(validateFormat('yaml', text)).toEqual({
+      valid: false,
+      errors: [{ message: 'The document has more than 150000 values and separators; split it' }],
+    });
+  });
+
+  test('a nested block sequence just under the limit still converts', () => {
+    const text = ('- '.repeat(50) + '1\n').repeat(2_900);
+    expect(() => convertFormat({ from: 'yaml', to: 'json', text, indent: 0 })).not.toThrow();
+  }, 30_000);
+
+  // A long comment raises the character budget (four times the input) and nulls are the smallest values, so only the
+  // value count can refuse this.
+  test('too many values after alias expansion are refused with the value limit, not as alias amplification', () => {
+    const text =
+      `# ${'x'.repeat(60_000)}\na: &a [${'~,'.repeat(2_299)}~]\n` +
+      Array.from({ length: 90 }, (_, i) => `k${String(i)}: *a`).join('\n');
+    expect(() => convertFormat({ from: 'yaml', to: 'json', text, indent: 0 })).toThrow(
+      expect.objectContaining({
+        code: 'invalid-yaml',
+        message: 'The document has more than 200000 values; split it',
+      }),
+    );
   });
 
   test('a large ordinary document still converts', () => {
@@ -23,7 +56,10 @@ describe('YAML value limits', () => {
     const text =
       `a: &a [${'x,'.repeat(2_500)}x]\n` + Array.from({ length: 90 }, (_, i) => `k${String(i)}: *a`).join('\n');
     expect(() => convertFormat({ from: 'yaml', to: 'json', text, indent: 0 })).toThrow(
-      expect.objectContaining({ code: 'invalid-yaml' }),
+      expect.objectContaining({
+        code: 'invalid-yaml',
+        message: 'Alias expansion makes the document too large to convert.',
+      }),
     );
   });
 

@@ -69,6 +69,26 @@ describe('worker pool', () => {
       expect(error).toMatchObject({ code: 'invalid-yaml' });
     }, 70_000);
 
+    // Every `- ` opens a sequence; at 300,000 tokens this input exhausted the 256 MB heap in convert and validate.
+    const nested = ('- '.repeat(50) + '1\n').repeat(5_882);
+    const TOO_MANY = 'The document has more than 150000 values and separators; split it';
+
+    it('refuses a nested block sequence in convert as a ToolError instead of exhausting the worker heap', async () => {
+      const error = await convert('yaml', 'json', nested).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ToolError);
+      expect(error).toMatchObject({ code: 'invalid-yaml', message: TOO_MANY });
+    }, 70_000);
+
+    it('reports a nested block sequence in validate as invalid instead of exhausting the worker heap', async () => {
+      const result = await pool.run(
+        'format',
+        'validate',
+        { format: 'yaml', text: nested },
+        AbortSignal.timeout(60_000),
+      );
+      expect(result).toEqual({ valid: false, errors: [{ message: TOO_MANY }] });
+    }, 70_000);
+
     it('refuses a long JSON list written as YAML as a ToolError', async () => {
       const error = await convert('json', 'yaml', '[' + '0,'.repeat(399_999) + '0]').catch((e: unknown) => e);
       expect(error).toBeInstanceOf(ToolError);

@@ -24,9 +24,11 @@ export const MAX_WRITTEN_LENGTH = 16_777_216;
  * Most values and separators (lexer tokens other than whitespace, line breaks, comments and document markers) a
  * YAML document may hold. WHY: the yaml library needs several hundred bytes per node, so the 1,000,000-character
  * input cap does not bound memory; the 256 MB worker heap does. Checked on the token stream, before anything is
- * composed.
+ * composed. The costliest shape per token is a nested block sequence (`- - - 1`), where every `-` opens a
+ * collection: measured with the registry and the zxcvbn dictionaries loaded, it needs about 168 MB at this limit
+ * (and more than 256 MB at 300,000), while 30,000 `key: value` lines (about 90,000 tokens) stay well inside.
  */
-export const MAX_YAML_TOKENS = 300_000;
+export const MAX_YAML_TOKENS = 150_000;
 
 /** Most values a YAML document may hold once aliases are expanded, and most the YAML writer may be handed. */
 export const MAX_YAML_NODES = 200_000;
@@ -187,8 +189,11 @@ export function inspectTree(
       size += m.size;
       nodes += m.nodes;
       height = Math.max(height, m.height);
-      if (size > budget || nodes > maxNodes) {
+      if (size > budget) {
         throw tooLarge();
+      }
+      if (nodes > maxNodes) {
+        throw new ToolError('invalid-yaml', `The document has more than ${String(maxNodes)} values; split it`);
       }
     };
     if (Array.isArray(value)) {
