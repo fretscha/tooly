@@ -1,3 +1,4 @@
+import { decryptText, verifyPassword } from '@tooly/core';
 import { createFixedDeps, registry } from '@tooly/tools';
 import * as v from 'valibot';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -17,8 +18,42 @@ const targets = registry.apiModes().filter(({ mode }) => mode.runsOn !== 'server
 
 // Heavy modes run in the worker pool with real randomness, so a heavy mode that draws random bytes cannot be compared
 // with a fixed-deps run. Every such mode must be listed here on purpose; all other modes are compared exactly.
+// The CLI contract test (`RANDOM_OUTPUT` in packages/cli/src/run.test.ts) relaxes only key-pair/generate: it runs every
+// mode in-process with fixed deps, so only a mode that ignores Deps differs there, while here the heavy modes run in the
+// pool with the server's real random source.
 const EXPECTED_RELAXED = ['encrypt/encrypt', 'key-pair/generate', 'password-hash/hash'];
 const relaxed = new Set<string>();
+
+const der = (pem: string) => Buffer.from(pem.replace(/-----[^-]+-----|\s/g, ''), 'base64');
+const RSA = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+
+// A relaxed mode cannot be compared exactly, so it must show that its output works: schema alone would accept a
+// ciphertext that does not decrypt or a hash of another password. A relaxed mode without an entry here fails.
+const FUNCTIONAL_CHECKS: Record<
+  string,
+  (json: Record<string, unknown>, example: Record<string, unknown>) => Promise<void>
+> = {
+  'encrypt/encrypt': async (json, example) => {
+    const plain = await decryptText({
+      ciphertext: String(json['ciphertext']),
+      passphrase: String(example['passphrase']),
+    });
+    expect(plain).toEqual({ text: example['text'], format: 'tooly-v1' });
+  },
+  'password-hash/hash': (json, example) => {
+    const hash = String(json['hash']);
+    expect(verifyPassword({ password: String(example['password']), hash })).toBe(true);
+    expect(Number(/^\$2[aby]\$(\d{2})\$/.exec(hash)?.[1])).toBe(example['cost']);
+    return Promise.resolve();
+  },
+  'key-pair/generate': async (json) => {
+    const publicKey = await crypto.subtle.importKey('spki', der(String(json['publicKey'])), RSA, false, ['verify']);
+    const privateKey = await crypto.subtle.importKey('pkcs8', der(String(json['privateKey'])), RSA, false, ['sign']);
+    const data = new TextEncoder().encode('tooly contract');
+    const signature = await crypto.subtle.sign(RSA, privateKey, data);
+    expect(await crypto.subtle.verify(RSA, publicKey, signature, data)).toBe(true);
+  },
+};
 
 const toBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 
@@ -60,8 +95,12 @@ describe.each(targets.map((t) => [`${t.tool.slug}/${t.mode.id}`, t] as const))('
     if (mode.heavy) {
       const again = toWire(await mode.run(v.parse(mode.input, mode.example), createFixedDeps({ seed: 2 })));
       if (JSON.stringify(again) !== JSON.stringify(wire)) {
-        relaxed.add(`${target.tool.slug}/${mode.id}`);
+        const name = `${target.tool.slug}/${mode.id}`;
+        relaxed.add(name);
         expect(v.safeParse(mode.output, json).success).toBe(true);
+        const check = FUNCTIONAL_CHECKS[name];
+        expect(check, `${name} is relaxed but has no functional check`).toBeDefined();
+        await check?.(json as Record<string, unknown>, mode.example as Record<string, unknown>);
         return;
       }
     }
@@ -80,6 +119,7 @@ describe.each(targets.map((t) => [`${t.tool.slug}/${t.mode.id}`, t] as const))('
 describe('contract: coverage', () => {
   it('relaxes the exact comparison only for the listed heavy random modes', () => {
     expect([...relaxed].sort()).toEqual(EXPECTED_RELAXED);
+    expect(Object.keys(FUNCTIONAL_CHECKS).sort()).toEqual(EXPECTED_RELAXED);
   });
 
   it('exercises at least one binary mode and one heavy mode', () => {

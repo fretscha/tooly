@@ -242,7 +242,9 @@ describe('contract: --json <example> --json-output equals mode.run(example)', ()
   };
   const dns: DnsResolver = { resolve: (name, type) => Promise.resolve([`${type}:${name}`]) };
   // A mode that ignores Deps (RSA key generation uses WebCrypto's own entropy) gives a different result on every run,
-  // so it can only be checked for shape. Every other mode is compared byte for byte.
+  // so it can only be checked for shape. Every other mode is compared byte for byte. The server contract test
+  // (`EXPECTED_RELAXED` in apps/server/src/test/contract.test.ts) relaxes more modes: its heavy modes run in the
+  // worker pool with real randomness, while this test injects fixed deps in-process.
   const RANDOM_OUTPUT = new Set(['key-pair generate']);
 
   for (const { tool, mode } of realRegistry.apiModes()) {

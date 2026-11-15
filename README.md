@@ -106,7 +106,9 @@ host they report `webcrypto-unavailable`.
   1,000,000 characters, a ciphertext at most 4,100,000 characters, a passphrase 1 to 1,024 characters; line breaks and
   spaces in a pasted ciphertext are ignored. Wrong passphrase, changed ciphertext and non-text content all give the
   same `decrypt-failed` error. The legacy tool's TripleDES, RC4 and Rabbit ciphers are not offered, and the passphrase
-  is never stored or put in the URL.
+  is never stored or put in the URL. Through the HTTP API a request body is at most `MAX_BODY_BYTES` (1,048,576 bytes
+  by default), so the ciphertext of an ASCII text over about 786,000 characters is refused with 413 on decrypt, though
+  its encryption succeeded; raise `MAX_BODY_BYTES`, or decrypt it in the web UI or the CLI.
 - **Password strength:** at most 256 characters (the zxcvbn-ts limit is set to the same number). The warning and the
   suggestions are the library's English texts in both languages. The crack time assumes an attacker with the stored
   hashes who tries 10,000 guesses per second; a fast hash would be cracked much sooner. The English dictionaries add
