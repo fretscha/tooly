@@ -1,5 +1,7 @@
 import { describe, expect, it, test } from 'vitest';
 import { convertFormat, validateFormat } from './format.ts';
+import { MAX_ERRORS } from './limits.ts';
+import { composeYaml } from './yaml.ts';
 
 const list = (n: number): string => '- 1\n'.repeat(n);
 
@@ -103,5 +105,92 @@ describe('YAML value limits', () => {
         expect(validateFormat('yaml', text)).toMatchObject({ valid: true });
       },
     );
+  });
+});
+
+describe('YAML parse errors', () => {
+  const unexpected = (line: number, column: number) => ({
+    message: `Unexpected token at line ${String(line)}, column ${String(column)}`,
+    line,
+    column,
+  });
+  const lines = (n: number, column: number) => Array.from({ length: n }, (_, i) => unexpected(i + 1, column));
+
+  // Small versions of inputs that make the library raise one error per token; at the token limit they exhausted the
+  // worker heap.
+  it.each([[']\n'], ['}\n']])('reports the first MAX_ERRORS stray closing brackets in document order (%#)', (unit) => {
+    expect(validateFormat('yaml', unit.repeat(1_000))).toEqual({ valid: false, errors: lines(MAX_ERRORS, 1) });
+    expect(() => convertFormat({ from: 'yaml', to: 'json', text: unit.repeat(1_000), indent: 0 })).toThrow(
+      expect.objectContaining({ code: 'invalid-yaml', message: 'Unexpected token at line 1, column 1' }),
+    );
+  });
+
+  it('reports the first MAX_ERRORS errors of repeated anchored sequences in document order', () => {
+    const result = validateFormat('yaml', '- &x - &y - &z 1\n'.repeat(1_000));
+    expect(result.valid).toBe(false);
+    expect(result.errors.slice(0, 7)).toEqual([
+      {
+        message: 'A character is missing, such as a closing quote, bracket or separator at line 1, column 3',
+        line: 1,
+        column: 3,
+      },
+      unexpected(1, 8),
+      unexpected(1, 11),
+      unexpected(1, 13),
+      unexpected(1, 16),
+      unexpected(2, 1),
+      unexpected(2, 3),
+    ]);
+    expect(result.errors).toHaveLength(MAX_ERRORS);
+  });
+
+  it('reports the first MAX_ERRORS bad escapes of one double-quoted string', () => {
+    const text = `"${'\\q'.repeat(1_000)}"`;
+    expect(validateFormat('yaml', text)).toEqual({
+      valid: false,
+      errors: Array.from({ length: MAX_ERRORS }, (_, i) => ({
+        message: `Invalid escape sequence in a double-quoted string at line 1, column ${String(2 * i + 2)}`,
+        line: 1,
+        column: 2 * i + 2,
+      })),
+    });
+  });
+
+  it('keeps errors before warnings and the position of each', () => {
+    expect(validateFormat('yaml', 'a: 1\nb: ]\n"\\q"\n]\n')).toEqual({
+      valid: false,
+      errors: [unexpected(2, 4), unexpected(3, 1), unexpected(4, 1)],
+    });
+  });
+
+  describe('cost bound', () => {
+    const allErrors = (text: string) => composeYaml(text).docs.flatMap((doc) => [...doc.errors, ...doc.warnings]);
+
+    it('lets the library build at most MAX_ERRORS errors for stray tokens, however many there are', () => {
+      expect(allErrors(']\n'.repeat(1_000))).toHaveLength(MAX_ERRORS);
+      expect(allErrors(']\n'.repeat(10_000))).toHaveLength(MAX_ERRORS);
+    });
+
+    it.each([['- &x - &y - &z 1\n'], ['"\n'], ['&a *a\n']])(
+      'builds as many errors for 10,000 repetitions as for 1,000 when most tokens are stray (%#)',
+      (unit) => {
+        const few = allErrors(unit.repeat(1_000)).length;
+        expect(few).toBeGreaterThanOrEqual(MAX_ERRORS);
+        expect(allErrors(unit.repeat(10_000))).toHaveLength(few);
+      },
+    );
+
+    // Errors the composer raises inside one document cannot be stopped through the library's public API, so each
+    // must stay small: a captured stack trace was about 700 of the 950 bytes every error cost.
+    it('builds the errors it cannot avoid without stack traces, and restores the stack trace limit', () => {
+      const before = Error.stackTraceLimit;
+      const errors = allErrors(`"${'\\q'.repeat(1_000)}"`);
+      expect(errors).toHaveLength(1_000);
+      for (const error of errors) {
+        expect(error.stack ?? '').not.toMatch(/\n\s+at /);
+      }
+      expect(Error.stackTraceLimit).toBe(before);
+      expect(new Error('probe').stack).toMatch(/\n\s+at /);
+    });
   });
 });

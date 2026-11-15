@@ -24,9 +24,12 @@ export const MAX_WRITTEN_LENGTH = 16_777_216;
  * Most values and separators (lexer tokens other than whitespace, line breaks, comments and document markers) a
  * YAML document may hold. WHY: the yaml library needs several hundred bytes per node, so the 1,000,000-character
  * input cap does not bound memory; the 256 MB worker heap does. Checked on the token stream, before anything is
- * composed. The costliest shape per token is a nested block sequence (`- - - 1`), where every `-` opens a
- * collection: measured with the registry and the zxcvbn dictionaries loaded, it needs about 168 MB at this limit
- * (and more than 256 MB at 300,000), while 30,000 `key: value` lines (about 90,000 tokens) stay well inside.
+ * composed. Measured as the smallest old-generation limit a worker with the registry and the zxcvbn dictionaries
+ * loaded (about 45 MB of it) needs at this limit: the costliest shape is an unclosed flow collection on every line
+ * (`[` and a line break, repeated), about 185 MB, refused for its depth; then `: ` lines, invalid, about 178 MB, and a
+ * nested block sequence (`- - - 1`), valid, about 161 MB. 30,000 `key: value` lines (about 90,000 tokens) need about
+ * 72 MB. Invalid input also costs one error object per bad token, or per bad escape in a double-quoted string
+ * (500,000 in one 1 MB string): more than 260 MB before readYaml bounded that cost (see composeYaml in yaml.ts).
  */
 export const MAX_YAML_TOKENS = 150_000;
 

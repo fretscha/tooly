@@ -96,6 +96,47 @@ describe('worker pool', () => {
     }, 70_000);
   });
 
+  describe('YAML documents with an error per token', () => {
+    // The yaml library raised one error object per token (or per bad escape in the last input), with a stack trace
+    // and a code frame each; every one of these exhausted the 256 MB heap in convert and validate.
+    const inputs: [string, string][] = [
+      ['stray ]', ']\n'.repeat(149_999)],
+      ['stray }', '}\n'.repeat(149_999)],
+      ['anchored sequences', '- &x - &y - &z 1\n'.repeat(21_428)],
+      ['bad escapes in one string', `"${'\\q'.repeat(499_998)}"`],
+    ];
+    // MAX_ERRORS in core.
+    const MAX_ERRORS = 20;
+
+    it.each(inputs)(
+      'refuses %s in convert as invalid-yaml',
+      async (_name, text) => {
+        const error = await pool
+          .run('format', 'convert', { from: 'yaml', to: 'json', text, indent: 0 }, AbortSignal.timeout(60_000))
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(ToolError);
+        expect(error).toMatchObject({ code: 'invalid-yaml' });
+      },
+      70_000,
+    );
+
+    it.each(inputs)(
+      'reports %s in validate as invalid',
+      async (_name, text) => {
+        const result = (await pool.run(
+          'format',
+          'validate',
+          { format: 'yaml', text },
+          AbortSignal.timeout(60_000),
+        )) as { valid: boolean; errors: unknown[] };
+        expect(result.valid).toBe(false);
+        expect(result.errors.length).toBeGreaterThan(0);
+        expect(result.errors.length).toBeLessThanOrEqual(MAX_ERRORS);
+      },
+      70_000,
+    );
+  });
+
   describe('YAML document markers', () => {
     it('refuses a quarter of a million document markers as a ToolError', async () => {
       const text = '---\n'.repeat(250_000);

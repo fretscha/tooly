@@ -1,4 +1,5 @@
 import {
+  Composer,
   CST,
   isAlias,
   isCollection,
@@ -6,7 +7,8 @@ import {
   isNode,
   isScalar,
   Lexer,
-  parseAllDocuments,
+  LineCounter,
+  Parser,
   stringify,
   visit,
   type Document,
@@ -77,12 +79,13 @@ const YAML_MESSAGES: Record<ErrorCode, string> = {
 
 const INVALID_YAML = 'Invalid YAML';
 
-function fromYamlError(error: YAMLError): Diagnostic {
-  const [first] = error.linePos ?? [];
+function fromYamlError(error: YAMLError, lines: LineCounter): Diagnostic {
   // The composer recurses per nesting level and reports a stack overflow under this code; that is a depth problem.
   if (error.code === 'RESOURCE_EXHAUSTION' && /call stack/i.test(error.message)) {
     return depthDiagnostic();
   }
+  // An offset of -1 means the library knows no position.
+  const first = error.pos[0] === -1 ? undefined : lines.linePos(error.pos[0]);
   return diagnostic(
     Object.hasOwn(YAML_MESSAGES, error.code) ? YAML_MESSAGES[error.code] : INVALID_YAML,
     first?.line,
@@ -287,6 +290,53 @@ function precheck(text: string): Diagnostic | undefined {
   return undefined;
 }
 
+// Error.stackTraceLimit is a V8 setting (also honoured by JavaScriptCore) that the standard library types omit.
+const ErrorClass: { stackTraceLimit?: unknown } = Error;
+
+export interface ComposedYaml {
+  docs: Document[];
+  lines: LineCounter;
+}
+
+/**
+ * What parseAllDocuments does, driven through the library's Parser and Composer so that parse errors cost bounded
+ * memory. The library builds every error it finds before returning, and an invalid document can hold one per token
+ * or, in a double-quoted string, one per two characters: 500,000 errors in a 1 MB input. Two things bound that cost:
+ * - A token the parser could not place at all reaches the composer as an error token of its own, and each becomes
+ *   exactly one error, after every error from earlier tokens. Once MAX_ERRORS of them have been composed, later ones
+ *   could only produce errors beyond the ones reported, so they are not handed to the composer.
+ * - Errors raised while one document is composed cannot be counted or stopped through the public API, so they are
+ *   made small instead: each is an Error, and its captured stack trace was about 700 of the 950 bytes it cost. Line
+ *   and column come from a LineCounter, only for the errors reported, instead of the library's code frames.
+ */
+export function composeYaml(text: string): ComposedYaml {
+  const lines = new LineCounter();
+  const parser = new Parser(lines.addNewLine);
+  const composer = new Composer(PARSE_OPTIONS);
+  const docs: Document[] = [];
+  let strayErrors = 0;
+  const savedLimit = ErrorClass.stackTraceLimit;
+  // Nothing else runs while this synchronous block holds the limit at 0, and it is restored even if composing throws.
+  const limitStacks = typeof savedLimit === 'number';
+  if (limitStacks) {
+    ErrorClass.stackTraceLimit = 0;
+  }
+  try {
+    for (const token of parser.parse(text)) {
+      if (token.type === 'error' && ++strayErrors > MAX_ERRORS) {
+        continue;
+      }
+      docs.push(...composer.next(token));
+    }
+    docs.push(...composer.end());
+  } finally {
+    if (limitStacks) {
+      ErrorClass.stackTraceLimit = savedLimit;
+    }
+  }
+  return { docs, lines };
+}
+
 export type YamlRead =
   | { value: unknown; errors: []; unrepresentable?: ToolError }
   | { value?: undefined; errors: Diagnostic[]; unrepresentable?: undefined };
@@ -300,19 +350,16 @@ export function readYaml(text: string, rejectNonFinite: boolean): YamlRead {
   if (refused) {
     return { errors: [refused] };
   }
-  const documents = parseAllDocuments(text, PARSE_OPTIONS) as Document[] | Document;
-  const docs = Array.isArray(documents) ? documents : [documents];
-  const errors: Diagnostic[] = [];
+  const { docs, lines } = composeYaml(text);
+  const errors: Diagnostic[] = docs.length > 1 ? [diagnostic(MULTIPLE_DOCUMENTS)] : [];
   for (const doc of docs) {
-    for (const error of [...doc.errors, ...doc.warnings]) {
-      errors.push(fromYamlError(error));
+    const room = MAX_ERRORS - errors.length;
+    for (const error of [...doc.errors.slice(0, room), ...doc.warnings.slice(0, room)].slice(0, room)) {
+      errors.push(fromYamlError(error, lines));
     }
   }
-  if (docs.length > 1) {
-    errors.unshift(diagnostic(MULTIPLE_DOCUMENTS));
-  }
   if (errors.length > 0) {
-    return { errors: errors.slice(0, MAX_ERRORS) };
+    return { errors };
   }
   const doc = docs[0];
   if (!doc) {

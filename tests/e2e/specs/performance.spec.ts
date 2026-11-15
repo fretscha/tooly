@@ -76,9 +76,10 @@ test.describe('performance guards', () => {
   test('a huge YAML document hits the 5 s time limit while the page keeps responding', async ({ page, site }) => {
     await site.gotoTool('format', { mode: 'validate' });
     await page.getByLabel('Format', { exact: true }).selectOption('yaml');
-    // The duplicate-key check is quadratic: 40 000 keys already ran past the 5 s limit on a fast laptop. 50 000 keys
-    // (150 000 tokens) is the most MAX_YAML_TOKENS admits; it takes about 14 s in Node, so the margin stays wide.
-    const yaml = Array.from({ length: 50_000 }, (_, index) => `k${String(index)}: 1`).join('\n');
+    // The duplicate-key check is quadratic: 40 000 keys already ran past the 5 s limit on a fast laptop, and 50 000
+    // took about 14 s in Node. 45 000 keys are 135 000 tokens (key, separator, value), 10 % below MAX_YAML_TOKENS
+    // (150 000), so a small change to that limit cannot turn this into a test of the token refusal.
+    const yaml = Array.from({ length: 45_000 }, (_, index) => `k${String(index)}: 1`).join('\n');
     expect(yaml.length).toBeLessThan(1_000_000);
 
     await pasteValue(page, '#format-validate-input', yaml);
@@ -99,6 +100,7 @@ test.describe('performance guards', () => {
       )
       .toBe(1);
     await expect(error).toContainText('took too long');
+    await expect(page.getByText('values and separators'), 'not the token-limit refusal').toHaveCount(0);
     expect(slowest, 'longest main-thread stall while the worker ran (ms)').toBeLessThan(STALL_LIMIT_MS);
     expect(await roundTripMs(page), 'responsiveness after the limit').toBeLessThan(STALL_LIMIT_MS);
   });
