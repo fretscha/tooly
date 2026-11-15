@@ -8,9 +8,9 @@
   import VerifyView from './VerifyView.svelte';
 
   /**
-   * Tokens, keys and payloads live only in this component's memory. No JWT mode declares urlFields or
-   * persistFields, the session is synced with an empty object (so only the mode id can reach the URL, and nothing
-   * for the secret sign mode), and the API examples are built from the manifest's examples.
+   * Tokens, keys and payloads live only in this component's memory. Every JWT mode is secret and declares no
+   * urlFields or persistFields, the session is synced with an empty object (so nothing reaches the URL or storage,
+   * not even the mode id), and the API examples are built from the manifest's examples.
    */
   let { tool, initialMode, initialParams }: ToolUiProps = $props();
   // The session reads the URL and storage once, when the UI mounts.
@@ -22,7 +22,8 @@
   let sign = $state({ payload: '{\n  "sub": "user-123"\n}', header: '', alg: 'HS256', key: '' });
   let status = $state<string | undefined>();
 
-  // Re-runs when the mode changes (session.mode is read inside sync), so the URL shows the active tab.
+  // Re-runs when the mode changes (session.mode is read inside sync). Every mode is secret, so this only clears a query
+  // string the page was opened with (`?mode=` from a link or an alias) and writes nothing.
   $effect(() => {
     session.sync({});
   });

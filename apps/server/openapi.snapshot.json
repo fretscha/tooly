@@ -3159,7 +3159,7 @@
       "post": {
         "operationId": "jwt_decode",
         "summary": "Decode",
-        "description": "Decode, verify and sign JSON Web Tokens.",
+        "description": "Decode, verify and sign JSON Web Tokens. The response is sent with Cache-Control: no-store.",
         "tags": [
           "JWT"
         ],
@@ -3310,7 +3310,8 @@
               }
             }
           }
-        }
+        },
+        "x-secret": true
       }
     },
     "/api/v1/jwt/verify": {

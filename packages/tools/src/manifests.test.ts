@@ -26,7 +26,7 @@ function fieldNames(schema: unknown): string[] {
   return [];
 }
 
-const SECRET_INPUT_FIELDS = ['password', 'passphrase', 'key', 'secret', 'mnemonic'];
+const SECRET_INPUT_FIELDS = ['password', 'passphrase', 'key', 'secret', 'mnemonic', 'token'];
 const SECRET_OUTPUT_FIELDS = ['privateKey', 'token', 'secret', 'mnemonic'];
 
 describe('the secret rule for crypto modes', () => {
@@ -59,6 +59,7 @@ describe('the secret rule for crypto modes', () => {
         'encrypt/decrypt',
         'encrypt/encrypt',
         'hash/hmac',
+        'jwt/decode',
         'jwt/sign',
         'jwt/verify',
         'key-pair/generate',

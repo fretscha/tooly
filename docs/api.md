@@ -90,7 +90,7 @@ x-request-id: a55bb1a3-3965-4892-87da-29bdbd24d7e3
 {"text":"aGVsbG8="}
 ```
 
-A mode that handles secrets (JWT signing) answers with `Cache-Control: no-store` instead of `no-cache`:
+A mode that handles secrets (every JWT mode, for example) answers with `Cache-Control: no-store` instead of `no-cache`:
 
 ```sh
 curl -si -X POST $B/api/v1/jwt/sign \

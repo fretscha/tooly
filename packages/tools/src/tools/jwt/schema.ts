@@ -28,13 +28,16 @@ const EXAMPLE_SECRET = 'example-secret-do-not-use';
 const EXAMPLE_TOKEN =
   'eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyLTEyMyIsIm5hbWUiOiJFeGFtcGxlIFVzZXIifQ.nFTLsClnjGdSWGJ5zDFM3rD2ojg81OzsEBEfhlY3LAU';
 
-// No urlFields or persistFields on any mode: tokens and keys must never reach the URL or localStorage.
+// Every mode is secret, so none declares urlFields or persistFields: tokens and keys must never reach the URL or
+// localStorage.
 export const decodeModeSpec = defineModeSpec({
   id: 'decode',
   title: 'Decode',
   input: v.object({ token }),
   output: v.object({ header: record, payload: record, signature: v.string() }),
   runsOn: 'browser',
+  // A JWT is usually a live bearer credential, even when it is only being read.
+  secret: true,
   example: { token: EXAMPLE_TOKEN },
 });
 

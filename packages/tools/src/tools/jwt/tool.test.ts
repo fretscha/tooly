@@ -44,8 +44,8 @@ describe('jwt manifest', () => {
       expect(mode.urlFields, mode.id).toBeUndefined();
       expect(mode.persistFields, mode.id).toBeUndefined();
       expect(mode.runsOn, mode.id).toBe('browser');
+      expect(mode.secret, mode.id).toBe(true);
     }
-    expect(modeOf('sign').secret).toBe(true);
   });
 
   it('caps token and key length at 16,384 characters', () => {

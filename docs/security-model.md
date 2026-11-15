@@ -146,10 +146,12 @@ the process. The request id is returned in the `X-Request-Id` header so a report
 
 ## Secret modes
 
-A mode marked `secret: true` handles credentials such as signing keys, passphrases, passwords, one-time-password secrets
-and recovery phrases. A manifest test (`packages/tools/src/manifests.test.ts`) fails when a mode of the `crypto`
-category takes a `password`, `passphrase`, `key`, `secret` or `mnemonic`, or returns a `privateKey`, `token`, `secret`
-or `mnemonic`, without being marked. The platform then guarantees:
+A mode marked `secret: true` handles credentials such as signing keys, passphrases, passwords, one-time-password secrets,
+recovery phrases and bearer tokens. A manifest test (`packages/tools/src/manifests.test.ts`) fails when a mode of the
+`crypto` category takes a `password`, `passphrase`, `key`, `secret`, `mnemonic` or `token`, or returns a `privateKey`,
+`token`, `secret` or `mnemonic`, without being marked. All three JWT modes are secret, decode included: a JWT is usually
+a live bearer credential even when it is only being read, so no JWT tab writes anything to the URL or to browser
+storage, not even which tab is open. The platform then guarantees:
 
 - Responses carry `Cache-Control: no-store` (also on errors).
 - The mode cannot declare `urlFields` or `persistFields`; registry validation rejects a manifest that tries. So its

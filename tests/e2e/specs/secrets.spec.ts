@@ -16,9 +16,9 @@ function signedToken(): string {
 }
 
 /**
- * What the product puts in the query string per tab: the first mode (Decode) writes nothing, and the secret modes (Verify,
- * Sign) write nothing at all, since a link to them could carry no value and the mode id alone is not worth a history
- * entry. Any parameter (a key, a payload, a token) would be a leak, so the names are compared exactly.
+ * What the product puts in the query string per tab: every JWT mode is secret and writes nothing at all, since a link
+ * to it could carry no value and the mode id alone is not worth a history entry. Any parameter (a key, a payload, a
+ * token) would be a leak, so the names are compared exactly.
  */
 const EXPECTED_QUERY_KEYS: Record<string, string[]> = { Decode: [], Verify: [], Sign: [] };
 const queryKeys = (url: string): string[] => [...new URL(url).searchParams.keys()];
@@ -88,6 +88,47 @@ test.describe('secrets never leave the page', () => {
     await page.getByRole('tab', { name: 'Verify', exact: true }).click();
     await expect(page.getByLabel('Key or secret', { exact: true })).toHaveValue('');
     await expect(page.getByLabel('Token', { exact: true })).toHaveValue('');
+  });
+
+  test('JWT decode: the token reaches neither the URL, storage, history nor the DOM', async ({ page, site }) => {
+    const token = signedToken();
+    await site.gotoTool('jwt');
+    const historyLength = await page.evaluate(() => history.length);
+    await expect(page.getByRole('tab', { name: 'Decode', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await page.getByLabel('Token', { exact: true }).fill(token);
+    // The decoded payload is meant to be on screen; only the token itself must not leave the field.
+    await expect(page.getByText(PAYLOAD)).toBeVisible();
+
+    expect(queryKeys(page.url()), 'a secret mode writes nothing to the URL').toEqual([]);
+    expect(await findLeaks(page, [token])).toEqual([]);
+    // Not even the mode id is stored for a secret mode.
+    expect(await page.evaluate(() => localStorage.getItem('tooly:tool:jwt'))).toBeNull();
+    await walkTabs(page, ['Verify', 'Sign', 'Decode'], [token], historyLength);
+
+    if (site.kind === 'root') {
+      await page.getByText('Use via API').click();
+      expect(await page.locator('details pre code').innerText()).not.toContain(token);
+    }
+
+    await page.reload();
+    await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
+    await expect(page.getByLabel('Token', { exact: true })).toHaveValue('');
+    expect(await findLeaks(page, [token]), 'leaks after a reload').toEqual([]);
+    expect(await page.evaluate(() => localStorage.getItem('tooly:tool:jwt'))).toBeNull();
+  });
+
+  test('JWT API: every mode answers with Cache-Control: no-store', async ({ request, site }) => {
+    test.skip(site.kind !== 'root', 'the HTTP API is enabled on the root site only');
+    const token = signedToken();
+    for (const [mode, data] of [
+      ['decode', { token }],
+      ['verify', { token, key: KEY }],
+      ['sign', { payload: { sub: PAYLOAD }, key: KEY, alg: 'HS256' }],
+    ] as const) {
+      const response = await request.post(`/api/v1/jwt/${mode}`, { data });
+      expect(response.status(), mode).toBe(200);
+      expect(response.headers()['cache-control'], mode).toBe('no-store');
+    }
   });
 });
 
