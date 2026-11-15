@@ -83,11 +83,11 @@ host they report `webcrypto-unavailable`.
   is refused before it is parsed, and one with more than 200,000 values once aliases are expanded (`MAX_YAML_NODES`,
   same file) is refused after it. YAML output is refused above `MAX_YAML_NODES` values too. The input character limit
   alone does not bound memory: the YAML library needs several hundred bytes per value. Measured at the token limit in
-  a worker with the server's tools loaded, the costliest input is an unclosed `[` on every line (about 185 MB, refused
-  for its nesting depth), then invalid `: ` lines (about 178 MB) and valid nested sequences `- - - 1` (about 161 MB);
-  the server's worker heap is 256 MB. An invalid document reports at most 20 errors, and the cost of the errors the
-  library finds beyond those is bounded, so input with an error on every token (over 260 MB before) needs at most
-  about 178 MB. A flat list of 75,000 items, or 50,000 `key: value` lines, fits.
+  a worker with the server's tools loaded, the costliest input found is invalid: a chain of empty mapping values
+  (`: : : : : : : :` on every line) needs about 216 MB of the server's 256 MB worker heap. Next are an unclosed `[`
+  on every line (about 185 MB, refused for its nesting depth), single `: ` lines (about 180 MB) and valid nested
+  sequences `- - - 1` (about 164 MB). An invalid document reports at most 20 errors, and the cost of the errors the
+  library finds beyond those is bounded: input with an error on every token exhausted the heap before. A flat list of 75,000 items, or 50,000 `key: value` lines, fits.
 - **Diff:** `ignoreWhitespace` applies to line and word granularity only; it has no effect on characters. Texts that
   need more than 4,000 edits (`MAX_EDIT_LENGTH` in `packages/core/src/diff/text.ts`, counted in lines, words or
   characters) are refused with `diff-too-large`; try a coarser granularity. The text change list in the web UI shows at

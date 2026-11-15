@@ -25,11 +25,13 @@ export const MAX_WRITTEN_LENGTH = 16_777_216;
  * YAML document may hold. WHY: the yaml library needs several hundred bytes per node, so the 1,000,000-character
  * input cap does not bound memory; the 256 MB worker heap does. Checked on the token stream, before anything is
  * composed. Measured as the smallest old-generation limit a worker with the registry and the zxcvbn dictionaries
- * loaded (about 45 MB of it) needs at this limit: the costliest shape is an unclosed flow collection on every line
- * (`[` and a line break, repeated), about 185 MB, refused for its depth; then `: ` lines, invalid, about 178 MB, and a
- * nested block sequence (`- - - 1`), valid, about 161 MB. 30,000 `key: value` lines (about 90,000 tokens) need about
- * 72 MB. Invalid input also costs one error object per bad token, or per bad escape in a double-quoted string
- * (500,000 in one 1 MB string): more than 260 MB before readYaml bounded that cost (see composeYaml in yaml.ts).
+ * loaded (about 45 to 55 MB of it) needs at this limit: the costliest shape found is a chain of empty mapping values
+ * (`: : : : : : : :` on every line), invalid, about 216 MB, which leaves about 40 MB of headroom; then an unclosed
+ * flow collection on every line (`[` and a line break, repeated), about 185 MB, refused for its depth; single `: `
+ * lines, invalid, about 180 MB; and a nested block sequence (`- - - 1`), valid, about 164 MB. 30,000 `key: value`
+ * lines (about 90,000 tokens) need about 100 MB. Invalid input also costs one error object per bad token, or per bad
+ * escape in a double-quoted string (500,000 in one 1 MB string): more than 256 MB before readYaml bounded that cost
+ * (see composeYaml in yaml.ts). Raising this limit, or loading more into the worker, needs these measured again.
  */
 export const MAX_YAML_TOKENS = 150_000;
 

@@ -104,6 +104,8 @@ describe('worker pool', () => {
       ['stray }', '}\n'.repeat(149_999)],
       ['anchored sequences', '- &x - &y - &z 1\n'.repeat(21_428)],
       ['bad escapes in one string', `"${'\\q'.repeat(499_998)}"`],
+      // The costliest shape found: about 216 MB, so it also guards the headroom below the heap limit.
+      ['chains of empty mapping values', `${': '.repeat(8).trimEnd()}\n`.repeat(18_749)],
     ];
     // MAX_ERRORS in core.
     const MAX_ERRORS = 20;
@@ -116,6 +118,8 @@ describe('worker pool', () => {
           .catch((e: unknown) => e);
         expect(error).toBeInstanceOf(ToolError);
         expect(error).toMatchObject({ code: 'invalid-yaml' });
+        // Refused by the token limit, the input would never reach the composer and the test would prove nothing.
+        expect((error as ToolError).message).not.toContain('values and separators');
       },
       70_000,
     );
