@@ -48,10 +48,14 @@
   const codes = $derived(run.error ? undefined : (run.output as Codes | undefined));
 
   // The time left is computed from the clock and the result's start time, not by counting ticks: a throttled
-  // background tab delivers few ticks, and the display must still be right when it comes back.
+  // background tab delivers few ticks, and the display must still be right when it comes back. A new result can be
+  // rendered before the clock catches up with its start time, so a negative elapsed time counts as none (otherwise
+  // the countdown reads one second more than the period).
   const clock = createWallClock(() => codes !== undefined);
   const remaining = $derived(
-    codes === undefined ? 0 : Math.max(0, codes.remainingSeconds - Math.floor((clock.now - codes.startedAt) / 1000)),
+    codes === undefined
+      ? 0
+      : Math.max(0, codes.remainingSeconds - Math.floor(Math.max(0, clock.now - codes.startedAt) / 1000)),
   );
 
   // The only run between input changes: when the period rolls over. A failed run is not retried in a loop.

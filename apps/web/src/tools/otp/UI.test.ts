@@ -113,6 +113,38 @@ describe('OTP generate view', () => {
     expect(runsOf('generate')).toBe(1);
   });
 
+  it('never shows more time than the period right after a re-run between two ticks', async () => {
+    at(9);
+    render(UI, { props: uiProps('otp'), context: toolContextEntries() });
+    await fireEvent.input(secretField(), { target: { value: SECRET } });
+    await settle();
+    // The clock ticks at about x.15 s; the period rolled over at 30 s and the clock is now at about 30.5 s.
+    await settle(21_100);
+    expect(screen.getByText('30 s')).toBeTruthy();
+    // Every value the countdown shows, including one replaced within the same tick (the clock refreshes on a new
+    // result, but only after the new start time has already been rendered against the old clock).
+    const shown = new Set<string>();
+    const observer = new MutationObserver((records) => {
+      for (const r of records) {
+        if (r.oldValue !== null) shown.add(r.oldValue);
+        shown.add(r.target.textContent ?? '');
+      }
+    });
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      characterDataOldValue: true,
+    });
+    // A new input runs at about 30.65 s, after the last tick at 30.15 s; the next tick comes at 31.15 s.
+    await fireEvent.input(secretField(), { target: { value: SECRET.toLowerCase() } });
+    await settle(300);
+    observer.disconnect();
+    expect(runsOf('generate')).toBe(3);
+    expect(shown).not.toContain('31 s');
+    expect(screen.getByText('30 s')).toBeTruthy();
+  });
+
   it('re-runs once when a single late tick lands after the period ended', async () => {
     at(9);
     render(UI, { props: uiProps('otp'), context: toolContextEntries() });
