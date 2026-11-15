@@ -181,7 +181,9 @@ follow the rules of secret modes above and these:
     WebCrypto and derives the key with MD5 from `@noble/hashes`.
   - `bip39`: word lists, checksum and entropy conversion from `@scure/bip39`; generated entropy is the injected random
     bytes.
-  - `otp`: TOTP from `otpauth`, which uses `@noble/hashes`; new secrets are the injected random bytes.
+  - `otp`: TOTP from `otpauth`. Its HMAC comes from `@noble/hashes` in the browser and from `node:crypto` under Node
+    (the API and the CLI), because the package's `node` export uses Node's own module; new secrets are the injected
+    random bytes.
   - `password-strength`: `@zxcvbn-ts/core`, `language-common` and `language-en`.
   - `token`: no primitive; rejection sampling over the injected random bytes, so the alphabet is drawn without modulo
     bias.

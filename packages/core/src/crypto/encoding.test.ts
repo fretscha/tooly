@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { constantTimeEqual, encodeBytes, hexToBytes, utf8Bytes } from './encoding.ts';
+import { encodeBytes, hexToBytes, utf8Bytes } from './encoding.ts';
 
 describe('utf8Bytes', () => {
   it('encodes text as UTF-8', () => {
@@ -51,14 +51,5 @@ describe('hexToBytes', () => {
         expect.objectContaining({ code: 'invalid-hex', field: 'entropy' }),
       );
     }
-  });
-});
-
-describe('constantTimeEqual', () => {
-  it('compares bytes and lengths', () => {
-    expect(constantTimeEqual(new Uint8Array([1, 2]), new Uint8Array([1, 2]))).toBe(true);
-    expect(constantTimeEqual(new Uint8Array([1, 2]), new Uint8Array([1, 3]))).toBe(false);
-    expect(constantTimeEqual(new Uint8Array([1]), new Uint8Array([1, 2]))).toBe(false);
-    expect(constantTimeEqual(new Uint8Array(), new Uint8Array())).toBe(true);
   });
 });
