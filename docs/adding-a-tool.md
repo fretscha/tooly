@@ -114,7 +114,7 @@ where the slug is a poor fit, and that is fine; only the registrations must stay
    the schema, the mode and the output schema; `UI.test.ts` drives the UI).
 
 Core code is pure. No DOM, no network, and no `Date.now()`, `Math.random()` or `crypto.getRandomValues()`: time and
-randomness arrive through the `Deps` argument of `run`, which tests replace with `createFixedDeps()` for
+randomness arrive through the `Deps` argument of `run`, which tests replace with `createFixedDeps()` (from `@tooly/tools/testing`) for
 reproducible results. Lint enforces three of these rules: no `Math.random`, no `Date.now`, and no network use
 (`fetch`, XHR, WebSocket, EventSource, `sendBeacon`). The rest is convention checked in review: no DOM and no
 `crypto.getRandomValues` in core.

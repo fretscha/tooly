@@ -1,5 +1,6 @@
 import { decryptText, verifyPassword } from '@tooly/core';
-import { createFixedDeps, registry } from '@tooly/tools';
+import { createFixedDeps } from '@tooly/tools/testing';
+import { registry } from '@tooly/tools';
 import * as v from 'valibot';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createWorkerPool, type WorkerPool } from '../worker/pool.ts';

@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { createFixedDeps } from '../../deps.ts';
+import { createFixedDeps } from '../../testing.ts';
 import { createRegistry } from '../../registry.ts';
 import { MAX_CIPHERTEXT, MAX_TEXT } from './schema.ts';
 import { encryptTool as tool } from './tool.ts';

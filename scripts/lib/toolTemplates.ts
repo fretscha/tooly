@@ -62,7 +62,7 @@ describe('__IDENT__', () => {
 
 const toolTest = String.raw`import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { createFixedDeps } from '../../deps.ts';
+import { createFixedDeps } from '../../testing.ts';
 import { createRegistry } from '../../registry.ts';
 import { __IDENT__Tool as tool } from './tool.ts';
 

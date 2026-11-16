@@ -6,7 +6,7 @@ import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { serve } from '@hono/node-server';
 import type { DnsResolver } from '@tooly/core';
-import { createFixedDeps } from '@tooly/tools';
+import { createFixedDeps } from '@tooly/tools/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../config.ts';
 import { Hono } from 'hono';

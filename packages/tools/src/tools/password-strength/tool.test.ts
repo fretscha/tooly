@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { STRENGTH_MAX_LENGTH } from '@tooly/core';
-import { createFixedDeps } from '../../deps.ts';
+import { createFixedDeps } from '../../testing.ts';
 import { createRegistry } from '../../registry.ts';
 import { PASSWORD_MAX_LENGTH } from './schema.ts';
 import { passwordStrengthTool as tool } from './tool.ts';

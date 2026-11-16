@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createFixedDeps, registry } from '@tooly/tools';
+import { createFixedDeps } from '@tooly/tools/testing';
+import { registry } from '@tooly/tools';
 import { Writable } from 'node:stream';
 import type { Hono } from 'hono';
 import { createApp, type AppDeps } from '../app.ts';

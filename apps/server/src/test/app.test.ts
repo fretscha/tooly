@@ -1,6 +1,7 @@
 import { HTTPException } from 'hono/http-exception';
 import { Writable } from 'node:stream';
-import { registry, createFixedDeps } from '@tooly/tools';
+import { createFixedDeps } from '@tooly/tools/testing';
+import { registry } from '@tooly/tools';
 import { describe, expect, it } from 'vitest';
 import { createApp, type AppDeps } from '../app.ts';
 import { loadConfig } from '../config.ts';

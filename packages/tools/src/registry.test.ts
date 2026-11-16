@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { bytes, coerceInput, defineMode, defineTool, type ModeDef, type ToolDef } from './contract.ts';
-import { createFixedDeps } from './deps.ts';
+import { createFixedDeps } from './testing.ts';
 import { createRegistry } from './registry.ts';
 
 const input = v.object({ n: v.number(), on: v.boolean(), tags: v.array(v.string()), s: v.string() });

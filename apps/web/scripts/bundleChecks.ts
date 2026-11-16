@@ -42,11 +42,17 @@ export function librariesOutside(
 }
 
 /**
- * argparse (Python-2.0) is sql-formatter's CLI-only dependency; its licence is excepted on that basis, so its code
- * must be in no chunk at all. The marker is an error text from argparse.js that no other library here carries
+ * Code that must be in no chunk at all. argparse (Python-2.0) is sql-formatter's CLI-only dependency; its licence is
+ * excepted on that basis. The marker is an error text from argparse.js that no other library here carries
  * (bundleChecks.test.ts checks it against the installed argparse).
  */
-export const NEVER_SHIPPED: Readonly<Record<string, string>> = { argparse: 'unrecognized arguments: %s' };
+export const NEVER_SHIPPED: Readonly<Record<string, string>> = {
+  argparse: 'unrecognized arguments: %s',
+  // The seeded test generator (packages/tools/src/testing.ts) must not reach production. A minifier drops its name
+  // and prints the increment constant 0x6d2b79f5 as a decimal, so both are looked for.
+  mulberry32: 'mulberry32',
+  'mulberry32 increment': '1831565813',
+};
 
 /**
  * Problems for each library whose marker appears in any chunk at all. For code that must not ship anywhere in the

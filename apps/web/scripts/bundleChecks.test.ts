@@ -107,4 +107,16 @@ describe('NEVER_SHIPPED markers', () => {
     expect(NEVER_SHIPPED['argparse']).toBeDefined();
     expect(source).toContain(NEVER_SHIPPED['argparse']);
   });
+
+  it('the test-only generator markers are in the generator itself, so a rewrite cannot silence the check', () => {
+    // 0x6d2b79f5 is mulberry32's increment; a minifier prints it as a decimal literal and drops the function name.
+    const source = readFileSync(
+      join(import.meta.dirname, '..', '..', '..', 'packages', 'core', 'src', 'testSupport.ts'),
+      'utf8',
+    );
+    expect(NEVER_SHIPPED['mulberry32']).toBe('mulberry32');
+    expect(source).toContain(NEVER_SHIPPED['mulberry32']);
+    expect(NEVER_SHIPPED['mulberry32 increment']).toBe(String(0x6d2b79f5));
+    expect(source).toContain('0x6d2b79f5');
+  });
 });

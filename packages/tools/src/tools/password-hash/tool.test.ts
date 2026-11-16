@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { createFixedDeps } from '../../deps.ts';
+import { createFixedDeps } from '../../testing.ts';
 import { createRegistry } from '../../registry.ts';
 import { BCRYPT_MAX_COST, BCRYPT_MIN_COST } from '@tooly/core';
 import { COST_MAX, COST_MIN } from './schema.ts';

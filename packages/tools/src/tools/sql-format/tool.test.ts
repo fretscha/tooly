@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { createFixedDeps } from '../../deps.ts';
+import { createFixedDeps } from '../../testing.ts';
 import { createRegistry } from '../../registry.ts';
 import { SQL_DIALECTS } from '@tooly/core';
 import { SQL_DIALECT_IDS } from './schema.ts';

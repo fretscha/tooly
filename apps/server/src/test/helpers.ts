@@ -1,5 +1,6 @@
 import { Writable } from 'node:stream';
-import { createFixedDeps, type Deps, type Registry } from '@tooly/tools';
+import { createFixedDeps } from '@tooly/tools/testing';
+import { type Deps, type Registry } from '@tooly/tools';
 import { createApp } from '../app.ts';
 import { loadConfig } from '../config.ts';
 import { createLogger } from '../logger.ts';

@@ -2,7 +2,7 @@ import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import type { DnsResolver } from '@tooly/core';
 import { coerceInput, type ModeDef } from '../../contract.ts';
-import { createFixedDeps } from '../../deps.ts';
+import { createFixedDeps } from '../../testing.ts';
 import { createRegistry } from '../../registry.ts';
 import { dnsLookupTool } from './tool.ts';
 

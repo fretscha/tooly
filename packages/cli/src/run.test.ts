@@ -1,5 +1,6 @@
 import { ToolError, type DnsResolver } from '@tooly/core';
-import { bytes, createFixedDeps, createRegistry, defineMode, defineTool, registry as realRegistry } from '@tooly/tools';
+import { createFixedDeps } from '@tooly/tools/testing';
+import { bytes, createRegistry, defineMode, defineTool, registry as realRegistry } from '@tooly/tools';
 import type { Registry } from '@tooly/tools';
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
