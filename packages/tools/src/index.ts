@@ -15,6 +15,7 @@ import { keyPairTool } from './tools/key-pair/tool.ts';
 import { otpTool } from './tools/otp/tool.ts';
 import { passwordHashTool } from './tools/password-hash/tool.ts';
 import { passwordStrengthTool } from './tools/password-strength/tool.ts';
+import { randomPortTool } from './tools/random-port/tool.ts';
 import { sqlFormatTool } from './tools/sql-format/tool.ts';
 import { tokenTool } from './tools/token/tool.ts';
 
@@ -41,6 +42,7 @@ const tools: ToolDef[] = [
   otpTool,
   passwordHashTool,
   passwordStrengthTool,
+  randomPortTool,
   sqlFormatTool,
   tokenTool,
 ];

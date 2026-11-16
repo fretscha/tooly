@@ -419,5 +419,11 @@
   "tool_ip_option_addressClass_B": "B",
   "tool_ip_option_addressClass_C": "C",
   "tool_ip_option_addressClass_D": "D",
-  "tool_ip_option_addressClass_E": "E"
+  "tool_ip_option_addressClass_E": "E",
+  "tool_random_port_name": "Zufälliger Port",
+  "tool_random_port_description": "Wählt eine zufällige Portnummer aus einem Bereich, standardmäßig 1024 bis 65535.",
+  "tool_random_port_mode_generate": "Erzeugen",
+  "tool_random_port_field_min": "Kleinster Port (1 bis 65535)",
+  "tool_random_port_field_max": "Größter Port (1 bis 65535)",
+  "tool_random_port_out_port": "Port"
 }

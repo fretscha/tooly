@@ -20,6 +20,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   otp: () => import('@tooly/tools/specs/otp').then((m) => m.otpSpec),
   'password-hash': () => import('@tooly/tools/specs/password-hash').then((m) => m.passwordHashSpec),
   'password-strength': () => import('@tooly/tools/specs/password-strength').then((m) => m.passwordStrengthSpec),
+  'random-port': () => import('@tooly/tools/specs/random-port').then((m) => m.randomPortSpec),
   'sql-format': () => import('@tooly/tools/specs/sql-format').then((m) => m.sqlFormatSpec),
   token: () => import('@tooly/tools/specs/token').then((m) => m.tokenSpec),
 };

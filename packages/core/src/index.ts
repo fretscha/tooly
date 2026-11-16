@@ -51,3 +51,4 @@ export {
 } from './otp/totp.ts';
 export { analysePassword, STRENGTH_MAX_LENGTH, type PasswordStrength } from './password/strength.ts';
 export { convertIpv4, generateUla, rangeToCidr, subnetInfo, type SubnetInfo } from './ip/ip.ts';
+export { randomPort } from './port/port.ts';

@@ -20,6 +20,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   otp: () => import('@tooly/tools/tools/otp').then((m) => m.otpTool),
   'password-hash': () => import('@tooly/tools/tools/password-hash').then((m) => m.passwordHashTool),
   'password-strength': () => import('@tooly/tools/tools/password-strength').then((m) => m.passwordStrengthTool),
+  'random-port': () => import('@tooly/tools/tools/random-port').then((m) => m.randomPortTool),
   'sql-format': () => import('@tooly/tools/tools/sql-format').then((m) => m.sqlFormatTool),
   token: () => import('@tooly/tools/tools/token').then((m) => m.tokenTool),
 };

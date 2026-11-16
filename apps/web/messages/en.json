@@ -419,5 +419,11 @@
   "tool_ip_option_addressClass_B": "B",
   "tool_ip_option_addressClass_C": "C",
   "tool_ip_option_addressClass_D": "D",
-  "tool_ip_option_addressClass_E": "E"
+  "tool_ip_option_addressClass_E": "E",
+  "tool_random_port_name": "Random port",
+  "tool_random_port_description": "Pick one random port number from a range, 1024 to 65535 unless you narrow it.",
+  "tool_random_port_mode_generate": "Generate",
+  "tool_random_port_field_min": "Smallest port (1 to 65535)",
+  "tool_random_port_field_max": "Largest port (1 to 65535)",
+  "tool_random_port_out_port": "Port"
 }
