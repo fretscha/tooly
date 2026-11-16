@@ -14,6 +14,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   format: () => import('@tooly/tools/tools/format').then((m) => m.formatTool),
   hash: () => import('@tooly/tools/tools/hash').then((m) => m.hashTool),
   id: () => import('@tooly/tools/tools/id').then((m) => m.idTool),
+  ip: () => import('@tooly/tools/tools/ip').then((m) => m.ipTool),
   jwt: () => import('@tooly/tools/tools/jwt').then((m) => m.jwtTool),
   'key-pair': () => import('@tooly/tools/tools/key-pair').then((m) => m.keyPairTool),
   otp: () => import('@tooly/tools/tools/otp').then((m) => m.otpTool),

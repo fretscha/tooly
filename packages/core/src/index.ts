@@ -50,3 +50,4 @@ export {
   type TotpParams,
 } from './otp/totp.ts';
 export { analysePassword, STRENGTH_MAX_LENGTH, type PasswordStrength } from './password/strength.ts';
+export { convertIpv4, generateUla, rangeToCidr, subnetInfo, type SubnetInfo } from './ip/ip.ts';

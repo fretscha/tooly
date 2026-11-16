@@ -9,6 +9,7 @@ import { fileBase64Tool } from './tools/file-base64/tool.ts';
 import { formatTool } from './tools/format/tool.ts';
 import { hashTool } from './tools/hash/tool.ts';
 import { idTool } from './tools/id/tool.ts';
+import { ipTool } from './tools/ip/tool.ts';
 import { jwtTool } from './tools/jwt/tool.ts';
 import { keyPairTool } from './tools/key-pair/tool.ts';
 import { otpTool } from './tools/otp/tool.ts';
@@ -34,6 +35,7 @@ const tools: ToolDef[] = [
   formatTool,
   hashTool,
   idTool,
+  ipTool,
   jwtTool,
   keyPairTool,
   otpTool,

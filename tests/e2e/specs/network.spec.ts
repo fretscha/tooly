@@ -33,8 +33,9 @@ test.describe('server tools switched off', () => {
     await site.gotoHome();
     await expect(page.getByRole('link', { name: /DNS lookup/ })).toHaveCount(0);
     await expect(page.locator('main [data-tool-entry][data-slug="dns-lookup"]')).toBeHidden();
-    // The network category holds only this tool, so it goes too.
-    await expect(page.locator('#category-network')).toBeHidden();
+    // The category stays, because the IP tool runs in the browser and is not switched off with the server tools.
+    await expect(page.locator('#category-network')).toBeVisible();
+    await expect(page.locator('main [data-tool-entry][data-slug="ip"]')).toBeVisible();
   });
 
   test('a search for "dns" does not offer the DNS tool', async ({ page, site }) => {

@@ -130,6 +130,7 @@ const LIBRARIES: Record<string, string> = {
   otpauth: 'Return value must be at least 19 bytes',
   '@zxcvbn-ts/core': 'graph adjacency must be a string or null',
   '@zxcvbn-ts/language-en': 'Straight rows of keys on your keyboard are easy to guess.',
+  'ipaddr.js': 'ipaddr: ipv4 octet count should be 4',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);
