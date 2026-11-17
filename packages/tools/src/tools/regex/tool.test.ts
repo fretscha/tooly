@@ -54,6 +54,12 @@ describe('regex test mode', () => {
     expect(v.safeParse(test.input, { pattern: 'a', text: 'x'.repeat(100_001) }).success).toBe(false);
   });
 
+  it('bounds the flag list at the six flags it offers', () => {
+    const six = ['i', 'm', 's', 'u', 'y', 'i'];
+    expect(v.safeParse(test.input, { pattern: 'a', flags: six, text: '' }).success).toBe(true);
+    expect(v.safeParse(test.input, { pattern: 'a', flags: [...six, 'm'], text: '' }).success).toBe(false);
+  });
+
   it('does not offer the g flag, nor an unknown one', () => {
     for (const flag of ['g', 'd', 'x']) {
       expect(v.safeParse(test.input, { pattern: 'a', flags: [flag], text: '' }).success).toBe(false);

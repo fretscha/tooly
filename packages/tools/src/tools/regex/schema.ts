@@ -27,7 +27,7 @@ export const testModeSpec = defineModeSpec({
   title: 'Test',
   input: v.object({
     pattern: v.pipe(v.string(), v.maxLength(1_000)),
-    flags: v.optional(v.array(v.picklist(REGEX_FLAG_IDS)), []),
+    flags: v.optional(v.pipe(v.array(v.picklist(REGEX_FLAG_IDS)), v.maxLength(REGEX_FLAG_IDS.length)), []),
     text: v.pipe(v.string(), v.maxLength(100_000)),
   }),
   output: v.object({ count: v.number(), truncated: v.boolean(), matches: v.array(matchSchema) }),
