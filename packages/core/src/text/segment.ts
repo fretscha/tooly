@@ -12,14 +12,7 @@ export function* eachGrapheme(text: string): Generator<string> {
   for (const part of segmenter.segment(text)) yield part.segment;
 }
 
-/** The word-like segments of a text (letters, digits, ideographs), without spaces and punctuation. */
-export function* eachWordLike(text: string): Generator<string> {
-  for (const part of wordSegmenter.segment(text)) {
-    if (part.isWordLike) yield part.segment;
-  }
-}
-
-/** How many word-like segments a text has, without keeping them. */
+/** How many word-like segments (letters, digits, ideographs; not spaces or punctuation) a text has. */
 export function countWordLike(text: string): number {
   let count = 0;
   for (const part of wordSegmenter.segment(text)) {

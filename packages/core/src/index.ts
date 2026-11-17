@@ -58,7 +58,6 @@ export { convertCase, type CaseStyle } from './text/case.ts';
 export { slugify } from './text/slug.ts';
 export { numeronym } from './text/numeronym.ts';
 export { obfuscate } from './text/obfuscate.ts';
-export { graphemes } from './text/segment.ts';
 export { convertLines, type LinesOptions } from './lines/lines.ts';
 export { countText, type TextStats } from './textstats/textstats.ts';
 export { generateLorem, type LoremInput } from './lorem/lorem.ts';
