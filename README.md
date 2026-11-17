@@ -212,7 +212,8 @@ host they report `webcrypto-unavailable`.
   limit below the call fails with `output-too-large`. Positions are UTF-16 code units, as JavaScript reports them, so
   an emoji is two. A pattern is only ever run in a worker, never on the page's own thread: a pattern that backtracks
   without end is not detected, the browser stops its worker after 5 seconds, and the server's worker pool terminates
-  the thread. An invalid pattern is reported with a fixed message that does not quote it.
+  the thread. The CLI applies no time limit to a pattern or to ASCII art: it runs them in your own process, which you
+  can interrupt (Ctrl-C). An invalid pattern is reported with a fixed message that does not quote it.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text
@@ -240,9 +241,14 @@ More packages (CLI, server, web app) are added as the project grows.
 
 ## Third-party data
 
-- The 20 FIGlet fonts of the ASCII art tool come from the `figlet` package (MIT), which ships them in its font set;
-  tooly bundles them unchanged as data modules, loaded one at a time. The font files carry their own headers; four of
-  them (ANSI Shadow, Graffiti, Isometric1 and Larry 3D) state no licence terms.
+- The 20 FIGlet fonts of the ASCII art tool ship in the `figlet` package. Its MIT licence covers figlet's code, not the
+  font files, which come from many authors and carry their own headers. tooly bundles them unchanged as data modules,
+  loaded one at a time, so each font's header travels with it. Fourteen headers (Standard, Slant, Big, Small, Block,
+  Bubble, Digital, Doom, Ghost, Lean, Mini, Script, Shadow and Speed) give permission to modify the font as long as
+  the modifier's name is placed on a comment line. Six state no terms: ANSI Shadow (its author is given as "?"),
+  Banner and Star Wars (both say only that the author is not responsible for use of the font), Graffiti, Isometric1
+  and Larry 3D (which says it was "stolen liberally" from another font). None of the 20 grants redistribution in so
+  many words. Whether all of them stay in tooly is an open decision.
 - The MAC address vendor table is an extract (prefix and organisation name) of the registries of the IEEE Registration
   Authority, taken from the `oui-data` package (BSD-2-Clause, by silverwind). Its licence is part of the server's
   `THIRD_PARTY_LICENSES.txt`.

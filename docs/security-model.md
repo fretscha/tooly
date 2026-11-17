@@ -127,7 +127,10 @@ configured in `DNS_SERVERS`. The guard exists, is tested, and is ready for the f
   (`Sec-Fetch-Site` and `Origin` are checked) and must be `application/json`, which a cross-site form cannot send
   without a CORS preflight that the server never approves. Against DNS rebinding, set `ALLOWED_HOSTS`.
 - **Limits.** Request body size, result size, call time, request rate and concurrent heavy calls are all bounded.
-  They are per process; see "Limits are per process" in [configuration.md](configuration.md).
+  They are per process; see "Limits are per process" in [configuration.md](configuration.md). The call time limit
+  can stop only a `heavy` mode, which runs in the worker pool; a mode that runs on the server's main thread can only be
+  abandoned, so its input limits keep it short: a server test (`apps/server/src/test/inlineBudget.test.ts`) runs every
+  such mode with its costliest accepted input and fails above 1 second.
 
 ## Logging: no bodies, no secrets
 
@@ -221,7 +224,9 @@ that is not UTF-8) is the same `decrypt-failed` error, so the answer does not te
 The nine tools of Milestone 2C (`ip`, `random-port`, `mac`, `text-transform`, `lines`, `text-stats`, `lorem`,
 `ascii-art`, `regex`) run in the Web Worker of the page like every browser tool, send nothing anywhere, and make no
 request except for their own bundled data (below), always to the site's own origin. The CLI and the API run them in
-the `tooly` process and the server, as for the other tools. Randomness (`random-port`, `ip` ULA, `mac` generate,
+the `tooly` process and the server, as for the other tools. Through the HTTP API five of their modes are `heavy` and
+run in the server's worker pool: `lines` convert, `text-stats` count, `text-transform` case, `ascii-art` draw and
+`regex` test; the others run on the server's main thread. Randomness (`random-port`, `ip` ULA, `mac` generate,
 `lorem`) comes from the injected `randomBytes`, never from `Math.random()`.
 
 - **Runaway patterns (regex tester).** A JavaScript regular expression can backtrack for exponential time, and no
@@ -229,29 +234,38 @@ the `tooly` process and the server, as for the other tools. Randomness (`random-
   thread or in the server's main thread. In the browser it runs in the tool's Web Worker, which is terminated after 5
   seconds with a `timeout` error. Through the HTTP API the `test` mode is `heavy`, so it runs in the server's worker
   pool, which terminates the thread when `CALL_TIMEOUT_MS` (5 seconds by default, see
-  [configuration.md](configuration.md)) runs out and answers 503 `timeout`. The CLI process is the user's own. The pattern is at most 1,000 characters and the text at most 100,000. The result is
-  bounded as the pattern runs: at most 1,000 matches, and the characters of the matches and groups are counted
-  before each match is copied, so a pattern whose groups repeat the whole text fails with `output-too-large` instead of
+  [configuration.md](configuration.md)) runs out and answers 503 `timeout`. The CLI applies no time limit to a
+  pattern or to ASCII art: it runs them in the user's own process, which the user can interrupt (Ctrl-C). The pattern
+  is at most 1,000 characters and the text at most 100,000. The result is bounded as the pattern runs: at most 1,000
+  matches, and the characters of the matches and groups are counted before each match is copied, so a pattern whose groups repeat the whole text fails with `output-too-large` instead of
   filling memory. An invalid pattern is reported with a fixed message that does not quote it.
 - **Word wrapping (ASCII art).** The FIGlet library's line wrapping costs far more than linear time in the length of
   a word (a run without a space or a line break): one word of 500 characters took about 30 seconds. A word is
   therefore at most 50 characters and a longer one is refused with `word-too-long`, which keeps the costliest
   accepted text near 0.4 seconds. Through the HTTP API the `draw` mode is `heavy`, so it runs in the worker pool under
   `CALL_TIMEOUT_MS` and never on the server's main thread.
-- **Bundled data sets.** Two tools carry data that would otherwise need a network call, and both are static files of
-  the build, loaded with a dynamic `import()` of a literal path only when a mode needs them. They are fetched from the
-  site's own origin, so `connect-src 'self'` and `script-src 'self'` hold unchanged and no call leaves the origin.
+- **Bundled data sets.** Three tools carry data that would otherwise need a network call. The vendor table and the
+  fonts are separate static files of the build, loaded with a dynamic `import()` of a literal path only when a mode
+  needs them; the slug tables are part of the text transform's worker chunk. All of it is fetched from the site's own
+  origin, so `connect-src 'self'` and `script-src 'self'` hold unchanged and no call leaves the origin.
   - **MAC vendor table.** A prefix and organisation name extract of the IEEE registries from the `oui-data` package
     (BSD-2-Clause), cut by `packages/core/scripts/generate-oui.ts` (`pnpm --filter @tooly/core oui:write`) into the
     committed `packages/core/src/mac/oui.generated.ts`. Only the vendor lookup loads it (about 550 KiB gzip). It is
     not refreshed at run time. The server build adds the package's licence to `THIRD_PARTY_LICENSES.txt` by hand,
     because the extract is committed source and the licence plugin cannot see it (`apps/server/tsdown.config.ts`).
-  - **FIGlet fonts.** The 20 fonts come from the `figlet` package (MIT) and are loaded one at a time, only when the
-    ASCII art tool draws with that font. The package's own font loaders fetch over the network and are never called.
+  - **FIGlet fonts.** The 20 fonts ship in the `figlet` package and are loaded one at a time, only when the ASCII art
+    tool draws with that font. The package's own font loaders fetch over the network and are never called. figlet's
+    MIT licence covers its code, not the font files: each keeps its original header, bundled unchanged. Fourteen
+    headers allow modification as long as the modifier's name is placed on a comment line; six (ANSI Shadow, Banner,
+    Graffiti, Isometric1, Larry 3D and Star Wars) state no terms; none grants redistribution in so many words. Whether
+    all of them stay is an open decision (see "Third-party data" in the README).
   - **Slug transliteration.** The character tables of `@sindresorhus/slugify` are part of the text transform's own
     worker chunk, not a separate download.
-- **Text limits.** Every string and number of these tools is bounded in its schema, and every writer checks its output
-  length before building it (`MAX_WRITTEN_LENGTH`, `output-too-large`). User-visible lengths are counted in grapheme
+- **Text limits.** Every string and number of these tools is bounded in its schema. Every writer whose output can
+  outgrow its input checks its length against `MAX_WRITTEN_LENGTH` (`output-too-large`): `lines`, `lorem` and
+  `ascii-art` before building it, `regex` as it collects the matches. The others (case styles, slug, numeronym and
+  obfuscate) check nothing: their input limits bound the output (the case styles write at most a few times their
+  100,000-character input). User-visible lengths are counted in grapheme
   clusters with `Intl.Segmenter` and the fixed locale `en`, so a limit never splits a surrogate pair or a cluster.
 
 ## Supply chain
