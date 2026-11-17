@@ -25,32 +25,32 @@ describe('ascii-art manifest', () => {
 });
 
 describe('ascii-art draw mode', () => {
+  const draw = tool.modes.find((mode) => mode.id === 'draw');
+  if (!draw) throw new Error('the ascii-art tool has no draw mode');
+
   it('keeps the schema font list equal to the core list', () => {
     expect([...ASCII_FONT_IDS]).toEqual([...ASCII_FONTS]);
   });
 
   it('asks for an output pane that does not wrap', () => {
-    expect(tool.modes[0]?.ui?.outputWrap).toBe(false);
+    expect(draw.ui?.outputWrap).toBe(false);
   });
 
   it('draws, and keeps the font and width in the URL and storage but not the text', () => {
-    const mode = tool.modes[0];
-    expect(mode?.urlFields).toEqual(['font', 'width']);
-    expect(mode?.persistFields).toEqual(['font', 'width']);
-    expect(v.parse(mode?.input ?? v.never(), { text: 'a' })).toEqual({ text: 'a', font: 'standard', width: 80 });
+    expect(draw.urlFields).toEqual(['font', 'width']);
+    expect(draw.persistFields).toEqual(['font', 'width']);
+    expect(v.parse(draw.input, { text: 'a' })).toEqual({ text: 'a', font: 'standard', width: 80 });
   });
 
   it('bounds the text, the width and the font', () => {
-    const input = tool.modes[0]?.input ?? v.never();
-    expect(v.safeParse(input, { text: 'a'.repeat(501) }).success).toBe(false);
-    for (const width of [19, 201, 20.5]) expect(v.safeParse(input, { text: 'a', width }).success).toBe(false);
-    expect(v.safeParse(input, { text: 'a', font: 'nope' }).success).toBe(false);
+    expect(v.safeParse(draw.input, { text: 'a'.repeat(500) }).success).toBe(true);
+    expect(v.safeParse(draw.input, { text: 'a'.repeat(501) }).success).toBe(false);
+    for (const width of [19, 201, 20.5]) expect(v.safeParse(draw.input, { text: 'a', width }).success).toBe(false);
+    expect(v.safeParse(draw.input, { text: 'a', font: 'nope' }).success).toBe(false);
   });
 
   it('reports characters it cannot draw as a field error', async () => {
-    await expect(
-      tool.modes[0]?.run({ text: 'é', font: 'standard', width: 80 }, createFixedDeps()),
-    ).rejects.toMatchObject({
+    await expect(draw.run({ text: 'é', font: 'standard', width: 80 }, createFixedDeps())).rejects.toMatchObject({
       code: 'unsupported-characters',
       field: 'text',
     });

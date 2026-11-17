@@ -37,7 +37,10 @@ test.describe('MAC vendor table', () => {
       example: (mode?.example ?? {}) as Record<string, unknown>,
     });
     expect(output, 'driver for mac/lookup').toBeDefined();
-    await expect.poll(async () => (await outputText((output ?? page.locator('body')).first())).trim()).not.toBe('');
+    // The example's prefix (00:00:0C) is in the table: the answer names its vendor, not just anything.
+    await expect
+      .poll(async () => await outputText((output ?? page.locator('body')).first()))
+      .toContain('Cisco Systems, Inc');
 
     // The table is a lazy chunk (about 550 KiB gzip) that only a lookup downloads; the monitor also fails the test on a
     // blocked request or a CSP report.

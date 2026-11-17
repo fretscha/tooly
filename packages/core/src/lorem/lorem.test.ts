@@ -35,8 +35,15 @@ describe('generateLorem', () => {
     );
   });
 
-  test('without startWithLorem the text is not the fixed opening', () => {
-    const text = generateLorem({ ...opts, startWithLorem: false }, seededSource(3));
-    expect(text.startsWith('Lorem ipsum dolor sit amet, consectetur adipiscing elit.')).toBe(false);
+  test('without startWithLorem only the first sentence changes, to a random one', () => {
+    const opening = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.';
+    for (let seed = 1; seed <= 20; seed++) {
+      const without = generateLorem({ ...opts, startWithLorem: false }, seededSource(seed));
+      const withOpening = generateLorem(opts, seededSource(seed));
+      const [first = '', ...rest] = without.split(/(?<=\.) /);
+      expect(first).not.toBe(opening);
+      expect(first).toMatch(/^[A-Z][a-z]+( [a-z]+)*\.$/);
+      expect(withOpening).toBe([opening, ...rest].join(' '));
+    }
   });
 });
