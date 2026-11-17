@@ -41,6 +41,16 @@ const cookieProperty = {
 
 const webSources = ['apps/web/src/**/*.ts', 'apps/web/src/**/*.svelte', 'apps/web/src/**/*.astro'];
 
+// The seeded generator and fixed deps are for tests only: in a server, CLI or web bundle they would make "random"
+// output predictable. Flat config replaces a rule's options rather than merging them, so every block below that sets
+// no-restricted-imports repeats these entries.
+const testOnlyMessage = 'Test support (seeded randomness, fixed deps) may only be imported by tests.';
+const testOnlyPaths = [{ name: '@tooly/tools/testing', message: testOnlyMessage }];
+const testOnlyPatterns = [
+  { group: ['**/testSupport', '**/testSupport.ts', '**/testing.ts'], message: testOnlyMessage },
+];
+const testFiles = ['**/*.test.ts', '**/test/**', 'apps/web/src/tools/testSupport.ts'];
+
 export default tseslint.config(
   {
     ignores: [
@@ -138,6 +148,13 @@ export default tseslint.config(
     },
   },
   {
+    files: ['**/*.ts', '**/*.svelte'],
+    ignores: testFiles,
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { paths: testOnlyPaths, patterns: testOnlyPatterns }],
+    },
+  },
+  {
     // The main thread works from specs (schemas and metadata). Implementations, and the libraries they pull in, load
     // only in the worker; importing them here would ship those libraries a second time, in the UI chunk.
     files: ['apps/web/src/**/*.ts', 'apps/web/src/**/*.svelte'],
@@ -168,12 +185,14 @@ export default tseslint.config(
               allowTypeImports: true,
               message: 'The registry loads every implementation; use @tooly/tools/specs/<slug> or types only.',
             },
+            ...testOnlyPaths,
           ],
           patterns: [
             {
               group: ['@tooly/tools/tools/*'],
               message: 'Import the spec (@tooly/tools/specs/<slug>); only lib/browserModes.ts loads implementations.',
             },
+            ...testOnlyPatterns,
           ],
         },
       ],
@@ -192,7 +211,9 @@ export default tseslint.config(
               allowTypeImports: true,
               message: 'A schema must not load core code; import types only and keep constants in the schema.',
             },
+            ...testOnlyPaths,
           ],
+          patterns: testOnlyPatterns,
         },
       ],
     },
