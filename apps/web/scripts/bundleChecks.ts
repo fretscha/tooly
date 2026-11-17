@@ -48,6 +48,9 @@ export function librariesOutside(
  */
 export const NEVER_SHIPPED: Readonly<Record<string, string>> = {
   argparse: 'unrecognized arguments: %s',
+  // figlet's command-line dependency; the library itself is used through its browser entry, which does not load it.
+  // The code is one of commander's own error codes (bundleChecks.test.ts checks it against the installed commander).
+  commander: 'commander.invalidArgument',
   // The seeded test generator (packages/tools/src/testing.ts) must not reach production. A minifier drops its name
   // and prints the increment constant 0x6d2b79f5 as a decimal, so both are looked for.
   mulberry32: 'mulberry32',

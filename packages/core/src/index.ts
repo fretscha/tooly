@@ -62,3 +62,4 @@ export { graphemes } from './text/segment.ts';
 export { convertLines, type LinesOptions } from './lines/lines.ts';
 export { countText, type TextStats } from './textstats/textstats.ts';
 export { generateLorem, type LoremInput } from './lorem/lorem.ts';
+export { ASCII_FONTS, drawAscii, type AsciiFont } from './asciiart/asciiart.ts';

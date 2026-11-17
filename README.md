@@ -144,6 +144,10 @@ host they report `webcrypto-unavailable`.
 - **Lorem ipsum:** at most 100 paragraphs of 50 sentences of 50 words (a sentence has up to 3 words more or fewer than
   asked, and at least one). The words come from the `lorem-ipsum` library's list of 62 Latin words, so the text is
   placeholder filler, not Cicero. Every call is random; there is no seed to reproduce a text.
+- **ASCII art:** draws printable ASCII (space to `~`) and line breaks only, at most 500 characters: accented letters,
+  other scripts, emoji and tabs are refused with `unsupported-characters`. Twenty FIGlet fonts are bundled and each one
+  is downloaded the first time it is used. Lines wrap at spaces to the chosen width (20 to 200); one word longer than
+  the width is broken by the font.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The SQL formatter and the text diff build their result first and check it afterwards. The JSON

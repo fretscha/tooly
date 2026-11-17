@@ -26,6 +26,46 @@ test.describe('browser-side tools stay on this origin', () => {
   }
 });
 
+test.describe('ASCII art fonts', () => {
+  test('drawing with a second font loads it from this origin and nothing else', async ({ page, site, requests }) => {
+    await site.gotoTool('ascii-art', { mode: 'draw', font: 'standard' });
+    const text = page.getByLabel('Text', { exact: true });
+    const output = page.getByLabel('ASCII art', { exact: true });
+    await text.fill('Hi');
+    await expect.poll(async () => (await outputText(output)).trim()).not.toBe('');
+    const first = await outputText(output);
+
+    await page.getByLabel('Font', { exact: true }).selectOption('doom');
+    await expect.poll(async () => await outputText(output)).not.toBe(first);
+
+    // The font chunk came from the same origin; the monitor also fails the test on a blocked request or a CSP report.
+    const origin = new URL(page.url()).origin;
+    expect(requests().filter((request) => request.origin !== origin || request.method !== 'GET')).toEqual([]);
+    expect(requests().some((request) => /\/_astro\/Doom-[\w-]+\.js$/.test(request.pathname))).toBe(true);
+  });
+
+  test.describe('at 375 px', () => {
+    test.use({ viewport: { width: 375, height: 700 } });
+
+    test('wide art scrolls inside its pane, not the page', async ({ page, site }) => {
+      await site.gotoTool('ascii-art', { mode: 'draw', font: 'big', width: '200' });
+      await page.getByLabel('Text', { exact: true }).fill('Wide banner text');
+      const output = page.getByLabel('ASCII art', { exact: true });
+      await expect.poll(async () => (await outputText(output)).trim()).not.toBe('');
+      // The output pane wraps lines by default; art is read with wrapping off, and then the pane itself scrolls.
+      await page.getByRole('button', { name: 'Wrap lines' }).click();
+      await expect(output).toHaveAttribute('wrap', 'off');
+      const pane = await output.evaluate((element) => ({ scroll: element.scrollWidth, client: element.clientWidth }));
+      expect(pane.scroll, 'the art is wider than its pane').toBeGreaterThan(pane.client);
+      const { scrollWidth, innerWidth } = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
+      expect(scrollWidth, 'document scroll width').toBeLessThanOrEqual(innerWidth);
+    });
+  });
+});
+
 test.describe('server tools switched off', () => {
   test.skip(({ site }) => site.kind !== 'subpath', 'SERVER_TOOLS is only off in the subpath project');
 

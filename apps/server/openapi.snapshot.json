@@ -11,6 +11,10 @@
   },
   "tags": [
     {
+      "name": "ASCII art text",
+      "description": "Turn text into a banner of large letters drawn with printable characters, in one of 20 FIGlet fonts. Text of up to 500 characters (printable ASCII and line breaks); long lines wrap at the width you choose, from 20 to 200 characters."
+    },
+    {
       "name": "BIP39 mnemonics",
       "description": "Generate a BIP39 recovery phrase, or convert between a phrase and its entropy as hex. Ten word lists; 12 to 24 words."
     },
@@ -109,6 +113,182 @@
     }
   ],
   "paths": {
+    "/api/v1/ascii-art/draw": {
+      "post": {
+        "operationId": "ascii-art_draw",
+        "summary": "Draw",
+        "description": "Turn text into a banner of large letters drawn with printable characters, in one of 20 FIGlet fonts. Text of up to 500 characters (printable ASCII and line breaks); long lines wrap at the width you choose, from 20 to 200 characters.",
+        "tags": [
+          "ASCII art text"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "font": {
+                    "enum": [
+                      "standard",
+                      "slant",
+                      "big",
+                      "small",
+                      "banner",
+                      "block",
+                      "bubble",
+                      "digital",
+                      "doom",
+                      "ghost",
+                      "graffiti",
+                      "isometric1",
+                      "lean",
+                      "mini",
+                      "script",
+                      "shadow",
+                      "speed",
+                      "star-wars",
+                      "larry-3d",
+                      "ansi-shadow"
+                    ],
+                    "type": "string",
+                    "default": "standard"
+                  },
+                  "width": {
+                    "type": "integer",
+                    "minimum": 20,
+                    "maximum": 200,
+                    "default": 80
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              },
+              "example": {
+                "text": "Hi",
+                "font": "standard",
+                "width": 80
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bip39/generate": {
       "post": {
         "operationId": "bip39_generate",

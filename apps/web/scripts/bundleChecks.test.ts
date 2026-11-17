@@ -1,7 +1,7 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   NEVER_SHIPPED,
@@ -106,6 +106,19 @@ describe('NEVER_SHIPPED markers', () => {
     // A release with different wording would let the build check pass even with argparse in a chunk.
     expect(NEVER_SHIPPED['argparse']).toBeDefined();
     expect(source).toContain(NEVER_SHIPPED['argparse']);
+  });
+
+  it('the commander marker is in the commander that figlet installs', () => {
+    // pnpm keeps commander next to the real figlet directory, so the lookup starts from the resolved path.
+    const fromFiglet = createRequire(
+      join(
+        realpathSync(join(import.meta.dirname, '..', '..', '..', 'packages', 'core', 'node_modules', 'figlet')),
+        'package.json',
+      ),
+    );
+    const source = readFileSync(join(dirname(fromFiglet.resolve('commander')), 'lib', 'error.js'), 'utf8');
+    expect(NEVER_SHIPPED['commander']).toBeDefined();
+    expect(source).toContain(NEVER_SHIPPED['commander']);
   });
 
   it('the test-only generator markers are in the generator itself, so a rewrite cannot silence the check', () => {

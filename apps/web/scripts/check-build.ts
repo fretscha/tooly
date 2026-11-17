@@ -137,6 +137,7 @@ const LIBRARIES: Record<string, string> = {
   // written with the spaces that make it a separate word, which no dictionary word list carries).
   'change-case': '([\\p{Ll}\\d])(\\p{Lu})',
   '@sindresorhus/slugify': ' unicorn ',
+  figlet: 'Invalid font file: missing header',
   'lorem-ipsum': 'Minimum number of sentences per paragraph',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
@@ -147,6 +148,19 @@ for (const problem of librariesOutside(LIBRARIES, jsText, workerChunks)) problem
 for (const [file, code] of jsText)
   if (/(?:from|import)\s*["'`]\.\/oui\.generated-[\w-]+\.js["'`]/.test(code))
     problems.push(`${file} imports the MAC vendor table statically`);
+// The 20 FIGlet fonts are chunks of their own, fetched by the worker when someone draws with them. No chunk may
+// import one statically (the mode would download all of them), and no chunk the main thread loads may name one.
+const fontChunks = [...jsText].filter(([, code]) => code.includes('flf2a')).map(([file]) => file);
+if (fontChunks.length !== 20) problems.push(`expected 20 FIGlet font chunks, found ${String(fontChunks.length)}`);
+for (const font of fontChunks) {
+  const name = font.slice('_astro/'.length);
+  for (const [file, code] of jsText) {
+    if (file === font) continue;
+    if (new RegExp(`(?:from|import)\\s*["'\`]\\./${name.replaceAll('.', '\\.')}["'\`]`).test(code))
+      problems.push(`${file} imports the FIGlet font chunk ${font} statically`);
+    if (code.includes(name) && !workerChunks.has(file)) problems.push(`${file} loads the FIGlet font chunk ${font}`);
+  }
+}
 const uiChunks = toolUiChunks(jsText);
 // A tool with a UI.svelte has its own chunk (src/tools/index.test.ts keeps TOOL_UIS in step with those files); the
 // others render through the shared form chunk.
