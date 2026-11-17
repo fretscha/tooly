@@ -72,8 +72,23 @@ const GERMAN_ALIASES = [
   { alias: 'encryption', tool: 'encrypt', mode: 'encrypt', controls: [] },
 ];
 
+// Every old slug of Milestone 2C: none has a parameter, so the redirect, the locale and the mode are all there is to check.
+const TOOLS_2C = ['ip', 'random-port', 'mac', 'text-transform', 'lines', 'text-stats', 'lorem', 'ascii-art', 'regex'];
+const GERMAN_ALIASES_2C = TOOLS_2C.flatMap((slug) =>
+  (registry.getTool(slug)?.aliases ?? []).map((entry) => ({
+    alias: entry.slug,
+    tool: slug,
+    mode: entry.mode,
+    controls: [],
+  })),
+);
+
 test.describe('German legacy alias URLs', () => {
-  for (const { alias, tool, mode, controls } of GERMAN_ALIASES) {
+  test('the Milestone 2C tools bring seventeen old slugs', () => {
+    expect(GERMAN_ALIASES_2C).toHaveLength(17);
+  });
+
+  for (const { alias, tool, mode, controls } of [...GERMAN_ALIASES, ...GERMAN_ALIASES_2C]) {
     test(`/de/${alias} lands on the German ${tool} page in ${mode} mode`, async ({ page, site, request }) => {
       // Static hosts have unprefixed alias pages only (legacy URLs never had a locale prefix); the server redirects
       // /de/<alias> itself, so the German alias URLs exist on the server hosts only.
@@ -92,7 +107,10 @@ test.describe('German legacy alias URLs', () => {
       await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
       await expect(page.locator('html')).toHaveAttribute('lang', 'de');
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(de(toolNameKey(tool)));
-      await expect(page.getByRole('tab', { selected: true })).toHaveText(de(modeTitleKey(tool, mode)));
+      // A tool with one mode shows no tabs.
+      if ((registry.getTool(tool)?.modes.length ?? 0) > 1) {
+        await expect(page.getByRole('tab', { selected: true })).toHaveText(de(modeTitleKey(tool, mode)));
+      }
       for (const { label, value } of controls) {
         await expect(page.getByLabel(de(label), { exact: true })).toHaveValue(value);
       }

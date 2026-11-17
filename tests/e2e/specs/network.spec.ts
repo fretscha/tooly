@@ -26,6 +26,27 @@ test.describe('browser-side tools stay on this origin', () => {
   }
 });
 
+test.describe('MAC vendor table', () => {
+  test('a lookup loads the table from this origin and nothing else', async ({ page, site, requests }) => {
+    const mode = registry.getTool('mac')?.modes.find((entry) => entry.id === 'lookup');
+    expect(mode, 'mac/lookup is registered').toBeDefined();
+    await site.gotoTool('mac', { mode: 'lookup' });
+    const output = await driverFor({ slug: 'mac' })?.({
+      page,
+      mode: mode as NonNullable<typeof mode>,
+      example: (mode?.example ?? {}) as Record<string, unknown>,
+    });
+    expect(output, 'driver for mac/lookup').toBeDefined();
+    await expect.poll(async () => (await outputText((output ?? page.locator('body')).first())).trim()).not.toBe('');
+
+    // The table is a lazy chunk (about 550 KiB gzip) that only a lookup downloads; the monitor also fails the test on a
+    // blocked request or a CSP report.
+    const origin = new URL(page.url()).origin;
+    expect(requests().filter((request) => request.origin !== origin || request.method !== 'GET')).toEqual([]);
+    expect(requests().some((request) => /\/_astro\/oui\.generated-[\w-]+\.js$/.test(request.pathname))).toBe(true);
+  });
+});
+
 test.describe('ASCII art fonts', () => {
   test('drawing with a second font loads it from this origin and nothing else', async ({ page, site, requests }) => {
     await site.gotoTool('ascii-art', { mode: 'draw', font: 'standard' });
