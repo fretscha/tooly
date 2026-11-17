@@ -32,6 +32,12 @@ export interface ModeUi {
    */
   run?: 'live' | 'submit';
   fields?: Record<string, { widget?: 'textarea' | 'secret' }>;
+  /**
+   * Whether the output pane starts with long lines wrapped. Default: true. Set false for preformatted output such as
+   * FIGlet art, which is unreadable once its lines are broken; the pane then scrolls sideways, and the reader's
+   * "Wrap lines" toggle still works both ways.
+   */
+  outputWrap?: boolean;
 }
 
 export interface ModeDef<I = unknown, O = unknown> {

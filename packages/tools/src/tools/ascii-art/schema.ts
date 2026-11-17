@@ -35,7 +35,7 @@ export const drawModeSpec = defineModeSpec({
   }),
   output: v.object({ text: v.string() }),
   runsOn: 'browser',
-  ui: { fields: { text: { widget: 'textarea' } } },
+  ui: { fields: { text: { widget: 'textarea' } }, outputWrap: false },
   urlFields: ['font', 'width'],
   persistFields: ['font', 'width'],
   example: { text: 'Hi', font: 'standard', width: 80 },

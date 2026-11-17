@@ -96,6 +96,12 @@ describe('formModel', () => {
     expect(formModel('demo', modeWith(mode.input, { ui: { run: 'submit' } })).run).toBe('submit');
   });
 
+  test('the output pane wraps lines unless ui.outputWrap is false', () => {
+    expect(formModel('demo', modeWith(mode.input, {})).wrapOutput).toBe(true);
+    expect(formModel('demo', modeWith(mode.input, { ui: { outputWrap: true } })).wrapOutput).toBe(true);
+    expect(formModel('demo', modeWith(mode.input, { ui: { outputWrap: false } })).wrapOutput).toBe(false);
+  });
+
   test('output is "text" only for an object with the single string field text, else "result"', () => {
     const output = (schema: v.GenericSchema) => formModel('demo', modeWith(mode.input, { output: schema })).output;
     expect(output(v.object({ text: v.string() }))).toBe('text');

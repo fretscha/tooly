@@ -24,11 +24,11 @@ describe('drawAscii', () => {
     });
   });
 
-  test('the error message does not echo the text', async () => {
-    await expect(drawAscii({ text: 'secret-é', font: 'standard', width: 80 })).rejects.toThrow(
+  test('the error message contains neither the text nor the offending character', async () => {
+    await expect(drawAscii({ text: 'Zq9é', font: 'standard', width: 80 })).rejects.toThrow(
       expect.objectContaining({
         code: 'unsupported-characters',
-        message: expect.not.stringContaining('secret') as string,
+        message: expect.not.stringMatching(/Zq9|é/) as string,
       }),
     );
   });

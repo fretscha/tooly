@@ -29,6 +29,10 @@ describe('ascii-art draw mode', () => {
     expect([...ASCII_FONT_IDS]).toEqual([...ASCII_FONTS]);
   });
 
+  it('asks for an output pane that does not wrap', () => {
+    expect(tool.modes[0]?.ui?.outputWrap).toBe(false);
+  });
+
   it('draws, and keeps the font and width in the URL and storage but not the text', () => {
     const mode = tool.modes[0];
     expect(mode?.urlFields).toEqual(['font', 'width']);

@@ -18,9 +18,11 @@
     file?: FormModel['file'];
     output: unknown;
     stale: boolean;
+    /** Whether the text output starts with long lines wrapped. */
+    wrap?: boolean;
     labels: FormLabels;
   }
-  let { slug, kind, file: names, output, stale, labels }: Props = $props();
+  let { slug, kind, file: names, output, stale, wrap = true, labels }: Props = $props();
   const { locale } = getToolEnv();
 
   const record = $derived(
@@ -50,6 +52,7 @@
     text={output === undefined ? '' : text}
     filename="{slug}.txt"
     {stale}
+    {wrap}
   />
 {:else if output !== undefined}
   <section aria-labelledby="{slug}-output-title" class="flex min-w-0 flex-col gap-2">

@@ -17,14 +17,18 @@
     filename: string;
     stale?: boolean;
     rows?: number;
+    /** Whether long lines start wrapped; the toggle changes it from there. */
+    wrap?: boolean;
   }
-  let { id, label, text, filename, stale = false, rows = 10 }: Props = $props();
+  let { id, label, text, filename, stale = false, rows = 10, wrap: wrapAtStart = true }: Props = $props();
   const { locale } = getToolEnv();
 
   const RENDER_LIMIT = 2 * 1024 * 1024;
   const PREVIEW_LENGTH = 200 * 1024;
 
-  let wrap = $state(true);
+  // Read once on purpose: the hint sets where the pane starts, and the reader's toggle owns it afterwards.
+  // svelte-ignore state_referenced_locally
+  let wrap = $state(wrapAtStart);
   const truncated = $derived(text.length > RENDER_LIMIT);
   const shown = $derived(truncated ? text.slice(0, PREVIEW_LENGTH) : text);
 </script>

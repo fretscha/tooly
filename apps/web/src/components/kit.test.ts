@@ -115,6 +115,16 @@ describe('OutputPane', () => {
     expect(box.getAttribute('wrap')).toBe('off');
   });
 
+  it('starts wrapped by default, and unwrapped when asked to; the toggle works both ways', async () => {
+    render(OutputPane, { id: 'out', label: 'Output', text: 'a', filename: 'x.txt', wrap: false });
+    const box = screen.getByLabelText<HTMLTextAreaElement>('Output');
+    const toggle = screen.getByRole('button', { name: 'Wrap lines' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    expect(box.getAttribute('wrap')).toBe('off');
+    await fireEvent.click(toggle);
+    expect(box.getAttribute('wrap')).toBe('soft');
+  });
+
   it('shows only the first 200 kB of an output above 2 MB, with a notice', () => {
     const text = 'x'.repeat(2 * 1024 * 1024 + 1);
     render(OutputPane, { id: 'out', label: 'Output', text, filename: 'tooly-output.txt' });

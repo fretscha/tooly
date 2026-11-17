@@ -52,8 +52,8 @@ test.describe('ASCII art fonts', () => {
       await page.getByLabel('Text', { exact: true }).fill('Wide banner text');
       const output = page.getByLabel('ASCII art', { exact: true });
       await expect.poll(async () => (await outputText(output)).trim()).not.toBe('');
-      // The output pane wraps lines by default; art is read with wrapping off, and then the pane itself scrolls.
-      await page.getByRole('button', { name: 'Wrap lines' }).click();
+      // Art is unreadable when wrapped, so this tool's pane starts with wrapping off: the pane itself scrolls.
+      await expect(page.getByRole('button', { name: 'Wrap lines' })).toHaveAttribute('aria-pressed', 'false');
       await expect(output).toHaveAttribute('wrap', 'off');
       const pane = await output.evaluate((element) => ({ scroll: element.scrollWidth, client: element.clientWidth }));
       expect(pane.scroll, 'the art is wider than its pane').toBeGreaterThan(pane.client);

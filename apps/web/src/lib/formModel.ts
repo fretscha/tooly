@@ -28,6 +28,8 @@ export interface FormModel {
   run: 'live' | 'submit';
   fields: FormField[];
   output: 'text' | 'file' | 'result';
+  /** Whether the text output pane starts with long lines wrapped (ui.outputWrap, default true). */
+  wrapOutput: boolean;
   /** With output 'file': the spec's names of the bytes field and its media-type field (binary.output). */
   file?: { field: string; mimeField: string };
 }
@@ -129,6 +131,7 @@ export function formModel(toolSlug: string, mode: ModeSpec): FormModel {
     run,
     fields,
     output: outputKind(mode),
+    wrapOutput: mode.ui?.outputWrap ?? true,
     ...(file ? { file: { field: file.field, mimeField: file.mimeField } } : {}),
   };
 }
