@@ -461,10 +461,11 @@ describe('tool API', () => {
       expect(((await res.json()) as Problem).type).toBe('urn:tooly:problem:timeout');
     });
 
-    it('cuts off a quadratic YAML validation and keeps serving', async () => {
+    // The runaway pattern of the regex tests: backtracking that no machine finishes (a quadratic YAML key check used
+    // here until duplicate keys were found in linear time).
+    it('cuts off a runaway regular expression and keeps serving', async () => {
       const { post } = buildApp(pool, { CALL_TIMEOUT_MS: '500' });
-      const text = Array.from({ length: 40_000 }, (_, i) => `key${String(i)}: 1`).join('\n');
-      const slow = post('/api/v1/format/validate', { format: 'yaml', text });
+      const slow = post('/api/v1/regex/test', { pattern: '(a+)+$', flags: [], text: `${'a'.repeat(40)}!` });
       expect((await post('/api/v1/fixture/echo', { a: 1 })).status).toBe(200);
       expect((await slow).status).toBe(503);
     }, 20_000);

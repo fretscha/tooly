@@ -50,7 +50,6 @@ describe('YAML value limits', () => {
     const text = Array.from({ length: 30_000 }, (_, i) => `key${String(i)}: some longer value ${String(i)}`).join('\n');
     expect(text.length).toBeGreaterThan(900_000);
     expect(() => convertFormat({ from: 'yaml', to: 'json', text, indent: 0 })).not.toThrow();
-    // The library's duplicate-key check is quadratic in the number of keys, so 30,000 keys are slow under load.
   }, 30_000);
 
   // Refused today by the character budget; pinned so the node count never loosens it.

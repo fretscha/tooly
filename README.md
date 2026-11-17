@@ -87,7 +87,8 @@ host they report `webcrypto-unavailable`.
   (`: : : : : : : :` on every line) needs about 216 MB of the server's 256 MB worker heap. Next are an unclosed `[`
   on every line (about 185 MB, refused for its nesting depth), single `: ` lines (about 180 MB) and valid nested
   sequences `- - - 1` (about 164 MB). An invalid document reports at most 20 errors, and the cost of the errors the
-  library finds beyond those is bounded: input with an error on every token exhausted the heap before. A flat list of 75,000 items, or 50,000 `key: value` lines, fits.
+  library finds beyond those is bounded: input with an error on every token exhausted the heap before. A flat list of 75,000 items, or 50,000 `key: value` lines (about 107 MB), fits. Duplicate keys are found in
+  linear time: 50,000 keys validate in well under a second.
 - **Diff:** `ignoreWhitespace` applies to line and word granularity only; it has no effect on characters. Texts that
   need more than 4,000 edits (`MAX_EDIT_LENGTH` in `packages/core/src/diff/text.ts`, counted in lines, words or
   characters) are refused with `diff-too-large`; try a coarser granularity. The text change list in the web UI shows at

@@ -13,6 +13,7 @@ import {
   visit,
   type Document,
   type ErrorCode,
+  type ParsedNode,
   type Scalar,
   type YAMLError,
 } from 'yaml';
@@ -44,7 +45,6 @@ const PARSE_OPTIONS = {
   // Integers beyond 2^53 stay exact; the JSON writer prints bigint digits verbatim.
   intAsBigInt: true,
   maxAliasCount: 100,
-  uniqueKeys: true,
 } as const;
 
 /**
@@ -79,7 +79,8 @@ const YAML_MESSAGES: Record<ErrorCode, string> = {
 
 const INVALID_YAML = 'Invalid YAML';
 
-function fromYamlError(error: YAMLError, lines: LineCounter): Diagnostic {
+/** Exported so the equivalence test can map the library's own errors the same way. */
+export function yamlErrorDiagnostic(error: YAMLError, lines: LineCounter): Diagnostic {
   // The composer recurses per nesting level and reports a stack overflow under this code; that is a depth problem.
   if (error.code === 'RESOURCE_EXHAUSTION' && /call stack/i.test(error.message)) {
     return depthDiagnostic();
@@ -293,6 +294,61 @@ function precheck(text: string): Diagnostic | undefined {
 // Error.stackTraceLimit is a V8 setting (also honoured by JavaScriptCore) that the standard library types omit.
 const ErrorClass: { stackTraceLimit?: unknown } = Error;
 
+/**
+ * The library's `uniqueKeys` check calls `isEqual(key, candidate)` for every key already in a mapping, so a mapping
+ * of 50,000 keys costs 1.25 billion calls (14 s). A function passed as `uniqueKeys` replaces that equality, and
+ * `items.some` stops at the first `true`, which makes one call per candidate, always with the mapping's first key as
+ * the first argument.
+ * That lets one Set per mapping decide in constant time; but a `false` would make `some` go on to the next key, so
+ * every call answers `true`, the library records a duplicate for each candidate, and keepRealDuplicates then removes
+ * the ones this check did not confirm. The result is the library's own error list: same positions, same order.
+ *
+ * Equality is the library's own, `a === b || (both scalars and a.value === b.value)`: strictly equal values, so
+ * `1` and `"1"` differ, `0` and `-0` are equal, `NaN` equals nothing, and a collection or alias key equals only
+ * itself (a candidate is a new node, so never). A Set compares with SameValueZero, which differs for NaN alone.
+ */
+class DuplicateKeys {
+  /** Per mapping, the values of its scalar keys so far; the mapping is known by its first key node. */
+  private readonly seen = new Map<ParsedNode, Set<unknown>>();
+  /** Ordinals (counted over every DUPLICATE_KEY the library records) of the confirmed duplicates. */
+  readonly confirmed = new Set<number>();
+  private calls = 0;
+
+  readonly isEqual = (first: ParsedNode, candidate: ParsedNode): boolean => {
+    let values = this.seen.get(first);
+    if (!values) {
+      values = new Set<unknown>();
+      if (isScalar(first)) {
+        values.add(first.value);
+      }
+      this.seen.set(first, values);
+    }
+    if (isScalar(candidate)) {
+      const value: unknown = candidate.value;
+      // Past MAX_ERRORS confirmed duplicates no more can be reported, since every error before them counts too.
+      if (values.has(value) && !Number.isNaN(value) && this.confirmed.size < MAX_ERRORS) {
+        this.confirmed.add(this.calls);
+      }
+      values.add(value);
+    }
+    this.calls++;
+    return true;
+  };
+
+  /** Drops, in place, a document's unconfirmed duplicate errors; `ordinal` continues across documents. */
+  keepRealDuplicates(errors: YAMLError[], ordinal: number): number {
+    let kept = 0;
+    for (const error of errors) {
+      if (error.code === 'DUPLICATE_KEY' && !this.confirmed.has(ordinal++)) {
+        continue;
+      }
+      errors[kept++] = error;
+    }
+    errors.length = kept;
+    return ordinal;
+  }
+}
+
 export interface ComposedYaml {
   docs: Document[];
   lines: LineCounter;
@@ -312,7 +368,8 @@ export interface ComposedYaml {
 export function composeYaml(text: string): ComposedYaml {
   const lines = new LineCounter();
   const parser = new Parser(lines.addNewLine);
-  const composer = new Composer(PARSE_OPTIONS);
+  const duplicates = new DuplicateKeys();
+  const composer = new Composer({ ...PARSE_OPTIONS, uniqueKeys: duplicates.isEqual });
   const docs: Document[] = [];
   let strayErrors = 0;
   const savedLimit = ErrorClass.stackTraceLimit;
@@ -329,6 +386,10 @@ export function composeYaml(text: string): ComposedYaml {
       docs.push(...composer.next(token));
     }
     docs.push(...composer.end());
+    let ordinal = 0;
+    for (const doc of docs) {
+      ordinal = duplicates.keepRealDuplicates(doc.errors, ordinal);
+    }
   } finally {
     if (limitStacks) {
       ErrorClass.stackTraceLimit = savedLimit;
@@ -355,7 +416,7 @@ export function readYaml(text: string, rejectNonFinite: boolean): YamlRead {
   for (const doc of docs) {
     const room = MAX_ERRORS - errors.length;
     for (const error of [...doc.errors.slice(0, room), ...doc.warnings.slice(0, room)].slice(0, room)) {
-      errors.push(fromYamlError(error, lines));
+      errors.push(yamlErrorDiagnostic(error, lines));
     }
   }
   if (errors.length > 0) {

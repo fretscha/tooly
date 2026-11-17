@@ -73,17 +73,16 @@ test.describe('performance guards', () => {
     expect(slowest, 'longest main-thread stall while converting and typing (ms)').toBeLessThan(STALL_LIMIT_MS);
   });
 
-  test('a huge YAML document hits the 5 s time limit while the page keeps responding', async ({ page, site }) => {
-    await site.gotoTool('format', { mode: 'validate' });
-    await page.getByLabel('Format', { exact: true }).selectOption('yaml');
-    // The duplicate-key check is quadratic: 40 000 keys already ran past the 5 s limit on a fast laptop, and 50 000
-    // took about 14 s in Node. 45 000 keys are 135 000 tokens (key, separator, value), 10 % below MAX_YAML_TOKENS
-    // (150 000), so a small change to that limit cannot turn this into a test of the token refusal.
-    const yaml = Array.from({ length: 45_000 }, (_, index) => `k${String(index)}: 1`).join('\n');
-    expect(yaml.length).toBeLessThan(1_000_000);
-
-    await pasteValue(page, '#format-validate-input', yaml);
-    const error = page.getByTestId('tool-error');
+  test('a runaway regular expression hits the 5 s time limit while the page keeps responding', async ({
+    page,
+    site,
+  }) => {
+    // Backtracking grows with every extra `a`, so no machine finishes this: it can only end at the time limit. (A
+    // huge YAML document served for this before the duplicate-key check became linear.)
+    await site.gotoTool('regex', { mode: 'test' });
+    await page.getByLabel('Pattern', { exact: true }).fill('(a+)+$');
+    await page.getByLabel('Text', { exact: true }).fill(`${'a'.repeat(40)}!`);
+    const error = page.getByText('This took too long and was stopped. Try a smaller input.');
     let slowest = 0;
     const sample = async (): Promise<void> => {
       slowest = Math.max(slowest, await roundTripMs(page));
@@ -99,8 +98,6 @@ test.describe('performance guards', () => {
         { timeout: 30_000, intervals: [50], message: 'the time-limit message appears' },
       )
       .toBe(1);
-    await expect(error).toContainText('took too long');
-    await expect(page.getByText('values and separators'), 'not the token-limit refusal').toHaveCount(0);
     expect(slowest, 'longest main-thread stall while the worker ran (ms)').toBeLessThan(STALL_LIMIT_MS);
     expect(await roundTripMs(page), 'responsiveness after the limit').toBeLessThan(STALL_LIMIT_MS);
   });

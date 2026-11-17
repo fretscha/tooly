@@ -141,6 +141,27 @@ describe('worker pool', () => {
     );
   });
 
+  describe('YAML documents with very many mapping keys', () => {
+    // Each `? :` is a mapping used as a key, so every one is a distinct key. The library compared each new key with
+    // all the earlier ones: 50,000 lines took about 12 s, past the time limit.
+    const text = '? :\n'.repeat(50_000);
+
+    it('answers convert with a ToolError inside the time limit', async () => {
+      const started = performance.now();
+      const error = await pool
+        .run('format', 'convert', { from: 'yaml', to: 'json', text, indent: 0 }, AbortSignal.timeout(5_000))
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ToolError);
+      expect(error).toMatchObject({ code: 'unrepresentable-value' });
+      expect(performance.now() - started).toBeLessThan(5_000);
+    }, 70_000);
+
+    it('answers validate with a verdict inside the time limit', async () => {
+      const result = await pool.run('format', 'validate', { format: 'yaml', text }, AbortSignal.timeout(5_000));
+      expect(result).toEqual({ valid: true, errors: [] });
+    }, 70_000);
+  });
+
   describe('YAML document markers', () => {
     it('refuses a quarter of a million document markers as a ToolError', async () => {
       const text = '---\n'.repeat(250_000);
