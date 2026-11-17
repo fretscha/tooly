@@ -52,6 +52,10 @@ describe('text-transform modes', () => {
     expect(result['kebab']).toBe('foo-bar-baz-qux');
   });
 
+  it('runs case conversion, and only case conversion, in the pool', () => {
+    expect(tool.modes.filter((mode) => mode.heavy === true).map((mode) => mode.id)).toEqual(['case']);
+  });
+
   it('slug fills the defaults', async () => {
     expect(await run('slug', { text: 'Hello World' })).toEqual({ text: 'hello-world' });
   });

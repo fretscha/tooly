@@ -27,6 +27,9 @@ export const caseModeSpec = defineModeSpec({
     train: v.string(),
   }),
   runsOn: 'browser',
+  // Twelve change-case calls per line: 50,000 short lines took about 0.2 s on a fast laptop, more on a server CPU,
+  // and an inline call on the server's event loop cannot be stopped by the call time limit.
+  heavy: true,
   example: { text: 'fooBar baz-qux' },
 });
 
