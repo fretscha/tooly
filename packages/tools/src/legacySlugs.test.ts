@@ -16,10 +16,10 @@ test.each(LEGACY_SLUGS)('%s resolves, or is pending and does not resolve', (slug
   expect(resolves(slug)).toBe(!PENDING_LEGACY_SLUGS.includes(slug));
 });
 
-// 86 legacy slugs, 48 of them taken over by milestone 2A, 2B, 2C and earlier tools. Raise or lower this when a batch lands.
-test('38 legacy slugs are still pending', () => {
-  expect(PENDING_LEGACY_SLUGS).toHaveLength(38);
-  expect(new Set(PENDING_LEGACY_SLUGS).size).toBe(38);
+// 86 legacy slugs, 49 of them taken over by milestone 2A, 2B, 2C and earlier tools. Raise or lower this when a batch lands.
+test('37 legacy slugs are still pending', () => {
+  expect(PENDING_LEGACY_SLUGS).toHaveLength(37);
+  expect(new Set(PENDING_LEGACY_SLUGS).size).toBe(37);
 });
 
 test('every legacy slug that milestone 2A took over is no longer pending', () => {

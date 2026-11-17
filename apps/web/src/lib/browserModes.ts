@@ -18,6 +18,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   jwt: () => import('@tooly/tools/tools/jwt').then((m) => m.jwtTool),
   'key-pair': () => import('@tooly/tools/tools/key-pair').then((m) => m.keyPairTool),
   lines: () => import('@tooly/tools/tools/lines').then((m) => m.linesTool),
+  lorem: () => import('@tooly/tools/tools/lorem').then((m) => m.loremTool),
   mac: () => import('@tooly/tools/tools/mac').then((m) => m.macTool),
   otp: () => import('@tooly/tools/tools/otp').then((m) => m.otpTool),
   'password-hash': () => import('@tooly/tools/tools/password-hash').then((m) => m.passwordHashTool),

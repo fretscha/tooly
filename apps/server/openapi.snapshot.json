@@ -63,6 +63,10 @@
       "description": "Turn a pasted column of lines into a list: trim each line, drop empty lines, lower-case, remove duplicates, sort, reverse, wrap every item and join them with a separator of your choice. Takes up to 1,000,000 characters."
     },
     {
+      "name": "Lorem ipsum generator",
+      "description": "Generate placeholder text: 1 to 100 paragraphs of 1 to 50 sentences, each sentence about the number of words you ask for (within 3 either way), optionally opening with the classic \"Lorem ipsum dolor sit amet\" line and optionally wrapped in paragraph tags."
+    },
+    {
       "name": "MAC addresses",
       "description": "Generate random MAC addresses, optionally under a vendor prefix and in the separator style you need, or look up the vendor registered for a MAC address."
     },
@@ -4575,6 +4579,172 @@
                 "separator": ", ",
                 "listPrefix": "[",
                 "listSuffix": "]"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/lorem/generate": {
+      "post": {
+        "operationId": "lorem_generate",
+        "summary": "Generate",
+        "description": "Generate placeholder text: 1 to 100 paragraphs of 1 to 50 sentences, each sentence about the number of words you ask for (within 3 either way), optionally opening with the classic \"Lorem ipsum dolor sit amet\" line and optionally wrapped in paragraph tags.",
+        "tags": [
+          "Lorem ipsum generator"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paragraphs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 3
+                  },
+                  "sentences": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 5
+                  },
+                  "words": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 10
+                  },
+                  "startWithLorem": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "asHtml": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": []
+              },
+              "example": {
+                "paragraphs": 2,
+                "sentences": 3,
+                "words": 8,
+                "startWithLorem": true,
+                "asHtml": false
               }
             }
           }

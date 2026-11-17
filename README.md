@@ -141,6 +141,9 @@ host they report `webcrypto-unavailable`.
   of the English word-boundary rules, so `don't` is one word and punctuation is none. Lines end at `\r\n`, `\n` or
   `\r`; the line break at the very end does not start another line, and empty text has no lines. Bytes are the UTF-8
   length, and a lone surrogate counts 3 bytes, as an encoder writes it.
+- **Lorem ipsum:** at most 100 paragraphs of 50 sentences of 50 words (a sentence has up to 3 words more or fewer than
+  asked, and at least one). The words come from the `lorem-ipsum` library's list of 62 Latin words, so the text is
+  placeholder filler, not Cicero. Every call is random; there is no seed to reproduce a text.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The SQL formatter and the text diff build their result first and check it afterwards. The JSON

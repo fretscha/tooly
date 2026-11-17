@@ -137,6 +137,7 @@ const LIBRARIES: Record<string, string> = {
   // written with the spaces that make it a separate word, which no dictionary word list carries).
   'change-case': '([\\p{Ll}\\d])(\\p{Lu})',
   '@sindresorhus/slugify': ' unicorn ',
+  'lorem-ipsum': 'Minimum number of sentences per paragraph',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

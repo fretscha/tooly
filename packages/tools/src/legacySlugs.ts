@@ -110,7 +110,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'http-status-codes',
   'iban-validator-and-parser',
   'keycode-info',
-  'lorem-ipsum-generator',
   'markdown-to-html',
   'math-evaluator',
   'mime-types',

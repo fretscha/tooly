@@ -500,5 +500,14 @@
   "tool_text_stats_out_words": "Wörter",
   "tool_text_stats_out_lines": "Zeilen",
   "tool_text_stats_out_codePoints": "Unicode-Codepunkte",
-  "tool_text_stats_out_bytes": "UTF-8-Bytes"
+  "tool_text_stats_out_bytes": "UTF-8-Bytes",
+  "tool_lorem_name": "Lorem-ipsum-Generator",
+  "tool_lorem_description": "Erzeugt Platzhaltertext: 1 bis 100 Absätze mit je 1 bis 50 Sätzen, jeder Satz mit ungefähr der gewünschten Wortzahl (höchstens 3 mehr oder weniger), auf Wunsch mit dem klassischen Anfang „Lorem ipsum dolor sit amet“ und mit Absatz-Tags umschlossen.",
+  "tool_lorem_mode_generate": "Erzeugen",
+  "tool_lorem_field_paragraphs": "Absätze",
+  "tool_lorem_field_sentences": "Sätze pro Absatz",
+  "tool_lorem_field_words": "Wörter pro Satz",
+  "tool_lorem_field_startWithLorem": "Mit „Lorem ipsum dolor sit amet“ beginnen",
+  "tool_lorem_field_asHtml": "Absätze in <p>-Tags setzen",
+  "tool_lorem_out_text": "Text"
 }

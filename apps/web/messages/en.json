@@ -500,5 +500,14 @@
   "tool_text_stats_out_words": "Words",
   "tool_text_stats_out_lines": "Lines",
   "tool_text_stats_out_codePoints": "Unicode code points",
-  "tool_text_stats_out_bytes": "UTF-8 bytes"
+  "tool_text_stats_out_bytes": "UTF-8 bytes",
+  "tool_lorem_name": "Lorem ipsum generator",
+  "tool_lorem_description": "Generate placeholder text: 1 to 100 paragraphs of 1 to 50 sentences, each sentence about the number of words you ask for (within 3 either way), optionally opening with the classic \"Lorem ipsum dolor sit amet\" line and optionally wrapped in paragraph tags.",
+  "tool_lorem_mode_generate": "Generate",
+  "tool_lorem_field_paragraphs": "Paragraphs",
+  "tool_lorem_field_sentences": "Sentences per paragraph",
+  "tool_lorem_field_words": "Words per sentence",
+  "tool_lorem_field_startWithLorem": "Start with \"Lorem ipsum dolor sit amet\"",
+  "tool_lorem_field_asHtml": "Wrap paragraphs in <p> tags",
+  "tool_lorem_out_text": "Text"
 }
