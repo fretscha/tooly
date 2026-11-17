@@ -216,6 +216,39 @@ Base64 (`-a`). Current OpenSSL defaults to `-md sha256`, whose output this tool 
 and unauthenticated. Any failure after the header was recognised (wrong passphrase, changed bytes, bad padding, text
 that is not UTF-8) is the same `decrypt-failed` error, so the answer does not tell an attacker which part was wrong.
 
+## Network and text tools
+
+The nine tools of Milestone 2C (`ip`, `random-port`, `mac`, `text-transform`, `lines`, `text-stats`, `lorem`,
+`ascii-art`, `regex`) run in the Web Worker of the page like every browser tool, send nothing anywhere, and make no
+request except for their own bundled data (below), always to the site's own origin. The CLI and the API run them in
+the `tooly` process and the server, as for the other tools. Randomness (`random-port`, `ip` ULA, `mac` generate,
+`lorem`) comes from the injected `randomBytes`, never from `Math.random()`.
+
+- **Runaway patterns (regex tester).** A JavaScript regular expression can backtrack for exponential time, and no
+  check of the pattern text finds every such pattern. The tester therefore never runs a pattern on the page's own
+  thread or in the server's main thread. In the browser it runs in the tool's Web Worker, which is terminated after 5
+  seconds with a `timeout` error. Through the HTTP API the `test` mode is `heavy`, so it runs in the server's worker
+  pool, which terminates the thread when `CALL_TIMEOUT_MS` (5 seconds by default, see
+  [configuration.md](configuration.md)) runs out and answers 503 `timeout`. The CLI process is the user's own. The pattern is at most 1,000 characters and the text at most 100,000. The result is
+  bounded as the pattern runs: at most 1,000 matches, and the characters of the matches and groups are counted
+  before each match is copied, so a pattern whose groups repeat the whole text fails with `output-too-large` instead of
+  filling memory. An invalid pattern is reported with a fixed message that does not quote it.
+- **Bundled data sets.** Two tools carry data that would otherwise need a network call, and both are static files of
+  the build, loaded with a dynamic `import()` of a literal path only when a mode needs them. They are fetched from the
+  site's own origin, so `connect-src 'self'` and `script-src 'self'` hold unchanged and no call leaves the origin.
+  - **MAC vendor table.** A prefix and organisation name extract of the IEEE registries from the `oui-data` package
+    (BSD-2-Clause), cut by `packages/core/scripts/generate-oui.ts` (`pnpm --filter @tooly/core oui:write`) into the
+    committed `packages/core/src/mac/oui.generated.ts`. Only the vendor lookup loads it (about 550 KiB gzip). It is
+    not refreshed at run time. The server build adds the package's licence to `THIRD_PARTY_LICENSES.txt` by hand,
+    because the extract is committed source and the licence plugin cannot see it (`apps/server/tsdown.config.ts`).
+  - **FIGlet fonts.** The 20 fonts come from the `figlet` package (MIT) and are loaded one at a time, only when the
+    ASCII art tool draws with that font. The package's own font loaders fetch over the network and are never called.
+  - **Slug transliteration.** The character tables of `@sindresorhus/slugify` are part of the text transform's own
+    worker chunk, not a separate download.
+- **Text limits.** Every string and number of these tools is bounded in its schema, and every writer checks its output
+  length before building it (`MAX_WRITTEN_LENGTH`, `output-too-large`). User-visible lengths are counted in grapheme
+  clusters with `Intl.Segmenter` and the fixed locale `en`, so a limit never splits a surrogate pair or a cluster.
+
 ## Supply chain
 
 - **Release-age gate.** The repository uses pnpm 11, whose default `minimumReleaseAge` of one day refuses package

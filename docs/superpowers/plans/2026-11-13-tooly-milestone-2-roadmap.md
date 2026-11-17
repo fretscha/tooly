@@ -14,7 +14,7 @@ own plan file, written when the batch before it is merged.
 |---|---|---|---|
 | 2A | `2026-11-13-tooly-milestone-2a-foundations-data-encode.md` | Milestone 1 carry-overs, the generic form UI, Data formats, Encode | done |
 | 2B | `2026-11-14-tooly-milestone-2b-crypto.md` | Crypto | done |
-| 2C | `2026-11-16-tooly-milestone-2c-network-text.md` | Network, Text, two items parked in 2B | planned |
+| 2C | `2026-11-16-tooly-milestone-2c-network-text.md` | Network, Text, two items parked in 2B | done |
 | 2D | (to write) | Time, Numbers, Validate | — |
 | 2E | (to write) | Web, DevOps, parity close-out | — |
 
@@ -66,7 +66,7 @@ Rabbit ciphers are dropped as insecure.
 | Tool | Modes | Old slugs | Library candidates |
 |---|---|---|---|
 | `ip` | subnet, range, convert, ula | ipv4-subnet-calculator, ipv4-range-expander, ipv4-address-converter, ipv6-ula-generator | ipaddr.js (MIT, already used) |
-| `mac` | generate, lookup | mac-address-generator, mac-address-lookup | a bundled IEEE OUI table (source and licence to settle) |
+| `mac` | generate, lookup | mac-address-generator, mac-address-lookup | `oui-data` (BSD-2-Clause), cut to prefix and organisation name by `packages/core/scripts/generate-oui.ts` and loaded on use |
 | `random-port` | generate | random-port-generator | — |
 | `text-transform` | case, slug, numeronym, obfuscate | case-converter, slugify-string, numeronym-generator, string-obfuscator | change-case (MIT) |
 | `lines` | convert | list-converter | — |

@@ -20,24 +20,33 @@ pnpm build
 
 ## Tools
 
-| Tool                      | Slug                | Modes                                                                                          | Runs                                  |
-| ------------------------- | ------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------- |
-| BIP39 mnemonics           | `bip39`             | generate, from-entropy, to-entropy (ten word lists, 12 to 24 words)                            | browser                               |
-| Codec                     | `codec`             | encode, decode (Base64, Base64URL, URL, HTML entities, binary, Unicode escapes, NATO alphabet) | browser                               |
-| Diff                      | `diff`              | text, json                                                                                     | browser                               |
-| DNS lookup                | `dns-lookup`        | lookup                                                                                         | server, only with `SERVER_TOOLS=true` |
-| Encrypt and decrypt (AES) | `encrypt`           | encrypt, decrypt (AES-256-GCM with a passphrase; decrypt also reads OpenSSL `Salted__`)        | browser                               |
-| File to Base64            | `file-base64`       | encode, decode                                                                                 | browser                               |
-| Format Studio             | `format`            | convert (JSON, YAML, TOML, XML; CSV as output), validate                                       | browser                               |
-| Hash and HMAC             | `hash`              | digest, hmac (MD5, SHA-1, SHA-2, SHA-3, RIPEMD-160)                                            | browser                               |
-| ID generator              | `id`                | generate (UUID v1/v4/v5/v6/v7, ULID, nanoid), inspect                                          | browser                               |
-| JWT                       | `jwt`               | decode, verify, sign                                                                           | browser                               |
-| One-time passwords        | `otp`               | generate, verify, new-secret (TOTP, RFC 6238)                                                  | browser                               |
-| Password hashing (bcrypt) | `password-hash`     | hash, verify                                                                                   | browser                               |
-| Password strength         | `password-strength` | analyse                                                                                        | browser                               |
-| RSA key pair generator    | `key-pair`          | generate (RSA 2048, 3072, 4096; PEM)                                                           | browser                               |
-| SQL formatter             | `sql-format`        | format                                                                                         | browser                               |
-| Token generator           | `token`             | generate                                                                                       | browser                               |
+| Tool                         | Slug                | Modes                                                                                            | Runs                                  |
+| ---------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------- |
+| ASCII art text               | `ascii-art`         | draw (20 FIGlet fonts, printable ASCII)                                                          | browser                               |
+| BIP39 mnemonics              | `bip39`             | generate, from-entropy, to-entropy (ten word lists, 12 to 24 words)                              | browser                               |
+| Codec                        | `codec`             | encode, decode (Base64, Base64URL, URL, HTML entities, binary, Unicode escapes, NATO alphabet)   | browser                               |
+| Diff                         | `diff`              | text, json                                                                                       | browser                               |
+| DNS lookup                   | `dns-lookup`        | lookup                                                                                           | server, only with `SERVER_TOOLS=true` |
+| Encrypt and decrypt (AES)    | `encrypt`           | encrypt, decrypt (AES-256-GCM with a passphrase; decrypt also reads OpenSSL `Salted__`)          | browser                               |
+| File to Base64               | `file-base64`       | encode, decode                                                                                   | browser                               |
+| Format Studio                | `format`            | convert (JSON, YAML, TOML, XML; CSV as output), validate                                         | browser                               |
+| Hash and HMAC                | `hash`              | digest, hmac (MD5, SHA-1, SHA-2, SHA-3, RIPEMD-160)                                              | browser                               |
+| ID generator                 | `id`                | generate (UUID v1/v4/v5/v6/v7, ULID, nanoid), inspect                                            | browser                               |
+| IP addresses                 | `ip`                | subnet, range, convert (IPv4), ula (IPv6 unique local prefix)                                    | browser                               |
+| JWT                          | `jwt`               | decode, verify, sign                                                                             | browser                               |
+| List converter               | `lines`             | convert (one item per line to a separated list: trim, de-duplicate, sort, prefixes and suffixes) | browser                               |
+| Lorem ipsum generator        | `lorem`             | generate                                                                                         | browser                               |
+| MAC addresses                | `mac`               | generate, lookup (vendor from the IEEE registries)                                               | browser                               |
+| One-time passwords           | `otp`               | generate, verify, new-secret (TOTP, RFC 6238)                                                    | browser                               |
+| Password hashing (bcrypt)    | `password-hash`     | hash, verify                                                                                     | browser                               |
+| Password strength            | `password-strength` | analyse                                                                                          | browser                               |
+| Random port                  | `random-port`       | generate                                                                                         | browser                               |
+| Regex tester and cheat sheet | `regex`             | test, cheat-sheet (JavaScript flavour)                                                           | browser                               |
+| RSA key pair generator       | `key-pair`          | generate (RSA 2048, 3072, 4096; PEM)                                                             | browser                               |
+| SQL formatter                | `sql-format`        | format                                                                                           | browser                               |
+| Text statistics              | `text-stats`        | count                                                                                            | browser                               |
+| Text transform               | `text-transform`    | case, slug, numeronym, obfuscate                                                                 | browser                               |
+| Token generator              | `token`             | generate                                                                                         | browser                               |
 
 The URLs of the old it-tools slugs that these tools replace (`json-prettify`, `text-diff`, `sql-prettify`, ...) redirect
 to the right tool and mode. Tools that are still to come are listed in `PENDING_LEGACY_SLUGS`
@@ -56,6 +65,33 @@ to the right tool and mode. Tools that are still to come are listed in `PENDING_
 | `/bip39-generator`            | `/bip39`, generate            |
 | `/token-generator`            | `/token`, generate            |
 | `/password-strength-analyser` | `/password-strength`, analyse |
+
+### Old URLs of the network tools
+
+| Old URL                   | Opens                    |
+| ------------------------- | ------------------------ |
+| `/ipv4-subnet-calculator` | `/ip`, subnet            |
+| `/ipv4-range-expander`    | `/ip`, range             |
+| `/ipv4-address-converter` | `/ip`, convert           |
+| `/ipv6-ula-generator`     | `/ip`, ula               |
+| `/random-port-generator`  | `/random-port`, generate |
+| `/mac-address-generator`  | `/mac`, generate         |
+| `/mac-address-lookup`     | `/mac`, lookup           |
+
+### Old URLs of the text tools
+
+| Old URL                  | Opens                        |
+| ------------------------ | ---------------------------- |
+| `/case-converter`        | `/text-transform`, case      |
+| `/slugify-string`        | `/text-transform`, slug      |
+| `/numeronym-generator`   | `/text-transform`, numeronym |
+| `/string-obfuscator`     | `/text-transform`, obfuscate |
+| `/list-converter`        | `/lines`, convert            |
+| `/text-statistics`       | `/text-stats`, count         |
+| `/lorem-ipsum-generator` | `/lorem`, generate           |
+| `/ascii-text-drawer`     | `/ascii-art`, draw           |
+| `/regex-tester`          | `/regex`, test               |
+| `/regex-memo`            | `/regex`, cheat-sheet        |
 
 ### Browser support
 
@@ -87,8 +123,12 @@ host they report `webcrypto-unavailable`.
   (`: : : : : : : :` on every line) needs about 216 MB of the server's 256 MB worker heap. Next are an unclosed `[`
   on every line (about 185 MB, refused for its nesting depth), single `: ` lines (about 180 MB) and valid nested
   sequences `- - - 1` (about 164 MB). An invalid document reports at most 20 errors, and the cost of the errors the
-  library finds beyond those is bounded: input with an error on every token exhausted the heap before. A flat list of 75,000 items, or 50,000 `key: value` lines (about 107 MB), fits. Duplicate keys are found in
-  linear time: 50,000 keys validate in well under a second.
+  library finds beyond those is bounded: input with an error on every token exhausted the heap before. A flat list of
+  75,000 items, or 50,000 `key: value` lines (about 107 MB), fits. Duplicate keys are found in linear time, through
+  the library's `uniqueKeys` option: 50,000 keys validate in well under a second. The bookkeeping that needs costs
+  memory until the composition ends (the costliest key-driven shape, 75,000 `? :` lines, about 168 MB, is below the
+  shapes above), and if it ever falls out of step with the library the call fails with an error instead of reporting a
+  wrong answer.
 - **Diff:** `ignoreWhitespace` applies to line and word granularity only; it has no effect on characters. Texts that
   need more than 4,000 edits (`MAX_EDIT_LENGTH` in `packages/core/src/diff/text.ts`, counted in lines, words or
   characters) are refused with `diff-too-large`; try a coarser granularity. The text change list in the web UI shows at
@@ -122,6 +162,16 @@ host they report `webcrypto-unavailable`.
   brackets, 500 `CASE` words, and a total nesting budget so that many deep nests in one text are refused too. These
   checks count raw characters, so brackets, semicolons and the word `case` inside string literals or comments count
   as well. Unusual input that slips past them is stopped by the 5 second time limit instead of a clean error.
+- **IP addresses:** IPv4 only for subnet, range and convert: an address is four decimal parts from 0 to 255 with no
+  leading zeros, so shorthand, hexadecimal and octal spellings are refused, and an IPv6 address is refused with
+  `ipv6-not-supported`. A subnet takes `address/prefix` (0 to 32) or `address/netmask`. A /31 or /32 has no broadcast
+  address and every address in it counts as a host. The range mode finds the smallest single CIDR block that holds
+  the whole range, which can be larger than the range: the result says how many addresses were asked for and how many
+  the block holds. The ULA mode makes a random 40-bit global ID under `fd00::/8` (RFC 4193) with a subnet from 0 to
+  65535; every call is random and nothing is stored, so there is no way to get the same prefix again.
+- **Random port:** one port from a range inside 1 to 65535 (1024 to 65535 unless narrowed), drawn without modulo bias
+  from the environment's secure random source. The smallest port above the largest is refused with `invalid-range`.
+  Ports already in use on a machine are not checked.
 - **MAC addresses:** the vendor lookup reads a table cut from the IEEE registries (`oui-data` 2.1.60, written on
   2026-11-16 by `pnpm --filter @tooly/core oui:write`). It is not updated at run time, so a prefix registered since then
   is not found. Randomised and locally administered addresses, which phones use for privacy, belong to no vendor and
@@ -146,19 +196,24 @@ host they report `webcrypto-unavailable`.
   asked, and at least one). The words come from the `lorem-ipsum` library's list of 62 Latin words, so the text is
   placeholder filler, not Cicero. Every call is random; there is no seed to reproduce a text.
 - **ASCII art:** draws printable ASCII (space to `~`) and line breaks only, at most 500 characters: accented letters,
-  other scripts, emoji and tabs are refused with `unsupported-characters`. Twenty FIGlet fonts are bundled and each one
-  is downloaded the first time it is used. Lines wrap at spaces to the chosen width (20 to 200); one word longer than
-  the width is broken by the font.
+  other scripts, emoji and tabs are refused with `unsupported-characters`. Twenty FIGlet fonts are bundled (they ship in the
+  `figlet` package) and each one is downloaded from the site's own origin the first time it is used. Lines wrap at
+  spaces to the chosen width (20 to 200); one word longer than the width is broken by the font. The output pane starts
+  with line wrapping off, because wrapped art is unreadable: it scrolls sideways, and the "Wrap lines" button turns
+  wrapping on.
 - **Regex tester:** the JavaScript flavour only (the engine of the browser, the server and the CLI), so lookbehind, named
   groups and the `v` flag work as that engine has them and nothing from PCRE or Python does. The pattern takes at most
   1,000 characters and the text at most 100,000. All matches are listed (the `g` flag is implied and not offered), but
-  at most 1,000: the result then says `truncated`. Positions are UTF-16 code units, as JavaScript reports them, so an
-  emoji is two. A pattern that backtracks without end is not detected: the 5 second time limit stops it, and the
-  server's worker pool terminates the thread. An invalid pattern is reported with a fixed message that does not quote
-  it.
+  at most 1,000: the result then says `truncated`. The text the matches and their groups hold is bounded as well (a
+  group can repeat the whole text, so 1,000 matches can hold far more characters than the text): above the output
+  limit below the call fails with `output-too-large`. Positions are UTF-16 code units, as JavaScript reports them, so
+  an emoji is two. A pattern is only ever run in a worker, never on the page's own thread: a pattern that backtracks
+  without end is not detected, the browser stops its worker after 5 seconds, and the server's worker pool terminates
+  the thread. An invalid pattern is reported with a fixed message that does not quote it.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
-  writes anything. The SQL formatter and the text diff build their result first and check it afterwards. The JSON
+  writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text
+  diff build their result first and check it afterwards. The JSON
   diff counts what its change list would hold while it walks the documents and stops there. The NATO codec checks the
   length as it spells the text.
 - **Old URLs:** locale-prefixed old URLs such as `/de/json-prettify` need the tooly server, which redirects them. A
@@ -182,6 +237,9 @@ More packages (CLI, server, web app) are added as the project grows.
 
 ## Third-party data
 
+- The 20 FIGlet fonts of the ASCII art tool come from the `figlet` package (MIT), which ships them in its font set;
+  tooly bundles them unchanged as data modules, loaded one at a time. The font files carry their own headers; four of
+  them (ANSI Shadow, Graffiti, Isometric1 and Larry 3D) state no licence terms.
 - The MAC address vendor table is an extract (prefix and organisation name) of the registries of the IEEE Registration
   Authority, taken from the `oui-data` package (BSD-2-Clause, by silverwind). Its licence is part of the server's
   `THIRD_PARTY_LICENSES.txt`.
