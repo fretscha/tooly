@@ -20,6 +20,7 @@ import { otpTool } from './tools/otp/tool.ts';
 import { passwordHashTool } from './tools/password-hash/tool.ts';
 import { passwordStrengthTool } from './tools/password-strength/tool.ts';
 import { randomPortTool } from './tools/random-port/tool.ts';
+import { regexTool } from './tools/regex/tool.ts';
 import { sqlFormatTool } from './tools/sql-format/tool.ts';
 import { textStatsTool } from './tools/text-stats/tool.ts';
 import { textTransformTool } from './tools/text-transform/tool.ts';
@@ -53,6 +54,7 @@ const tools: ToolDef[] = [
   passwordHashTool,
   passwordStrengthTool,
   randomPortTool,
+  regexTool,
   sqlFormatTool,
   textStatsTool,
   textTransformTool,

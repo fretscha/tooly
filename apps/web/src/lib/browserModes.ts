@@ -25,6 +25,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   'password-hash': () => import('@tooly/tools/tools/password-hash').then((m) => m.passwordHashTool),
   'password-strength': () => import('@tooly/tools/tools/password-strength').then((m) => m.passwordStrengthTool),
   'random-port': () => import('@tooly/tools/tools/random-port').then((m) => m.randomPortTool),
+  regex: () => import('@tooly/tools/tools/regex').then((m) => m.regexTool),
   'sql-format': () => import('@tooly/tools/tools/sql-format').then((m) => m.sqlFormatTool),
   'text-stats': () => import('@tooly/tools/tools/text-stats').then((m) => m.textStatsTool),
   'text-transform': () => import('@tooly/tools/tools/text-transform').then((m) => m.textTransformTool),

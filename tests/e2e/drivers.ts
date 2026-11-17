@@ -104,6 +104,17 @@ export const drivers: Record<string, Driver> = {
     return page.getByRole('region', { name: 'Current', exact: true });
   },
 
+  regex: async ({ page, mode, example }) => {
+    if (mode.id === 'cheat-sheet') return page.getByRole('region', { name: 'Quantifiers', exact: true });
+    await page.getByLabel('Pattern', { exact: true }).fill(text(example['pattern']));
+    const wanted = Array.isArray(example['flags']) ? example['flags'].map(String) : [];
+    for (const flag of ['i', 'm', 's', 'u', 'v', 'y']) {
+      await page.getByRole('checkbox', { name: new RegExp(`^${flag}: `) }).setChecked(wanted.includes(flag));
+    }
+    await page.getByLabel('Text', { exact: true }).fill(text(example['text']));
+    return page.getByTestId('regex-count');
+  },
+
   'dns-lookup': async ({ page, example }) => {
     await page.getByLabel('Host name', { exact: true }).fill(text(example['name']));
     const wanted = Array.isArray(example['types']) ? example['types'].map(String) : [];

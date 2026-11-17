@@ -117,8 +117,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'percentage-calculator',
   'phone-parser-and-formatter',
   'qrcode-generator',
-  'regex-memo',
-  'regex-tester',
   'roman-numeral-converter',
   'safelink-decoder',
   'svg-placeholder-generator',

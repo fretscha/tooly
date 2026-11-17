@@ -253,3 +253,31 @@ describe('password strength on the real registry', () => {
     expect((await Promise.all(calls)).map((r) => r.status)).toEqual([200, 200, 200, 200]);
   }, 30_000);
 });
+
+describe('regex on the real registry', () => {
+  let real: WorkerPool;
+  beforeAll(() => {
+    real = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: 2 });
+  });
+  afterAll(async () => {
+    await real.close();
+  });
+
+  const run = (pattern: string, text: string, signal: AbortSignal) =>
+    real.run('regex', 'test', { pattern, flags: [], text }, signal);
+
+  it('stops a runaway pattern at the time limit and serves the next call', async () => {
+    const started = performance.now();
+    const error = await run('(a+)+$', `${'a'.repeat(40)}!`, AbortSignal.timeout(5_000)).catch((e: unknown) => e);
+    const elapsed = performance.now() - started;
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).name).toBe('AbortError');
+    expect(elapsed).toBeGreaterThanOrEqual(4_900);
+    expect(elapsed).toBeLessThan(8_000);
+    // The terminated thread is replaced: a harmless call on the same pool still succeeds.
+    await expect(
+      real.run('format', 'validate', { format: 'json', text: '{}' }, AbortSignal.timeout(10_000)),
+    ).resolves.toBeDefined();
+    await expect(run('b+', 'abbc', AbortSignal.timeout(10_000))).resolves.toMatchObject({ count: 1 });
+  }, 30_000);
+});

@@ -68,9 +68,18 @@ const toolyServer = (port: number, settings: Record<string, string>) => ({
 // after 30 seconds on some machines, which would fail tests at random.)
 const executablePath = process.env['E2E_BROWSER_EXECUTABLE'];
 
-const GENERIC_SPECS = ['smoke', 'csp', 'network', 'aliases', 'secrets', 'favorites', 'unicode', 'layout', 'i18n'].map(
-  (name) => `**/specs/${name}.spec.ts`,
-);
+const GENERIC_SPECS = [
+  'smoke',
+  'csp',
+  'network',
+  'aliases',
+  'secrets',
+  'favorites',
+  'unicode',
+  'layout',
+  'i18n',
+  'regex',
+].map((name) => `**/specs/${name}.spec.ts`);
 
 export default defineConfig<SiteOptions>({
   testDir: '.',

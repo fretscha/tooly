@@ -148,6 +148,13 @@ host they report `webcrypto-unavailable`.
   other scripts, emoji and tabs are refused with `unsupported-characters`. Twenty FIGlet fonts are bundled and each one
   is downloaded the first time it is used. Lines wrap at spaces to the chosen width (20 to 200); one word longer than
   the width is broken by the font.
+- **Regex tester:** the JavaScript flavour only (the engine of the browser, the server and the CLI), so lookbehind, named
+  groups and the `v` flag work as that engine has them and nothing from PCRE or Python does. The pattern takes at most
+  1,000 characters and the text at most 100,000. All matches are listed (the `g` flag is implied and not offered), but
+  at most 1,000: the result then says `truncated`. Positions are UTF-16 code units, as JavaScript reports them, so an
+  emoji is two. A pattern that backtracks without end is not detected: the 5 second time limit stops it, and the
+  server's worker pool terminates the thread. An invalid pattern is reported with a fixed message that does not quote
+  it.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The SQL formatter and the text diff build their result first and check it afterwards. The JSON
