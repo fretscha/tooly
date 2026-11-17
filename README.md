@@ -127,6 +127,10 @@ host they report `webcrypto-unavailable`.
   are reported as such, and so are multicast addresses. The table is about 1.7 MB (about 550 KiB gzip) and is
   downloaded the first time a lookup runs, not with the generator. A prefix for the generator has at most five
   octets, and the generator makes at most 100 addresses per call.
+- **Text transform:** the case styles take at most 100,000 characters, the slug, numeronym and obfuscate modes at most
+  10,000, and the obfuscate mode keeps at most 100 characters at each end. Lengths are counted in user-perceived
+  characters (grapheme clusters), so an emoji family or a letter with its accent is one. A numeronym word is a run of
+  letters, marks and digits, so `don't` is two words and `x2y3` is one.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The SQL formatter and the text diff build their result first and check it afterwards. The JSON

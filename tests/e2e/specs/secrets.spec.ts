@@ -154,8 +154,15 @@ const CRYPTO_CASES = [
   { slug: 'password-strength', mode: 'analyse', fields: { password: MARKER }, needles: [MARKER] },
 ];
 
-test.describe('milestone 2B crypto tools keep their secrets out of the page state', () => {
-  for (const { slug, mode: modeId, fields, needles } of CRYPTO_CASES) {
+interface SecretCase {
+  slug: string;
+  mode: string;
+  fields: Record<string, unknown>;
+  needles: string[];
+}
+
+function secretModeTests(cases: SecretCase[]): void {
+  for (const { slug, mode: modeId, fields, needles } of cases) {
     test(`${slug}/${modeId}: typed credentials reach neither the URL, storage, history nor the DOM`, async ({
       page,
       site,
@@ -184,4 +191,19 @@ test.describe('milestone 2B crypto tools keep their secrets out of the page stat
       expect(await findLeaks(page, needles), 'leaks after a reload').toEqual([]);
     });
   }
+}
+
+test.describe('milestone 2B crypto tools keep their secrets out of the page state', () => {
+  secretModeTests(CRYPTO_CASES);
+});
+
+// The text typed into the obfuscator is what the user wants kept private, so it is a secret mode: the output shows
+// the first and last characters only, and the whole text must be on no other surface.
+const TEXT_MARKER = 'SENTINEL-2C-e2e-marker';
+const TEXT_CASES = [
+  { slug: 'text-transform', mode: 'obfuscate', fields: { text: TEXT_MARKER }, needles: [TEXT_MARKER] },
+];
+
+test.describe('milestone 2C text tools keep their secrets out of the page state', () => {
+  secretModeTests(TEXT_CASES);
 });

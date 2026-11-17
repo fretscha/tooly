@@ -54,3 +54,8 @@ export { convertIpv4, generateUla, rangeToCidr, subnetInfo, type SubnetInfo } fr
 export { randomPort } from './port/port.ts';
 export { generateMacs, lookupVendor, type MacSeparator, type VendorLookup } from './mac/mac.ts';
 export { loadVendors } from './mac/vendors.ts';
+export { convertCase, type CaseStyle } from './text/case.ts';
+export { slugify } from './text/slug.ts';
+export { numeronym } from './text/numeronym.ts';
+export { obfuscate } from './text/obfuscate.ts';
+export { graphemes } from './text/segment.ts';

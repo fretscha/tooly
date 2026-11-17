@@ -25,6 +25,15 @@ export const LICENSE_FALLBACKS: readonly LicenseFallback[] = [
     copyright: 'Copyright (c) Amit Gupta',
     reason: 'Dependency of fast-xml-parser. Its package.json and README declare MIT, but no release includes a file.',
   },
+  {
+    name: 'change-case',
+    version: '5.4.4',
+    license: 'MIT',
+    // From the package's author field ("Blake Embrey"); it states no year, so none is given.
+    copyright: 'Copyright (c) Blake Embrey',
+    reason:
+      'Dependency of the text transform tool. Its package.json and README declare MIT, but the release ships no licence file.',
+  },
 ];
 
 export const MIT_TEXT = (copyright: string): string => `MIT License

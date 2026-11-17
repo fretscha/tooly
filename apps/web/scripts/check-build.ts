@@ -133,6 +133,10 @@ const LIBRARIES: Record<string, string> = {
   'ipaddr.js': 'ipaddr: ipv4 octet count should be 4',
   // A row of the MAC vendor table (packages/core/src/mac/oui.generated.ts), which only the lookup mode loads.
   'oui-data': '\tFIBRONICS LTD.',
+  // The first of change-case's word-splitting expressions, and the first of slugify's default replacements (it is
+  // written with the spaces that make it a separate word, which no dictionary word list carries).
+  'change-case': '([\\p{Ll}\\d])(\\p{Lu})',
+  '@sindresorhus/slugify': ' unicorn ',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

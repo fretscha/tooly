@@ -18,6 +18,7 @@ import { passwordHashTool } from './tools/password-hash/tool.ts';
 import { passwordStrengthTool } from './tools/password-strength/tool.ts';
 import { randomPortTool } from './tools/random-port/tool.ts';
 import { sqlFormatTool } from './tools/sql-format/tool.ts';
+import { textTransformTool } from './tools/text-transform/tool.ts';
 import { tokenTool } from './tools/token/tool.ts';
 
 export * from './contract.ts';
@@ -46,6 +47,7 @@ const tools: ToolDef[] = [
   passwordStrengthTool,
   randomPortTool,
   sqlFormatTool,
+  textTransformTool,
   tokenTool,
 ];
 
