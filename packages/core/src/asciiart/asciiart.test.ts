@@ -24,6 +24,41 @@ describe('drawAscii', () => {
     });
   });
 
+  describe('words without a space or line break', () => {
+    // The costliest shape found for runs of 50 (font lean, '/', width 20, runs separated by line breaks): about
+    // 420 ms. An unbounded run of 500 took about 29 s, so this budget only fails if the bound stops working.
+    const worst = `${'/'.repeat(50)}\n`.repeat(10).slice(0, 500);
+
+    test('draws the costliest text of 50-character words', async () => {
+      const started = performance.now();
+      const art = await drawAscii({ text: worst, font: 'lean', width: 20 });
+      expect(performance.now() - started).toBeLessThan(3_000);
+      expect(art.split('\n').length).toBeGreaterThan(10);
+    });
+
+    test('counts a word from the last space or line break', async () => {
+      const text = `${'W'.repeat(50)} ${'W'.repeat(50)}\n${'W'.repeat(50)}`;
+      await expect(drawAscii({ text, font: 'standard', width: 80 })).resolves.toContain('\n');
+    });
+
+    test.each([
+      ['alone', 'Zq'.repeat(25) + 'Z'],
+      ['after other words', `ab cd\n${'Zq'.repeat(25)}Z`],
+      ['before other words', `${'Zq'.repeat(25)}Z ab`],
+    ])('refuses a word of 51 characters %s, without echoing it', async (_where, text) => {
+      await expect(drawAscii({ text, font: 'standard', width: 80 })).rejects.toThrow(
+        expect.objectContaining({
+          code: 'word-too-long',
+          field: 'text',
+          message: expect.stringContaining('50') as string,
+        }),
+      );
+      await expect(drawAscii({ text, font: 'standard', width: 80 })).rejects.toThrow(
+        expect.objectContaining({ message: expect.not.stringMatching(/Zq|ab/) as string }),
+      );
+    });
+  });
+
   test('the error message contains neither the text nor the offending character', async () => {
     await expect(drawAscii({ text: 'Zq9é', font: 'standard', width: 80 })).rejects.toThrow(
       expect.objectContaining({

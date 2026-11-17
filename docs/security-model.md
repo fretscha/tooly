@@ -233,6 +233,11 @@ the `tooly` process and the server, as for the other tools. Randomness (`random-
   bounded as the pattern runs: at most 1,000 matches, and the characters of the matches and groups are counted
   before each match is copied, so a pattern whose groups repeat the whole text fails with `output-too-large` instead of
   filling memory. An invalid pattern is reported with a fixed message that does not quote it.
+- **Word wrapping (ASCII art).** The FIGlet library's line wrapping costs far more than linear time in the length of
+  a word (a run without a space or a line break): one word of 500 characters took about 30 seconds. A word is
+  therefore at most 50 characters and a longer one is refused with `word-too-long`, which keeps the costliest
+  accepted text near 0.4 seconds. Through the HTTP API the `draw` mode is `heavy`, so it runs in the worker pool under
+  `CALL_TIMEOUT_MS` and never on the server's main thread.
 - **Bundled data sets.** Two tools carry data that would otherwise need a network call, and both are static files of
   the build, loaded with a dynamic `import()` of a literal path only when a mode needs them. They are fetched from the
   site's own origin, so `connect-src 'self'` and `script-src 'self'` hold unchanged and no call leaves the origin.

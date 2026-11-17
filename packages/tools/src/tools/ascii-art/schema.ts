@@ -35,6 +35,9 @@ export const drawModeSpec = defineModeSpec({
   }),
   output: v.object({ text: v.string() }),
   runsOn: 'browser',
+  // figlet's wrapping costs up to about 0.4 s for the costliest accepted text (see MAX_WORD_LENGTH in core): too
+  // long for the server's event loop, where the call time limit could not stop it.
+  heavy: true,
   ui: { fields: { text: { widget: 'textarea' } }, outputWrap: false },
   urlFields: ['font', 'width'],
   persistFields: ['font', 'width'],
@@ -45,7 +48,7 @@ export const asciiArtSpec = defineToolSpec({
   slug: 'ascii-art',
   name: 'ASCII art text',
   description:
-    'Turn text into a banner of large letters drawn with printable characters, in one of 20 FIGlet fonts. Text of up to 500 characters (printable ASCII and line breaks); long lines wrap at the width you choose, from 20 to 200 characters.',
+    'Turn text into a banner of large letters drawn with printable characters, in one of 20 FIGlet fonts. Text of up to 500 characters (printable ASCII and line breaks), with words of up to 50 characters; long lines wrap at the width you choose, from 20 to 200 characters.',
   category: 'text',
   keywords: ['ascii', 'art', 'figlet', 'banner', 'text drawer', 'big text', 'font'],
   aliases: [{ slug: 'ascii-text-drawer', mode: 'draw' }],

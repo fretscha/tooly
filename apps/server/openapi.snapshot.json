@@ -12,7 +12,7 @@
   "tags": [
     {
       "name": "ASCII art text",
-      "description": "Turn text into a banner of large letters drawn with printable characters, in one of 20 FIGlet fonts. Text of up to 500 characters (printable ASCII and line breaks); long lines wrap at the width you choose, from 20 to 200 characters."
+      "description": "Turn text into a banner of large letters drawn with printable characters, in one of 20 FIGlet fonts. Text of up to 500 characters (printable ASCII and line breaks), with words of up to 50 characters; long lines wrap at the width you choose, from 20 to 200 characters."
     },
     {
       "name": "BIP39 mnemonics",
@@ -121,7 +121,7 @@
       "post": {
         "operationId": "ascii-art_draw",
         "summary": "Draw",
-        "description": "Turn text into a banner of large letters drawn with printable characters, in one of 20 FIGlet fonts. Text of up to 500 characters (printable ASCII and line breaks); long lines wrap at the width you choose, from 20 to 200 characters.",
+        "description": "Turn text into a banner of large letters drawn with printable characters, in one of 20 FIGlet fonts. Text of up to 500 characters (printable ASCII and line breaks), with words of up to 50 characters; long lines wrap at the width you choose, from 20 to 200 characters.",
         "tags": [
           "ASCII art text"
         ],

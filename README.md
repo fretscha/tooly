@@ -196,8 +196,11 @@ host they report `webcrypto-unavailable`.
   asked, and at least one). The words come from the `lorem-ipsum` library's list of 62 Latin words, so the text is
   placeholder filler, not Cicero. Every call is random; there is no seed to reproduce a text.
 - **ASCII art:** draws printable ASCII (space to `~`) and line breaks only, at most 500 characters: accented letters,
-  other scripts, emoji and tabs are refused with `unsupported-characters`. Twenty FIGlet fonts are bundled (they ship in the
-  `figlet` package) and each one is downloaded from the site's own origin the first time it is used. Lines wrap at
+  other scripts, emoji and tabs are refused with `unsupported-characters`. A word (a run of characters without a space
+  or a line break) is at most 50 characters; a longer one is refused with `word-too-long`, because the font library's
+  wrapping grows much faster than the word (one word of 500 characters took about 30 seconds). Through the HTTP API
+  the mode runs in the server's worker pool, under the call time limit. Twenty FIGlet fonts are bundled (they ship in
+  the `figlet` package) and each one is downloaded from the site's own origin the first time it is used. Lines wrap at
   spaces to the chosen width (20 to 200); one word longer than the width is broken by the font. The output pane starts
   with line wrapping off, because wrapped art is unreadable: it scrolls sideways, and the "Wrap lines" button turns
   wrapping on.

@@ -511,7 +511,7 @@
   "tool_lorem_field_asHtml": "Wrap paragraphs in <p> tags",
   "tool_lorem_out_text": "Text",
   "tool_ascii_art_name": "ASCII art text",
-  "tool_ascii_art_description": "Turn text into a banner of large letters drawn with printable characters, in one of 20 FIGlet fonts. Text of up to 500 characters (printable ASCII and line breaks); long lines wrap at the width you choose, from 20 to 200 characters.",
+  "tool_ascii_art_description": "Turn text into a banner of large letters drawn with printable characters, in one of 20 FIGlet fonts. Text of up to 500 characters (printable ASCII and line breaks), with words of up to 50 characters; long lines wrap at the width you choose, from 20 to 200 characters.",
   "tool_ascii_art_mode_draw": "Draw",
   "tool_ascii_art_field_text": "Text",
   "tool_ascii_art_field_font": "Font",

@@ -275,6 +275,33 @@ describe('password strength on the real registry', () => {
   }, 30_000);
 });
 
+describe('ascii art on the real registry', () => {
+  let real: WorkerPool;
+  beforeAll(() => {
+    real = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: 2 });
+  });
+  afterAll(async () => {
+    await real.close();
+  });
+
+  // The costliest text the mode accepts (words of 50 characters, font lean, width 20): about 0.4 s of figlet each.
+  const WORST = { text: `${'/'.repeat(50)}\n`.repeat(10).slice(0, 500), font: 'lean', width: 20 };
+
+  it('keeps the health route responsive while the costliest drawings run through the API', async () => {
+    const { post, request } = buildApp(real, {}, realRegistry);
+    expect((await post('/api/v1/ascii-art/draw', { text: 'warm up', font: 'lean', width: 20 })).status).toBe(200);
+    const started = performance.now();
+    const calls = Array.from({ length: 4 }, () => post('/api/v1/ascii-art/draw', WORST));
+    // A blocked event loop fires this timer only after the drawings: the probe then starts late.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const res = await request('/healthz');
+    const elapsed = performance.now() - started;
+    expect(res.status).toBe(200);
+    expect(elapsed).toBeLessThan(300);
+    expect((await Promise.all(calls)).map((r) => r.status)).toEqual([200, 200, 200, 200]);
+  }, 30_000);
+});
+
 describe('regex on the real registry', () => {
   // One thread, so the call after the runaway one can only succeed if the stuck thread was terminated and replaced.
   let real: WorkerPool;
