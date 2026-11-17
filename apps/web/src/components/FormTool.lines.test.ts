@@ -39,7 +39,13 @@ describe('the lines tool in the form', () => {
     });
     const label = 'Between items (up to 50 characters)';
     await fireEvent.input(await screen.findByLabelText(label), { target: { value: ' | ' } });
-    await new Promise((resolve) => setTimeout(resolve, SETTINGS_DELAY_MS + 100));
+    // The settings are written after a short delay; wait for the entry itself rather than a guessed time.
+    await waitFor(
+      () => {
+        expect(localStorage.getItem('tooly:tool:lines')).toContain('" | "');
+      },
+      { timeout: SETTINGS_DELAY_MS + 2_000 },
+    );
     first.unmount();
 
     render(FormTool, {

@@ -12,12 +12,16 @@ const UNRESOLVED = 'Unresolved alias: the anchor must be set before the alias';
 describe('duplicate YAML keys in a large mapping', () => {
   const keys = (n: number): string[] => Array.from({ length: n }, (_, i) => `k${String(i)}: 1`);
 
-  it('validates 50,000 distinct keys in under 2 seconds', () => {
+  // About 0.3 s in linear time; the library's own quadratic check took about 14 s on the same laptop. The budget is
+  // one only a quadratic algorithm misses, so a loaded or sleeping machine does not fail it.
+  const BUDGET_MS = 10_000;
+
+  it('validates 50,000 distinct keys in linear time', () => {
     const text = keys(50_000).join('\n');
     const started = performance.now();
     expect(validateFormat('yaml', text)).toEqual({ valid: true, errors: [] });
-    expect(performance.now() - started).toBeLessThan(2_000);
-  });
+    expect(performance.now() - started).toBeLessThan(BUDGET_MS);
+  }, 60_000);
 
   it('reports a repeated last key at the position of its second occurrence', () => {
     // 50,000 lines is the most the token limit allows, so the last line repeats the one before it.
@@ -28,8 +32,8 @@ describe('duplicate YAML keys in a large mapping', () => {
       valid: false,
       errors: [{ message: `${DUPLICATE} at line 50000, column 1`, line: 50_000, column: 1 }],
     });
-    expect(performance.now() - started).toBeLessThan(2_000);
-  });
+    expect(performance.now() - started).toBeLessThan(BUDGET_MS);
+  }, 60_000);
 
   it('stops confirming after MAX_ERRORS duplicates of one key', () => {
     const text = 'a: 1\n'.repeat(50_000);
