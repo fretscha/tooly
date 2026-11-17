@@ -136,6 +136,11 @@ host they report `webcrypto-unavailable`.
   has no items. Sorting compares numbers inside text by value (`item2` before `item10`) in English collation order. A
   list that would be longer than the output limit below is refused with `output-too-large` before it is built; only
   long affixes can reach it, since each item can gain up to 100 characters.
+- **Text statistics:** the text takes at most 1,000,000 characters. Characters are grapheme clusters, so an emoji
+  family counts once, and white space is not counted in "characters without spaces". Words are the word-like segments
+  of the English word-boundary rules, so `don't` is one word and punctuation is none. Lines end at `\r\n`, `\n` or
+  `\r`; the line break at the very end does not start another line, and empty text has no lines. Bytes are the UTF-8
+  length, and a lone surrogate counts 3 bytes, as an encoder writes it.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The SQL formatter and the text diff build their result first and check it afterwards. The JSON

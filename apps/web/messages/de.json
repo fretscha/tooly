@@ -490,5 +490,15 @@
   "tool_lines_option_sort_none": "Reihenfolge beibehalten",
   "tool_lines_option_sort_asc": "Aufsteigend",
   "tool_lines_option_sort_desc": "Absteigend",
-  "tool_lines_out_text": "Ergebnis"
+  "tool_lines_out_text": "Ergebnis",
+  "tool_text_stats_name": "Textstatistik",
+  "tool_text_stats_description": "Zählt Zeichen, Wörter, Zeilen, Unicode-Codepunkte und UTF-8-Bytes eines Textes. Zeichen sind das, was ein Leser sieht: ein Emoji oder ein Buchstabe mit Akzent zählt einmal. Verarbeitet bis zu 1.000.000 Zeichen.",
+  "tool_text_stats_mode_count": "Zählen",
+  "tool_text_stats_field_text": "Text",
+  "tool_text_stats_out_characters": "Zeichen",
+  "tool_text_stats_out_charactersNoSpaces": "Zeichen ohne Leerzeichen",
+  "tool_text_stats_out_words": "Wörter",
+  "tool_text_stats_out_lines": "Zeilen",
+  "tool_text_stats_out_codePoints": "Unicode-Codepunkte",
+  "tool_text_stats_out_bytes": "UTF-8-Bytes"
 }

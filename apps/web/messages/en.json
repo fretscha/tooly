@@ -490,5 +490,15 @@
   "tool_lines_option_sort_none": "Keep the order",
   "tool_lines_option_sort_asc": "Ascending",
   "tool_lines_option_sort_desc": "Descending",
-  "tool_lines_out_text": "Result"
+  "tool_lines_out_text": "Result",
+  "tool_text_stats_name": "Text statistics",
+  "tool_text_stats_description": "Count the characters, words, lines, Unicode code points and UTF-8 bytes of a text. Characters are what a reader sees, so an emoji or an accented letter counts once. Takes up to 1,000,000 characters.",
+  "tool_text_stats_mode_count": "Count",
+  "tool_text_stats_field_text": "Text",
+  "tool_text_stats_out_characters": "Characters",
+  "tool_text_stats_out_charactersNoSpaces": "Characters without spaces",
+  "tool_text_stats_out_words": "Words",
+  "tool_text_stats_out_lines": "Lines",
+  "tool_text_stats_out_codePoints": "Unicode code points",
+  "tool_text_stats_out_bytes": "UTF-8 bytes"
 }

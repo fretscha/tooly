@@ -125,7 +125,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'safelink-decoder',
   'svg-placeholder-generator',
   'temperature-converter',
-  'text-statistics',
   'url-parser',
   'user-agent-parser',
   'wifi-qrcode-generator',

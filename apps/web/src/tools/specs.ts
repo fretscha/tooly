@@ -24,6 +24,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   'password-strength': () => import('@tooly/tools/specs/password-strength').then((m) => m.passwordStrengthSpec),
   'random-port': () => import('@tooly/tools/specs/random-port').then((m) => m.randomPortSpec),
   'sql-format': () => import('@tooly/tools/specs/sql-format').then((m) => m.sqlFormatSpec),
+  'text-stats': () => import('@tooly/tools/specs/text-stats').then((m) => m.textStatsSpec),
   'text-transform': () => import('@tooly/tools/specs/text-transform').then((m) => m.textTransformSpec),
   token: () => import('@tooly/tools/specs/token').then((m) => m.tokenSpec),
 };
