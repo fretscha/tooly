@@ -81,4 +81,33 @@ describe('testRegex', () => {
       expect.objectContaining({ code: 'invalid-flags', message: expect.not.stringContaining('i,i') as unknown }),
     );
   });
+
+  describe('output size', () => {
+    test('refuses a result whose group texts would be far over the limit', () => {
+      // 1,000 matches, each carrying a group of about 100,000 characters: about 100 million characters.
+      expect(() => run('(?=(.*))', 'a'.repeat(100_000))).toThrow(
+        expect.objectContaining({
+          code: 'output-too-large',
+          message: expect.not.stringContaining('aaaa') as unknown,
+        }),
+      );
+    });
+
+    test('refuses nested groups that repeat one long text', () => {
+      const pattern = `${'('.repeat(200)}.*${')'.repeat(200)}`;
+      expect(() => run(pattern, 'a'.repeat(100_000))).toThrow(expect.objectContaining({ code: 'output-too-large' }));
+    });
+
+    test('counts a named group twice, as the result lists it by number and by name', () => {
+      // 100 groups of 100,000 characters are 10 million characters once and 20 million twice.
+      const nested = `${Array.from({ length: 100 }, (_, i) => `(?<n${String(i)}>`).join('')}.*${')'.repeat(100)}`;
+      expect(() => run(nested, 'a'.repeat(100_000))).toThrow(expect.objectContaining({ code: 'output-too-large' }));
+    });
+
+    test('still returns a large result that is under the limit', () => {
+      const out = run('(?=(.*))', 'a'.repeat(15_000));
+      expect(out.count).toBe(1_000);
+      expect(out.truncated).toBe(true);
+    });
+  });
 });

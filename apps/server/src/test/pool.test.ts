@@ -255,9 +255,10 @@ describe('password strength on the real registry', () => {
 });
 
 describe('regex on the real registry', () => {
+  // One thread, so the call after the runaway one can only succeed if the stuck thread was terminated and replaced.
   let real: WorkerPool;
   beforeAll(() => {
-    real = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: 2 });
+    real = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: 1 });
   });
   afterAll(async () => {
     await real.close();
@@ -274,10 +275,14 @@ describe('regex on the real registry', () => {
     expect((error as Error).name).toBe('AbortError');
     expect(elapsed).toBeGreaterThanOrEqual(4_900);
     expect(elapsed).toBeLessThan(8_000);
-    // The terminated thread is replaced: a harmless call on the same pool still succeeds.
-    await expect(
-      real.run('format', 'validate', { format: 'json', text: '{}' }, AbortSignal.timeout(10_000)),
-    ).resolves.toBeDefined();
+    await expect(run('b+', 'abbc', AbortSignal.timeout(10_000))).resolves.toMatchObject({ count: 1 });
+  }, 30_000);
+
+  it('refuses a result of groups that repeat the text, as a ToolError and not a crash', async () => {
+    const error = await run('(?=(.*))', 'a'.repeat(100_000), AbortSignal.timeout(20_000)).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ToolError);
+    expect(error).toMatchObject({ code: 'output-too-large' });
+    // The same thread still works.
     await expect(run('b+', 'abbc', AbortSignal.timeout(10_000))).resolves.toMatchObject({ count: 1 });
   }, 30_000);
 });

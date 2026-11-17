@@ -1,4 +1,5 @@
 import { ToolError } from '../errors.ts';
+import { MAX_WRITTEN_LENGTH } from '../format/limits.ts';
 
 export const REGEX_FLAGS = ['i', 'm', 's', 'u', 'v', 'y'] as const;
 export type RegexFlag = (typeof REGEX_FLAGS)[number];
@@ -28,6 +29,7 @@ export interface RegexTestResult {
 
 // Fixed texts: a message built from the pattern would hand a user's (possibly secret) text to logs and error pages.
 const INVALID_REGEX = 'The pattern is not a valid regular expression.';
+const TOO_LARGE = 'The matches and their groups are too large to list. Use a smaller text or fewer groups.';
 const INVALID_FLAGS = 'The flags cannot be combined.';
 
 function compile({ pattern, flags }: Pick<RegexTestInput, 'pattern' | 'flags'>): RegExp {
@@ -51,11 +53,22 @@ export function testRegex(input: RegexTestInput): RegexTestResult {
   const unicode = input.flags.includes('u') || input.flags.includes('v');
   const matches: RegexMatch[] = [];
   let truncated = false;
+  let written = 0;
   for (let found = regex.exec(text); found !== null; found = regex.exec(text)) {
     if (matches.length === MAX_REGEX_MATCHES) {
       truncated = true;
       break;
     }
+    // Checked before the match is copied into the result, so what accumulates stays bounded. A group can repeat
+    // the whole text (`(?=(.*))`), so 1,000 matches may hold far more characters than the text has. Named groups
+    // are listed twice (by number and by name), and the name is serialised too.
+    written +=
+      found[0].length +
+      found.reduce((sum, group, at) => sum + (at === 0 ? 0 : ((group as string | undefined)?.length ?? 0)), 0);
+    for (const [name, value] of Object.entries((found.groups ?? {}) as Record<string, string | undefined>)) {
+      written += name.length + (value?.length ?? 0);
+    }
+    if (written > MAX_WRITTEN_LENGTH) throw new ToolError('output-too-large', TOO_LARGE);
     // The engine types groups as strings, but one that did not take part is undefined.
     const groups: (string | undefined)[] = found.slice(1);
     const named: Record<string, string | undefined> = found.groups ?? {};
