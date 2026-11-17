@@ -48,7 +48,7 @@ describe('generateMacs', () => {
 
   test('the error never quotes the prefix', () => {
     expect(() => generateMacs({ ...base, prefix: 'zz-secret' }, seededSource())).toThrow(
-      expect.not.stringContaining('secret') as never,
+      expect.objectContaining({ code: 'invalid-prefix', message: expect.not.stringContaining('secret') as string }),
     );
   });
 });
@@ -107,6 +107,8 @@ describe('lookupVendor', () => {
   });
 
   test('the error never quotes the address', () => {
-    expect(() => lookupVendor('zz-secret', table)).toThrow(expect.not.stringContaining('secret') as never);
+    expect(() => lookupVendor('zz-secret', table)).toThrow(
+      expect.objectContaining({ code: 'invalid-mac', message: expect.not.stringContaining('secret') as string }),
+    );
   });
 });

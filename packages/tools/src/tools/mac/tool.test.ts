@@ -45,8 +45,9 @@ describe('mac modes', () => {
 
   it('generate is bounded', () => {
     const mode = tool.modes.find((m) => m.id === 'generate');
+    if (!mode) throw new Error('missing generate mode');
     for (const input of [{ count: 0 }, { count: 101 }, { count: 1.5 }, { prefix: 'a'.repeat(18) }, { separator: 'x' }])
-      expect(v.safeParse(mode?.input ?? v.never(), input).success).toBe(false);
+      expect(v.safeParse(mode.input, input).success).toBe(false);
   });
 
   it('lookup finds a vendor in the bundled table', async () => {
