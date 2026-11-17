@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest';
+import { MAX_WRITTEN_LENGTH } from '../format/limits.ts';
 import { testRegex, type RegexFlag } from './regex.ts';
+
+// The shared wording of assertWithinLimit: no tool carries its own output-too-large text.
+const SHARED_TOO_LARGE = `The result would be longer than the limit of ${String(MAX_WRITTEN_LENGTH)} characters.`;
 
 const run = (pattern: string, text: string, flags: RegexFlag[] = []) => testRegex({ pattern, flags, text });
 
@@ -90,6 +94,9 @@ describe('testRegex', () => {
           code: 'output-too-large',
           message: expect.not.stringContaining('aaaa') as unknown,
         }),
+      );
+      expect(() => run('(?=(.*))', 'a'.repeat(100_000))).toThrow(
+        expect.objectContaining({ message: SHARED_TOO_LARGE }),
       );
     });
 

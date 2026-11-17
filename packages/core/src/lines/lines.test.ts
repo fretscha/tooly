@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { MAX_WRITTEN_LENGTH } from '../format/limits.ts';
 import { convertLines, type LinesOptions } from './lines.ts';
+
+// The shared wording of assertWithinLimit: no tool carries its own output-too-large text.
+const SHARED_TOO_LARGE = `The result would be longer than the limit of ${String(MAX_WRITTEN_LENGTH)} characters.`;
 
 const off: LinesOptions = {
   trim: false,
@@ -65,7 +69,7 @@ describe('convertLines', () => {
   it('the output size is checked before anything is built', () => {
     const text = 'x\n'.repeat(500_000);
     expect(() => convertLines({ ...off, text, itemPrefix: 'p'.repeat(50) })).toThrow(
-      expect.objectContaining({ code: 'output-too-large' }),
+      expect.objectContaining({ code: 'output-too-large', message: SHARED_TOO_LARGE }),
     );
   });
 });

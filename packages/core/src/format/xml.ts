@@ -9,7 +9,7 @@ import { ToolError } from '../errors.ts';
 import {
   DepthError,
   MAX_DEPTH,
-  assertWithinLimit,
+  assertConversionWithinLimit,
   depthDiagnostic,
   diagnostic,
   lineAndColumn,
@@ -374,7 +374,7 @@ export function formatXml(text: string, indent: number): string {
   if ('error' in result) {
     throw toError('invalid-xml', result.error);
   }
-  assertWithinLimit(estimateXmlLength(result.nodes, indent, false));
+  assertConversionWithinLimit(estimateXmlLength(result.nodes, indent, false));
   return build(result.nodes, indent, false);
 }
 

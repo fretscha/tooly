@@ -1,7 +1,7 @@
 import { isLosslessNumber } from 'lossless-json';
 import { ToolError } from '../errors.ts';
 import { toTable } from './csv.ts';
-import { MAX_DATE_LENGTH, MAX_DEPTH, assertWithinLimit } from './limits.ts';
+import { MAX_DATE_LENGTH, MAX_DEPTH, assertConversionWithinLimit } from './limits.ts';
 import { estimateXmlValueLength } from './xml.ts';
 
 export type Writer = 'json' | 'yaml' | 'toml' | 'xml' | 'csv';
@@ -399,5 +399,5 @@ function estimateCsvLength(value: unknown): number {
 
 /** Refuses a conversion whose output could exceed MAX_WRITTEN_LENGTH, before the writer builds any of it. */
 export function assertWritable(value: unknown, writer: Writer, indent: number): void {
-  assertWithinLimit(estimateWrittenLength(value, writer, indent));
+  assertConversionWithinLimit(estimateWrittenLength(value, writer, indent));
 }

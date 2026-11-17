@@ -245,8 +245,21 @@ export function countValues(root: unknown): number {
   return count;
 }
 
-/** Refuses an estimated output length above MAX_WRITTEN_LENGTH. */
-export function assertWithinLimit(estimate: number): void {
+/**
+ * Refuses an output length above MAX_WRITTEN_LENGTH, in words that fit every tool: the length is an exact count, an
+ * upper estimate or (for a writer that checks as it goes) what was counted so far.
+ */
+export function assertWithinLimit(length: number): void {
+  if (length > MAX_WRITTEN_LENGTH) {
+    throw new ToolError(
+      'output-too-large',
+      `The result would be longer than the limit of ${String(MAX_WRITTEN_LENGTH)} characters.`,
+    );
+  }
+}
+
+/** Format Studio's refusal: its estimate is an upper bound, and the indent and minified JSON are its own options. */
+export function assertConversionWithinLimit(estimate: number): void {
   if (estimate > MAX_WRITTEN_LENGTH) {
     throw new ToolError(
       'output-too-large',

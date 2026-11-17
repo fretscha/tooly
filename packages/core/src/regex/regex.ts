@@ -1,5 +1,5 @@
 import { ToolError } from '../errors.ts';
-import { MAX_WRITTEN_LENGTH } from '../format/limits.ts';
+import { assertWithinLimit } from '../format/limits.ts';
 
 export const REGEX_FLAGS = ['i', 'm', 's', 'u', 'v', 'y'] as const;
 export type RegexFlag = (typeof REGEX_FLAGS)[number];
@@ -29,7 +29,6 @@ export interface RegexTestResult {
 
 // Fixed texts: a message built from the pattern would hand a user's (possibly secret) text to logs and error pages.
 const INVALID_REGEX = 'The pattern is not a valid regular expression.';
-const TOO_LARGE = 'The matches and their groups are too large to list. Use a smaller text or fewer groups.';
 const INVALID_FLAGS = 'The flags cannot be combined.';
 
 function compile({ pattern, flags }: Pick<RegexTestInput, 'pattern' | 'flags'>): RegExp {
@@ -68,7 +67,7 @@ export function testRegex(input: RegexTestInput): RegexTestResult {
     for (const [name, value] of Object.entries((found.groups ?? {}) as Record<string, string | undefined>)) {
       written += name.length + (value?.length ?? 0);
     }
-    if (written > MAX_WRITTEN_LENGTH) throw new ToolError('output-too-large', TOO_LARGE);
+    assertWithinLimit(written);
     // The engine types groups as strings, but one that did not take part is undefined.
     const groups: (string | undefined)[] = found.slice(1);
     const named: Record<string, string | undefined> = found.groups ?? {};
