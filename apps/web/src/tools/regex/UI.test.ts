@@ -108,6 +108,26 @@ describe('Regex test view', () => {
     expect(await screen.findByText('The flags cannot be combined.')).toBeTruthy();
   });
 
+  it('shortens what the match table shows when its text is too long for the page, and says so', async () => {
+    render(RegexUI, { props: uiProps('regex'), context: toolContextEntries() });
+    // 1,000 matches whose group repeats the rest of the text: about 2.5 million characters in full.
+    await fill('(?=(.*))', 'a'.repeat(3_000));
+    const table = await screen.findByRole('table', { name: 'Match list' });
+    expect(await screen.findByText(/too long to show in full/)).toBeTruthy();
+    expect(table.textContent.length).toBeLessThan(250_000);
+    expect(table.textContent).toContain('a…');
+  });
+
+  it('shows the whole match table, without the note, when it is short', async () => {
+    render(RegexUI, { props: uiProps('regex'), context: toolContextEntries() });
+    await fill('(b+)', 'abbc');
+    const table = await screen.findByRole('table', { name: 'Match list' });
+    await waitFor(() => {
+      expect(table.textContent).toContain('bb');
+    });
+    expect(screen.queryByText(/too long to show in full/)).toBeNull();
+  });
+
   it('shows a groups column with named, numbered and absent groups', async () => {
     render(RegexUI, { props: uiProps('regex'), context: toolContextEntries() });
     await fill('(?<y>\\d+)-(x)?', '12-');

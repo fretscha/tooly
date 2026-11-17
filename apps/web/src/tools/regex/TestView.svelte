@@ -9,6 +9,7 @@
   import type { RunResult } from '../../lib/runResult.ts';
   import { getToolEnv } from '../../lib/toolContext.ts';
   import { createToolRun } from '../../lib/toolRun.svelte.ts';
+  import { matchTable } from './matchTable.ts';
   import { segmentText } from './segments.ts';
 
   interface Props {
@@ -69,6 +70,7 @@
 
   const shown = $derived(run.output as Shown | undefined);
   const segments = $derived(shown ? segmentText(shown.text, shown.result.matches) : []);
+  const table = $derived(shown ? matchTable(shown.result.matches) : { rows: [], cut: false });
   const count = $derived(
     shown === undefined
       ? ''
@@ -146,7 +148,10 @@
           >{/if}
       {/each}
     </div>
-    {#if shown.result.matches.length > 0}
+    {#if table.cut}
+      <p class="text-base-content/70 text-xs">{m.tool_regex_table_cut({}, { locale })}</p>
+    {/if}
+    {#if table.rows.length > 0}
       <div class="max-h-96 overflow-auto">
         <table class="table-sm table" aria-label={m.tool_regex_matches_label({}, { locale })}>
           <thead>
@@ -157,7 +162,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each shown.result.matches as match, position (position)}
+            {#each table.rows as match, position (position)}
               <tr>
                 <td class="tabular-nums">{match.index}</td>
                 <td class="font-mono break-all whitespace-pre-wrap">

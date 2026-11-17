@@ -555,6 +555,7 @@
   "tool_regex_count_one": "1 Treffer",
   "tool_regex_count": "{count} Treffer",
   "tool_regex_truncated": "Nur die ersten {max} Treffer werden aufgelistet; der Text hat mehr.",
+  "tool_regex_table_cut": "Die Trefferliste ist zu lang, um sie ganz anzuzeigen: Lange Treffer und Gruppen werden gekürzt (…), und die Liste endet nach etwa 200.000 Zeichen.",
   "tool_regex_matches_label": "Trefferliste",
   "tool_regex_col_position": "Position",
   "tool_regex_col_match": "Treffer",
