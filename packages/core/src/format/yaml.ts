@@ -300,6 +300,23 @@ function precheck(text: string): Diagnostic | undefined {
 const ErrorClass: { stackTraceLimit?: unknown } = Error;
 
 /**
+ * The duplicate-key bookkeeping fell out of step with the library. `exhausted` says a document also carries the
+ * library's stack-overflow error: an overflow between the comparator and the library's own error handling can shift
+ * the count, and such a document is too deep to read anyway.
+ */
+export class DuplicateKeysOutOfStep extends Error {
+  readonly exhausted: boolean;
+
+  constructor(checks: number, found: number, exhausted: boolean) {
+    super(
+      `YAML duplicate-key bookkeeping out of step: ${String(checks)} checks, ${String(found)} duplicate-key errors`,
+    );
+    this.name = 'DuplicateKeysOutOfStep';
+    this.exhausted = exhausted;
+  }
+}
+
+/**
  * The library's `uniqueKeys` check calls `isEqual(key, candidate)` for every key already in a mapping, so a mapping
  * of 50,000 keys costs 1.25 billion calls (14 s). A function passed as `uniqueKeys` replaces that equality, and
  * `items.some` stops at the first `true`, which makes one call per candidate, always with the mapping's first key as
@@ -320,6 +337,9 @@ export class DuplicateKeys {
   private calls = 0;
 
   readonly isEqual = (first: ParsedNode, candidate: ParsedNode): boolean => {
+    // Counted first: a throw further down (a stack overflow the composer catches) must not leave a confirmed
+    // ordinal pointing at the next call.
+    const ordinal = this.calls++;
     let values = this.seen.get(first);
     if (!values) {
       values = new Set<unknown>();
@@ -332,11 +352,10 @@ export class DuplicateKeys {
       const value: unknown = candidate.value;
       // Past MAX_ERRORS confirmed duplicates no more can be reported, since every error before them counts too.
       if (values.has(value) && !Number.isNaN(value) && this.confirmed.size < MAX_ERRORS) {
-        this.confirmed.add(this.calls);
+        this.confirmed.add(ordinal);
       }
       values.add(value);
     }
-    this.calls++;
     return true;
   };
 
@@ -351,9 +370,8 @@ export class DuplicateKeys {
   keepRealDuplicates(docs: Document[]): void {
     const found = docs.reduce((n, doc) => n + doc.errors.filter((e) => e.code === 'DUPLICATE_KEY').length, 0);
     if (found !== this.calls) {
-      throw new Error(
-        `YAML duplicate-key bookkeeping out of step: ${String(this.calls)} checks, ${String(found)} duplicate-key errors`,
-      );
+      const exhausted = docs.some((doc) => doc.errors.some((e) => e.code === 'RESOURCE_EXHAUSTION'));
+      throw new DuplicateKeysOutOfStep(this.calls, found, exhausted);
     }
     let ordinal = 0;
     for (const doc of docs) {
@@ -429,7 +447,17 @@ export function readYaml(text: string, rejectNonFinite: boolean): YamlRead {
   if (refused) {
     return { errors: [refused] };
   }
-  const { docs, lines } = composeYaml(text);
+  let composed: ComposedYaml;
+  try {
+    composed = composeYaml(text);
+  } catch (cause) {
+    // A document deep enough to overflow the stack is reported as too deep, whatever that did to the bookkeeping.
+    if (cause instanceof DuplicateKeysOutOfStep && cause.exhausted) {
+      return { errors: [depthDiagnostic()] };
+    }
+    throw cause;
+  }
+  const { docs, lines } = composed;
   const errors: Diagnostic[] = docs.length > 1 ? [diagnostic(MULTIPLE_DOCUMENTS)] : [];
   for (const doc of docs) {
     const room = MAX_ERRORS - errors.length;

@@ -1,10 +1,10 @@
 import fc from 'fast-check';
 import { Composer, LineCounter, Parser, Scalar, type Document } from 'yaml';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ToolError } from '../errors.ts';
 import { validateFormat } from './format.ts';
-import { MAX_ERRORS, type Diagnostic } from './limits.ts';
-import { composeYaml, DuplicateKeys, readYaml, yamlErrorDiagnostic } from './yaml.ts';
+import { MAX_ERRORS, depthDiagnostic, type Diagnostic } from './limits.ts';
+import { composeYaml, DuplicateKeys, DuplicateKeysOutOfStep, readYaml, yamlErrorDiagnostic } from './yaml.ts';
 
 const DUPLICATE = 'Duplicate key: mapping keys must be unique';
 const UNRESOLVED = 'Unresolved alias: the anchor must be set before the alias';
@@ -286,5 +286,58 @@ describe('duplicate-key bookkeeping', () => {
     expect((thrown as Error).message).toContain('duplicate-key');
     // Nothing was filtered on the way to the failure.
     expect(doc.errors).toHaveLength(2);
+  });
+
+  const thrownBy = (fn: () => void): unknown => {
+    try {
+      fn();
+    } catch (error) {
+      return error;
+    }
+    return undefined;
+  };
+
+  it('marks the failure as caused by an exhausted stack when a document carries that error', () => {
+    const tracker = new DuplicateKeys();
+    check(tracker, 2);
+    const exhausted = thrownBy(() => {
+      tracker.keepRealDuplicates([documentWith(['DUPLICATE_KEY']), documentWith(['RESOURCE_EXHAUSTION'])]);
+    });
+    expect(exhausted).toBeInstanceOf(DuplicateKeysOutOfStep);
+    expect((exhausted as DuplicateKeysOutOfStep).exhausted).toBe(true);
+    const plain = thrownBy(() => {
+      tracker.keepRealDuplicates([documentWith(['DUPLICATE_KEY', 'BAD_INDENT'])]);
+    });
+    expect(plain).toBeInstanceOf(DuplicateKeysOutOfStep);
+    expect((plain as DuplicateKeysOutOfStep).exhausted).toBe(false);
+  });
+
+  // No input is known to trip the guard (4,800 deep-nesting probes did not), so the composer's side is replaced here;
+  // what is tested is readYaml's answer to each kind of failure.
+  describe('as readYaml reports it', () => {
+    const tripWith = (exhausted: boolean) =>
+      vi.spyOn(DuplicateKeys.prototype, 'keepRealDuplicates').mockImplementation(() => {
+        throw new DuplicateKeysOutOfStep(1, 0, exhausted);
+      });
+
+    it('answers with the depth diagnostic when the stack ran out while composing', () => {
+      const spy = tripWith(true);
+      try {
+        expect(readYaml('a: 1\n', false)).toEqual({ errors: [depthDiagnostic()] });
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('still fails as an internal error otherwise', () => {
+      const spy = tripWith(false);
+      try {
+        const thrown = thrownBy(() => readYaml('a: 1\n', false));
+        expect(thrown).toBeInstanceOf(DuplicateKeysOutOfStep);
+        expect(thrown).not.toBeInstanceOf(ToolError);
+      } finally {
+        spy.mockRestore();
+      }
+    });
   });
 });
