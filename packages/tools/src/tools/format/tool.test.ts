@@ -24,7 +24,7 @@ describe('format manifest', () => {
     expect(() => v.parse(mode.output, result)).not.toThrow();
   });
 
-  it('marks validate as heavy because the YAML duplicate-key check is quadratic', () => {
+  it('marks validate as heavy because parsing a large document takes a noticeable time', () => {
     expect(modeOf('validate').heavy).toBe(true);
   });
 

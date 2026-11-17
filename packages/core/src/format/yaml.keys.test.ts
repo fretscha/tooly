@@ -1,9 +1,10 @@
 import fc from 'fast-check';
-import { Composer, LineCounter, Parser } from 'yaml';
+import { Composer, LineCounter, Parser, Scalar, type Document } from 'yaml';
 import { describe, expect, it } from 'vitest';
+import { ToolError } from '../errors.ts';
 import { validateFormat } from './format.ts';
 import { MAX_ERRORS, type Diagnostic } from './limits.ts';
-import { readYaml, yamlErrorDiagnostic } from './yaml.ts';
+import { composeYaml, DuplicateKeys, readYaml, yamlErrorDiagnostic } from './yaml.ts';
 
 const DUPLICATE = 'Duplicate key: mapping keys must be unique';
 
@@ -29,8 +30,11 @@ describe('duplicate YAML keys in a large mapping', () => {
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 
-  it('stops after MAX_ERRORS duplicates of one key', () => {
-    const result = validateFormat('yaml', 'a: 1\n'.repeat(50_000));
+  it('stops confirming after MAX_ERRORS duplicates of one key', () => {
+    const text = 'a: 1\n'.repeat(50_000);
+    // The composer's own error list, before readYaml cuts it: 49,999 without the stop.
+    expect(composeYaml(text).docs[0]?.errors).toHaveLength(MAX_ERRORS);
+    const result = validateFormat('yaml', text);
     expect(result.valid).toBe(false);
     expect(result.errors).toHaveLength(MAX_ERRORS);
     expect(result.errors[0]).toEqual({ message: `${DUPLICATE} at line 2, column 1`, line: 2, column: 1 });
@@ -46,7 +50,8 @@ describe('duplicate YAML keys in a large mapping', () => {
 });
 
 describe('duplicate YAML keys match the library check', () => {
-  // The same options as PARSE_OPTIONS, but with the library's own quadratic check switched on.
+  // PARSE_OPTIONS's version, schema and intAsBigInt, with the library's own quadratic check switched on. It leaves out
+  // maxAliasCount (a toJS option) and composeYaml's cut-off of stray error tokens, neither of which touches key errors.
   const reference = (text: string): Diagnostic[] => {
     const lines = new LineCounter();
     const composer = new Composer({
@@ -160,10 +165,9 @@ describe('duplicate YAML keys match the library check', () => {
       fc.property(document, (text) => {
         const expected = reference(text);
         const actual = readYaml(text, false).errors;
-        // Without library errors the document is valid or only fails the checks readYaml adds afterwards.
-        if (expected.length > 0 || actual.length === 0) {
-          expect(actual, text).toEqual(expected);
-        }
+        // Unconditional: a duplicate the library does not report (a false positive) must fail too. The documents have
+        // no aliases, the only thing readYaml checks beyond the library's own errors.
+        expect(actual, text).toEqual(expected);
       }),
       { numRuns: 3_000 },
     );
@@ -198,9 +202,7 @@ describe('duplicate YAML keys match the library check', () => {
         }
         const mixed = lines.join('\n');
         const expected = reference(mixed);
-        if (expected.length > 0) {
-          expect(readYaml(mixed, false).errors, mixed).toEqual(expected);
-        }
+        expect(readYaml(mixed, false).errors, mixed).toEqual(expected);
       }),
       { numRuns: 5_000 },
     );
@@ -218,13 +220,53 @@ describe('duplicate YAML keys match the library check', () => {
     ['- {a: 1, a: 2}\n- a: 1\n  a: 2\n'],
     ['[a: 1, a: 2]\n'],
     ['? a\n? a\n'],
-    ['&k a: 1\n*k : 2\n'],
     ['<<: 1\n<<: 2\n'],
     ['a: 1\nb: [\na: 1\n'],
   ])('matches the library on a fixed document (%#)', (text) => {
-    const expected = reference(text);
-    if (expected.length > 0) {
-      expect(readYaml(text, false).errors).toEqual(expected);
+    expect(readYaml(text, false).errors).toEqual(reference(text));
+  });
+
+  // WHY apart: the library compares scalars only, so it accepts an alias key that repeats an anchored one; readYaml's
+  // own alias check (inspectDocument) reports it. The two differ here on purpose.
+  it('reports an alias key that repeats an anchored key, which the library accepts', () => {
+    const text = '&k a: 1\n*k : 2\n';
+    expect(reference(text)).toEqual([]);
+    expect(readYaml(text, false).errors).toEqual([{ message: `${DUPLICATE} at line 2, column 1`, line: 2, column: 1 }]);
+  });
+});
+
+describe('duplicate-key bookkeeping', () => {
+  const documentWith = (codes: string[]): Document =>
+    ({ errors: codes.map((code) => ({ code })) }) as unknown as Document;
+  const check = (tracker: DuplicateKeys, calls: number): void => {
+    for (let i = 0; i < calls; i++) {
+      tracker.isEqual(new Scalar('first') as never, new Scalar('second') as never);
     }
+  };
+
+  it('drops the duplicate errors that were not confirmed and keeps the others', () => {
+    const tracker = new DuplicateKeys();
+    check(tracker, 2);
+    const doc = documentWith(['BAD_INDENT', 'DUPLICATE_KEY', 'DUPLICATE_KEY']);
+    tracker.keepRealDuplicates([doc]);
+    // The first call compared `second` with a mapping that had only `first`: not a duplicate; none was confirmed.
+    expect(doc.errors.map((e) => e.code)).toEqual(['BAD_INDENT']);
+  });
+
+  it.each([[1], [3]])('fails loudly as an internal error when %i checks met two DUPLICATE_KEY errors', (calls) => {
+    const tracker = new DuplicateKeys();
+    check(tracker, calls);
+    const doc = documentWith(['DUPLICATE_KEY', 'DUPLICATE_KEY']);
+    let thrown: unknown;
+    try {
+      tracker.keepRealDuplicates([doc]);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toBeInstanceOf(ToolError);
+    expect((thrown as Error).message).toContain('duplicate-key');
+    // Nothing was filtered on the way to the failure.
+    expect(doc.errors).toHaveLength(2);
   });
 });

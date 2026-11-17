@@ -307,7 +307,7 @@ const ErrorClass: { stackTraceLimit?: unknown } = Error;
  * `1` and `"1"` differ, `0` and `-0` are equal, `NaN` equals nothing, and a collection or alias key equals only
  * itself (a candidate is a new node, so never). A Set compares with SameValueZero, which differs for NaN alone.
  */
-class DuplicateKeys {
+export class DuplicateKeys {
   /** Per mapping, the values of its scalar keys so far; the mapping is known by its first key node. */
   private readonly seen = new Map<ParsedNode, Set<unknown>>();
   /** Ordinals (counted over every DUPLICATE_KEY the library records) of the confirmed duplicates. */
@@ -335,17 +335,33 @@ class DuplicateKeys {
     return true;
   };
 
-  /** Drops, in place, a document's unconfirmed duplicate errors; `ordinal` continues across documents. */
-  keepRealDuplicates(errors: YAMLError[], ordinal: number): number {
-    let kept = 0;
-    for (const error of errors) {
-      if (error.code === 'DUPLICATE_KEY' && !this.confirmed.has(ordinal++)) {
-        continue;
-      }
-      errors[kept++] = error;
+  /**
+   * Drops, in place, each document's unconfirmed duplicate errors. WHY the count check: this pairs the k-th DUPLICATE_KEY
+   * error with the k-th call of isEqual, which holds only while the composer calls the comparator exactly once per
+   * check and records one error per `true`. The option's documented contract is a comparator, not that calling
+   * pattern, so a call that threw (stack overflow) or a yaml upgrade could shift the pairing. Filtering by a shifted
+   * index would silently report wrong diagnostics, so a mismatch is an internal Error (never a ToolError, which reads
+   * as the user's fault) with a message that carries no input.
+   */
+  keepRealDuplicates(docs: Document[]): void {
+    const found = docs.reduce((n, doc) => n + doc.errors.filter((e) => e.code === 'DUPLICATE_KEY').length, 0);
+    if (found !== this.calls) {
+      throw new Error(
+        `YAML duplicate-key bookkeeping out of step: ${String(this.calls)} checks, ${String(found)} duplicate-key errors`,
+      );
     }
-    errors.length = kept;
-    return ordinal;
+    let ordinal = 0;
+    for (const doc of docs) {
+      const errors = doc.errors;
+      let kept = 0;
+      for (const error of errors) {
+        if (error.code === 'DUPLICATE_KEY' && !this.confirmed.has(ordinal++)) {
+          continue;
+        }
+        errors[kept++] = error;
+      }
+      errors.length = kept;
+    }
   }
 }
 
@@ -386,10 +402,7 @@ export function composeYaml(text: string): ComposedYaml {
       docs.push(...composer.next(token));
     }
     docs.push(...composer.end());
-    let ordinal = 0;
-    for (const doc of docs) {
-      ordinal = duplicates.keepRealDuplicates(doc.errors, ordinal);
-    }
+    duplicates.keepRealDuplicates(docs);
   } finally {
     if (limitStacks) {
       ErrorClass.stackTraceLimit = savedLimit;

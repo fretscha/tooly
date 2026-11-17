@@ -35,7 +35,8 @@ export const validateModeSpec = defineModeSpec({
   }),
   example: { format: 'json', text: '{"a":1}' },
   runsOn: 'browser',
-  // The YAML duplicate-key check is quadratic (~40k keys take seconds); inline work cannot be interrupted.
+  // Parsing a document of up to 1 MB takes a noticeable time (about 0.4 s for 50,000 YAML keys), and inline work cannot
+  // be interrupted.
   heavy: true,
 });
 

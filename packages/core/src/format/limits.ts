@@ -31,9 +31,11 @@ export const MAX_WRITTEN_LENGTH = 16_777_216;
  * lines, invalid, about 180 MB; and a nested block sequence (`- - - 1`), valid, about 164 MB. 30,000 `key: value`
  * lines (about 90,000 tokens) need about 100 MB, and 50,000 `key: 1` lines (150,000 tokens) about 107 MB: 83 MB in a
  * worker with the registry but without the zxcvbn dictionaries, which cost about 24 MB (the chain needs 192 MB the
- * same way). Duplicate keys cost one error object per key while composing (see DuplicateKeys in yaml.ts), included in
- * these figures. Invalid input also costs one error object per bad token, or per bad
- * escape in a double-quoted string (500,000 in one 1 MB string): more than 256 MB before readYaml bounded that cost
+ * same way). Finding duplicate keys costs one error object per key while composing, and a Set plus a map entry per
+ * mapping of two or more keys, all kept until the composition ends (see DuplicateKeys in yaml.ts); the figures
+ * include that, and the costliest key-driven shape, 75,000 `? :` lines, needs about 168 MB, below the shapes above.
+ * Invalid input also costs one error object per bad token, or per bad escape in a double-quoted string (500,000 in one
+ * 1 MB string): more than 256 MB before readYaml bounded that cost
  * (see composeYaml in yaml.ts). Raising this limit, or loading more into the worker, needs these measured again.
  */
 export const MAX_YAML_TOKENS = 150_000;

@@ -51,8 +51,8 @@ describe('the format write limit', () => {
   });
 
   // The API's default output cap is 8 MiB; a flat document just under it must not be refused by the estimate.
-  // Sizes put each output between 8.0 and 8.4 MB. YAML input uses few long entries: the library's duplicate-key
-  // check is quadratic in the number of keys, which has nothing to do with the write limit.
+  // Sizes put each output between 8.0 and 8.4 MB. YAML input uses few long entries: many keys cost parse time,
+  // which has nothing to do with the write limit.
   it.each([
     ['json', 'yaml', 8, 100_000, 70],
     ['json', 'json', 8, 85_000, 70],
