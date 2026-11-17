@@ -131,6 +131,11 @@ host they report `webcrypto-unavailable`.
   10,000, and the obfuscate mode keeps at most 100 characters at each end. Lengths are counted in user-perceived
   characters (grapheme clusters), so an emoji family or a letter with its accent is one. A numeronym word is a run of
   letters, marks and digits, so `don't` is two words and `x2y3` is one.
+- **List converter:** the text takes at most 1,000,000 characters and each prefix, suffix and separator at most 50. Lines
+  end at `\r\n`, `\n` or `\r`; the line break at the very end of the text does not start another line, and empty text
+  has no items. Sorting compares numbers inside text by value (`item2` before `item10`) in English collation order. A
+  list that would be longer than the output limit below is refused with `output-too-large` before it is built; only
+  long affixes can reach it, since each item can gain up to 100 characters.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The SQL formatter and the text diff build their result first and check it afterwards. The JSON

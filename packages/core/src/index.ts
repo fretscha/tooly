@@ -59,3 +59,4 @@ export { slugify } from './text/slug.ts';
 export { numeronym } from './text/numeronym.ts';
 export { obfuscate } from './text/obfuscate.ts';
 export { graphemes } from './text/segment.ts';
+export { convertLines, type LinesOptions } from './lines/lines.ts';
