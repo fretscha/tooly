@@ -12,7 +12,8 @@ test('numeronym', () => {
 });
 
 test('a decomposed accent counts with its letter', () => {
-  expect(numeronym('résumés')).toBe('r5s');
+  // NFD: each accent is its own code point after the letter; the line above has the composed (NFC) letters.
+  expect(numeronym('re\u0301sume\u0301s')).toBe('r5s');
 });
 
 test('a word of exactly four clusters is shortened', () => {

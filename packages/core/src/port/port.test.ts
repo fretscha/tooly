@@ -8,7 +8,7 @@ describe('randomPort', () => {
     const source = seededSource();
     const seen = new Set<number>();
     for (let i = 0; i < 2_000; i++) seen.add(randomPort({ min: 8000, max: 8003 }, source));
-    expect([...seen].sort()).toEqual([8000, 8001, 8002, 8003]);
+    expect([...seen].sort((a, b) => a - b)).toEqual([8000, 8001, 8002, 8003]);
   });
 
   test('a one-port range returns that port', () => {

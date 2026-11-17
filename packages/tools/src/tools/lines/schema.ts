@@ -26,7 +26,8 @@ export const convertModeSpec = defineModeSpec({
   }),
   output: v.object({ text: v.string() }),
   runsOn: 'browser',
-  // A column of lines of one-character items is the worst accepted input; the server runs it in the worker pool.
+  // The costliest accepted input found is a million characters of distinct numeric-looking lines in shuffled order,
+  // sorted (about 0.43 s; one-character lines cost about 0.04 s). The server runs it in the worker pool.
   heavy: true,
   persistFields: [
     'trim',

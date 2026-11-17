@@ -10,7 +10,7 @@ describe('seededSource', () => {
   });
 
   it('reproduces the generator the older core tests carry (mulberry32, seed 7)', () => {
-    // First two outputs of mulberry32(7), computed from the algorithm in ids.test.ts.
+    // The first four bytes from mulberry32(7), computed from the algorithm in ids.test.ts.
     expect(seededSource(7).randomBytes(4)).toEqual(expectedMulberry(7, 4));
   });
 
