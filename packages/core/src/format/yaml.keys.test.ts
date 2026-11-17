@@ -7,6 +7,7 @@ import { MAX_ERRORS, type Diagnostic } from './limits.ts';
 import { composeYaml, DuplicateKeys, readYaml, yamlErrorDiagnostic } from './yaml.ts';
 
 const DUPLICATE = 'Duplicate key: mapping keys must be unique';
+const UNRESOLVED = 'Unresolved alias: the anchor must be set before the alias';
 
 describe('duplicate YAML keys in a large mapping', () => {
   const keys = (n: number): string[] => Array.from({ length: n }, (_, i) => `k${String(i)}: 1`);
@@ -202,7 +203,14 @@ describe('duplicate YAML keys match the library check', () => {
         }
         const mixed = lines.join('\n');
         const expected = reference(mixed);
-        expect(readYaml(mixed, false).errors, mixed).toEqual(expected);
+        const actual = readYaml(mixed, false).errors;
+        // The library reports an alias to a missing anchor only when the value is built, which readYaml does after
+        // the library found nothing: then that error, and only that one, may come on top.
+        if (expected.length === 0 && mixed.includes('*unknown') && actual.length > 0) {
+          expect(actual, mixed).toEqual([{ message: UNRESOLVED }]);
+          return;
+        }
+        expect(actual, mixed).toEqual(expected);
       }),
       { numRuns: 5_000 },
     );
@@ -225,6 +233,16 @@ describe('duplicate YAML keys match the library check', () => {
   ])('matches the library on a fixed document (%#)', (text) => {
     expect(readYaml(text, false).errors).toEqual(reference(text));
   });
+
+  // Found by the property above (seed -1240316851): an alias to a missing anchor resolves to nothing, which the alias
+  // check took for a null key and reported as a duplicate of a later `~`.
+  it.each([['*x : 1\n~ : 2\n'], ['~ : 1\n*x : 2\n'], ['? *x\n: 1\n? ~\n: 2\n']])(
+    'reports an alias key to a missing anchor as unresolved, not as a duplicate of a null key (%#)',
+    (text) => {
+      expect(reference(text)).toEqual([]);
+      expect(readYaml(text, false).errors).toEqual([{ message: UNRESOLVED }]);
+    },
+  );
 
   // WHY apart: the library compares scalars only, so it accepts an alias key that repeats an anchored one; readYaml's
   // own alias check (inspectDocument) reports it. The two differ here on purpose.

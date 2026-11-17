@@ -166,6 +166,11 @@ function inspectDocument(doc: Document, text: string): Diagnostic | undefined {
       for (const pair of node.items) {
         const viaAlias = isAlias(pair.key);
         const key = isAlias(pair.key) ? pair.key.resolve(doc) : pair.key;
+        // An alias to a missing anchor resolves to nothing; building the value reports it as unresolved, so it must
+        // not be taken for a null key here.
+        if (viaAlias && key === undefined) {
+          continue;
+        }
         if (isCollection(key)) {
           // Not a syntax problem: the document is valid YAML that string-keyed JSON cannot express.
           throw new ToolError('unrepresentable-value', 'Collections cannot be used as mapping keys.');
