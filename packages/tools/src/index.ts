@@ -12,6 +12,7 @@ import { idTool } from './tools/id/tool.ts';
 import { ipTool } from './tools/ip/tool.ts';
 import { jwtTool } from './tools/jwt/tool.ts';
 import { keyPairTool } from './tools/key-pair/tool.ts';
+import { macTool } from './tools/mac/tool.ts';
 import { otpTool } from './tools/otp/tool.ts';
 import { passwordHashTool } from './tools/password-hash/tool.ts';
 import { passwordStrengthTool } from './tools/password-strength/tool.ts';
@@ -39,6 +40,7 @@ const tools: ToolDef[] = [
   ipTool,
   jwtTool,
   keyPairTool,
+  macTool,
   otpTool,
   passwordHashTool,
   passwordStrengthTool,

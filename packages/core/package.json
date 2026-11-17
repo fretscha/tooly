@@ -8,7 +8,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "oui:write": "node scripts/generate-oui.ts"
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",
@@ -26,6 +27,7 @@
     "lossless-json": "4.3.3",
     "nanoid": "6.0.2",
     "otpauth": "9.6.0",
+    "oui-data": "2.1.60",
     "papaparse": "5.7.1",
     "smol-toml": "1.9.1",
     "sql-formatter": "15.9.0",

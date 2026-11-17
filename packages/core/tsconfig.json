@@ -5,5 +5,5 @@
     // globals, which keeps core free of DOM access.
     "lib": ["ES2024", "WebWorker"]
   },
-  "include": ["src"]
+  "include": ["src", "scripts"]
 }

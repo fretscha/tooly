@@ -1,5 +1,7 @@
 import license from 'rollup-plugin-license';
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { defineConfig } from 'tsdown';
 import { renderLicenseFile } from './src/build/licenses.ts';
 
@@ -9,6 +11,12 @@ const scalarSha256 = (JSON.parse(readFileSync('vendor/scalar/VENDORED.json', 'ut
 const RUNTIME_EXTERNAL = 'piscina';
 const piscinaVersion = (JSON.parse(readFileSync('node_modules/piscina/package.json', 'utf8')) as { version: string })
   .version;
+
+// The MAC lookup table is a committed extract of oui-data (packages/core/scripts/generate-oui.ts), so no module of the
+// package is inlined and the licence plugin cannot see it: its notice is added here by hand. `exports` of the package
+// lists only its JSON file, so the licence is read from beside it.
+const ouiDir = dirname(createRequire(new URL('../../packages/core/package.json', import.meta.url)).resolve('oui-data'));
+const ouiVersion = (JSON.parse(readFileSync(join(ouiDir, 'package.json'), 'utf8')) as { version: string }).version;
 
 export default defineConfig({
   // The worker is a separate entry because piscina starts it by file name in a new thread.
@@ -51,6 +59,10 @@ export default defineConfig({
                 {
                   title: `piscina (${piscinaVersion}) - copied into the image, not bundled`,
                   text: readFileSync('node_modules/piscina/LICENSE', 'utf8'),
+                },
+                {
+                  title: `oui-data (${ouiVersion}) - the IEEE registry extract behind the MAC address lookup`,
+                  text: readFileSync(join(ouiDir, 'LICENSE'), 'utf8'),
                 },
                 {
                   title: 'Scalar API Reference (vendor/scalar/standalone.js)',

@@ -17,6 +17,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   ip: () => import('@tooly/tools/specs/ip').then((m) => m.ipSpec),
   jwt: () => import('@tooly/tools/specs/jwt').then((m) => m.jwtSpec),
   'key-pair': () => import('@tooly/tools/specs/key-pair').then((m) => m.keyPairSpec),
+  mac: () => import('@tooly/tools/specs/mac').then((m) => m.macSpec),
   otp: () => import('@tooly/tools/specs/otp').then((m) => m.otpSpec),
   'password-hash': () => import('@tooly/tools/specs/password-hash').then((m) => m.passwordHashSpec),
   'password-strength': () => import('@tooly/tools/specs/password-strength').then((m) => m.passwordStrengthSpec),

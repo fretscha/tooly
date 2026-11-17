@@ -121,6 +121,12 @@ host they report `webcrypto-unavailable`.
   brackets, 500 `CASE` words, and a total nesting budget so that many deep nests in one text are refused too. These
   checks count raw characters, so brackets, semicolons and the word `case` inside string literals or comments count
   as well. Unusual input that slips past them is stopped by the 5 second time limit instead of a clean error.
+- **MAC addresses:** the vendor lookup reads a table cut from the IEEE registries (`oui-data` 2.1.60, written on
+  2026-11-16 by `pnpm --filter @tooly/core oui:write`). It is not updated at run time, so a prefix registered since then
+  is not found. Randomised and locally administered addresses, which phones use for privacy, belong to no vendor and
+  are reported as such, and so are multicast addresses. The table is about 1.7 MB (about 550 KiB gzip) and is
+  downloaded the first time a lookup runs, not with the generator. A prefix for the generator has at most five
+  octets, and the generator makes at most 100 addresses per call.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The SQL formatter and the text diff build their result first and check it afterwards. The JSON
@@ -144,6 +150,12 @@ More packages (CLI, server, web app) are added as the project grows.
 - [Container image](docs/docker.md) - build, run, compose, read-only and rootless operation, health check.
 - [Adding a tool](docs/adding-a-tool.md) - `pnpm new-tool` and the contributor workflow.
 - [Security policy](SECURITY.md) - how to report a vulnerability.
+
+## Third-party data
+
+- The MAC address vendor table is an extract (prefix and organisation name) of the registries of the IEEE Registration
+  Authority, taken from the `oui-data` package (BSD-2-Clause, by silverwind). Its licence is part of the server's
+  `THIRD_PARTY_LICENSES.txt`.
 
 ## Licence
 

@@ -52,3 +52,5 @@ export {
 export { analysePassword, STRENGTH_MAX_LENGTH, type PasswordStrength } from './password/strength.ts';
 export { convertIpv4, generateUla, rangeToCidr, subnetInfo, type SubnetInfo } from './ip/ip.ts';
 export { randomPort } from './port/port.ts';
+export { generateMacs, lookupVendor, type MacSeparator, type VendorLookup } from './mac/mac.ts';
+export { loadVendors } from './mac/vendors.ts';

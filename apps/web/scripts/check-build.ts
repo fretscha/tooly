@@ -131,10 +131,17 @@ const LIBRARIES: Record<string, string> = {
   '@zxcvbn-ts/core': 'graph adjacency must be a string or null',
   '@zxcvbn-ts/language-en': 'Straight rows of keys on your keyboard are easy to guess.',
   'ipaddr.js': 'ipaddr: ipv4 octet count should be 4',
+  // A row of the MAC vendor table (packages/core/src/mac/oui.generated.ts), which only the lookup mode loads.
+  'oui-data': '\tFIBRONICS LTD.',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);
 for (const problem of librariesOutside(LIBRARIES, jsText, workerChunks)) problems.push(problem);
+// The MAC vendor table (1.6 MB) is fetched by a dynamic import when a lookup runs; a static import would make the
+// generator download it too.
+for (const [file, code] of jsText)
+  if (/(?:from|import)\s*["'`]\.\/oui\.generated-[\w-]+\.js["'`]/.test(code))
+    problems.push(`${file} imports the MAC vendor table statically`);
 const uiChunks = toolUiChunks(jsText);
 // A tool with a UI.svelte has its own chunk (src/tools/index.test.ts keeps TOOL_UIS in step with those files); the
 // others render through the shared form chunk.

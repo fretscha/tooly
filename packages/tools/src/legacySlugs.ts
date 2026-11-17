@@ -113,8 +113,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'keycode-info',
   'list-converter',
   'lorem-ipsum-generator',
-  'mac-address-generator',
-  'mac-address-lookup',
   'markdown-to-html',
   'math-evaluator',
   'mime-types',
