@@ -261,12 +261,13 @@ run in the server's worker pool: `lines` convert, `text-stats` count, `text-tran
     all of them stay is an open decision (see "Third-party data" in the README).
   - **Slug transliteration.** The character tables of `@sindresorhus/slugify` are part of the text transform's own
     worker chunk, not a separate download.
-- **Text limits.** Every string and number of these tools is bounded in its schema. Every writer whose output can
-  outgrow its input checks its length against `MAX_WRITTEN_LENGTH` (`output-too-large`): `lines`, `lorem` and
-  `ascii-art` before building it, `regex` as it collects the matches. The others (case styles, slug, numeronym and
-  obfuscate) check nothing: their input limits bound the output (the case styles write at most a few times their
-  100,000-character input). User-visible lengths are counted in grapheme
-  clusters with `Intl.Segmenter` and the fixed locale `en`, so a limit never splits a surrogate pair or a cluster.
+- **Text limits.** Every string and number of these tools is bounded in its schema. Every writer whose output is not
+  bounded by a small multiple of its input limit checks its length against `MAX_WRITTEN_LENGTH`
+  (`output-too-large`): `lines`, `lorem` and `ascii-art` before building it, `regex` as it collects the matches. The
+  others (case styles, slug, numeronym and obfuscate) check nothing: their input limits bound the output. At those
+  limits slug writes at most about 200,000 characters (one character can become 18) and all case styles together
+  about 1.6 million. User-visible lengths are counted in grapheme clusters with `Intl.Segmenter` and the fixed locale
+  `en`, so a limit never splits a surrogate pair or a cluster.
 
 ## Supply chain
 
