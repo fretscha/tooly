@@ -6,7 +6,7 @@ import { buildApp } from './helpers.ts';
 
 // A mode without `heavy` runs on the server's event loop, where the call time limit cannot interrupt it: while it
 // runs, every other request (and /healthz) waits. Each such mode is listed here with the costliest input its schema
-// accepts, so a new inline mode cannot ship without someone timing its worst case. A mode that misses the budget
+// accepts and the status that input must get, so a new inline mode cannot ship without someone timing its worst case. A mode that misses the budget
 // belongs in the pool (`heavy: true`) or needs tighter input bounds.
 const BUDGET_MS = 1_000;
 
@@ -26,41 +26,55 @@ const bigResolver: DnsResolver = {
   resolve: () => Promise.resolve(Array.from({ length: 1_000 }, (_, i) => `${String(i)} ${'x'.repeat(250)}`)),
 };
 
-const WORST_INPUT: Record<string, Record<string, unknown>> = {
-  'bip39/generate': { words: 24, language: 'japanese' },
-  'bip39/from-entropy': { entropy: 'f'.repeat(64), language: 'japanese' },
-  'bip39/to-entropy': { mnemonic: MNEMONIC_24, language: 'english' },
-  'dns-lookup/lookup': {
+interface Row {
+  body: Record<string, unknown>;
+  /** What the input must answer. A row that is not 200 says why next to it: a refusal times validation only. */
+  status: number;
+}
+const accepted = (body: Record<string, unknown>): Row => ({ body, status: 200 });
+
+const WORST_INPUT: Record<string, Row> = {
+  'bip39/generate': accepted({ words: 24, language: 'japanese' }),
+  'bip39/from-entropy': accepted({ entropy: 'f'.repeat(64), language: 'japanese' }),
+  'bip39/to-entropy': accepted({ mnemonic: MNEMONIC_24, language: 'english' }),
+  'dns-lookup/lookup': accepted({
     name: longName,
     types: ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT', 'SOA', 'CAA', 'SRV', 'PTR'],
-  },
-  'file-base64/encode': { data: FILE_BASE64, mime: 'application/octet-stream' },
-  'id/generate': {
+  }),
+  'file-base64/encode': accepted({ data: FILE_BASE64, mime: 'application/octet-stream' }),
+  'id/generate': accepted({
     kind: 'uuid-v5',
     count: 1_000,
     namespace: '6ba7b810-9dad-11d1-80b4-00c04fd430c8',
     name: 'n'.repeat(BODY_FILL),
-  },
-  'id/inspect': { id: '0'.repeat(256) },
-  'ip/subnet': { cidr: '0.0.0.0/0' },
-  'ip/range': { start: '0.0.0.0', end: '255.255.255.255' },
-  'ip/convert': { address: '255.255.255.255' },
-  'ip/ula': { subnet: 65_535 },
-  'jwt/decode': { token: BIG_TOKEN },
-  'jwt/verify': { token: BIG_TOKEN, key: 'k'.repeat(16_384) },
-  'jwt/sign': { payload: { data: 'p'.repeat(BODY_FILL - 20_000) }, key: 'k'.repeat(16_384), alg: 'HS512' },
-  'lorem/generate': { paragraphs: 100, sentences: 50, words: 50, startWithLorem: true, asHtml: true },
-  'mac/generate': { count: 100, prefix: '', separator: 'colon', uppercase: true },
-  'mac/lookup': { address: 'FC:FB:FB:01:23:45' },
-  'otp/generate': { secret: 'A'.repeat(256), algorithm: 'sha512', digits: 8, period: 1 },
-  'otp/verify': { secret: 'A'.repeat(256), algorithm: 'sha512', digits: 8, period: 1, window: 10, code: '12345678' },
-  'otp/new-secret': {},
-  'random-port/generate': { min: 1, max: 65_535 },
-  'regex/cheat-sheet': {},
-  'text-transform/slug': { text: 'Aß&a♥∞ '.repeat(1_428), separator: 'hyphen', lowercase: false },
-  'text-transform/numeronym': { text: `a${'\u0301'.repeat(9_999)}` },
-  'text-transform/obfuscate': { text: '👩‍👩‍👧 '.repeat(1_111), keepFirst: 100, keepLast: 100, keepSpaces: true },
-  'token/generate': { length: 512, uppercase: true, lowercase: true, numbers: true, symbols: true },
+  }),
+  'id/inspect': accepted({ id: '0'.repeat(256) }),
+  'ip/subnet': accepted({ cidr: '0.0.0.0/0' }),
+  'ip/range': accepted({ start: '0.0.0.0', end: '255.255.255.255' }),
+  'ip/convert': accepted({ address: '255.255.255.255' }),
+  'ip/ula': accepted({ subnet: 65_535 }),
+  'jwt/decode': accepted({ token: BIG_TOKEN }),
+  'jwt/verify': accepted({ token: BIG_TOKEN, key: 'k'.repeat(16_384) }),
+  'jwt/sign': accepted({ payload: { data: 'p'.repeat(BODY_FILL - 20_000) }, key: 'k'.repeat(16_384), alg: 'HS512' }),
+  'lorem/generate': accepted({ paragraphs: 100, sentences: 50, words: 50, startWithLorem: true, asHtml: true }),
+  'mac/generate': accepted({ count: 100, prefix: '', separator: 'colon', uppercase: true }),
+  'mac/lookup': accepted({ address: 'FC:FB:FB:01:23:45' }),
+  'otp/generate': accepted({ secret: 'A'.repeat(256), algorithm: 'sha512', digits: 8, period: 1 }),
+  'otp/verify': accepted({
+    secret: 'A'.repeat(256),
+    algorithm: 'sha512',
+    digits: 8,
+    period: 1,
+    window: 10,
+    code: '12345678',
+  }),
+  'otp/new-secret': accepted({}),
+  'random-port/generate': accepted({ min: 1, max: 65_535 }),
+  'regex/cheat-sheet': accepted({}),
+  'text-transform/slug': accepted({ text: 'ﷺ'.repeat(10_000), separator: 'hyphen', lowercase: false }),
+  'text-transform/numeronym': accepted({ text: "don't ".repeat(1_666) }),
+  'text-transform/obfuscate': accepted({ text: '🇩🇪'.repeat(2_500), keepFirst: 0, keepLast: 0, keepSpaces: false }),
+  'token/generate': accepted({ length: 512, uppercase: true, lowercase: true, numbers: true, symbols: true }),
 };
 
 const unusedPool: WorkerPool = {
@@ -68,10 +82,18 @@ const unusedPool: WorkerPool = {
   close: () => Promise.resolve(),
 };
 
-const inlineModes = registry
-  .apiModes()
-  .filter(({ mode }) => mode.heavy !== true)
-  .map(({ tool, mode }) => `${tool.slug}/${mode.id}`);
+// Every mode the server runs on its event loop: those in the API, and those mounted only on /internal/tools (every
+// `runsOn: 'server'` mode, whether or not it is in the API).
+const routeOf = new Map<string, string>();
+for (const tool of registry.tools) {
+  for (const mode of tool.modes) {
+    if (mode.heavy === true) continue;
+    if (mode.api !== false) routeOf.set(`${tool.slug}/${mode.id}`, `/api/v1/${tool.slug}/${mode.id}`);
+    else if (mode.runsOn === 'server')
+      routeOf.set(`${tool.slug}/${mode.id}`, `/internal/tools/${tool.slug}/${mode.id}`);
+  }
+}
+const inlineModes = [...routeOf.keys()];
 
 describe('inline API modes', () => {
   it('has a worst-case input for every mode that runs on the event loop, and none for any other', () => {
@@ -83,15 +105,17 @@ describe('inline API modes', () => {
     async (name) => {
       // The server's own random source: drawing from it is part of what a random mode costs.
       const { post } = buildApp(unusedPool, {}, registry, { deps: createDefaultDeps({ dns: bigResolver }) });
-      const body = WORST_INPUT[name];
-      expect(body, `${name} has no worst-case input`).toBeDefined();
+      const row = WORST_INPUT[name];
+      const path = routeOf.get(name);
+      if (row === undefined || path === undefined) throw new Error(`${name} has no worst-case input or route`);
+      const { body } = row;
       // The first call loads lazily imported data (word lists, the vendor table); only the second is timed.
-      await post(`/api/v1/${name}`, body);
+      await post(path, body);
       const started = performance.now();
-      const res = await post(`/api/v1/${name}`, body);
+      const res = await post(path, body);
       const elapsed = performance.now() - started;
-      // A refusal is fine (the schema may accept a shape the tool rejects); an internal error or a timeout is not.
-      expect([200, 422]).toContain(res.status);
+      // Not just "not a 500": a row a schema change turned into a refusal would time validation, not the mode.
+      expect(res.status).toBe(row.status);
       expect(elapsed).toBeLessThan(BUDGET_MS);
     },
     30_000,
