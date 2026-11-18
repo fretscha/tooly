@@ -17,7 +17,9 @@ async function restrictedImports(filePath: string, code: string): Promise<string
   const [result] = await eslint.lintText(code, { filePath: `${repoRoot}${filePath}` });
   const fatal = result?.messages.filter((message) => message.fatal) ?? [];
   expect(fatal, 'the fixture must parse').toEqual([]);
-  return (result?.messages ?? []).filter((message) => [RULE, DYNAMIC_RULE, ASTRO_RULE].includes(message.ruleId ?? '')).map((message) => message.message);
+  return (result?.messages ?? [])
+    .filter((message) => [RULE, DYNAMIC_RULE, ASTRO_RULE].includes(message.ruleId ?? ''))
+    .map((message) => message.message);
 }
 
 const coreValue = "import { lookupDns } from '@tooly/core';\nexport const x = lookupDns;\n";
