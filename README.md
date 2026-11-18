@@ -229,6 +229,10 @@ host they report `webcrypto-unavailable`.
   zero; fractions are allowed. The duration is rounded up to a whole millisecond and written in English (`2d 3h 4m 5s`).
   An end after the year 9999 is refused with `out-of-range` on `total`. The start is read as UTC unless it has an
   offset, takes at most 64 characters, and is the current time when empty.
+- **Units:** a temperature is at most 1e12 in either direction, a percentage number at most 1e15. Every result is rounded
+  to six decimals, a half away from zero, and calculated on the decimals as typed, not on binary floats. A temperature
+  below absolute zero is refused with `below-absolute-zero`, a `ratio` with a second number of zero and a `change` with
+  a first number of zero with `division-by-zero`. A change is measured against the size of the first number.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

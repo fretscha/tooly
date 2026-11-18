@@ -93,6 +93,10 @@ const WORST_INPUT: Record<string, Row> = {
   'text-transform/numeronym': accepted({ text: "don't ".repeat(1_666) }),
   'text-transform/obfuscate': accepted({ text: '🇩🇪'.repeat(2_500), keepFirst: 0, keepLast: 0, keepSpaces: false }),
   'token/generate': accepted({ length: 512, uppercase: true, lowercase: true, numbers: true, symbols: true }),
+  // Exact fractions of BigInts: the longest decimal spellings a double has make the biggest numerators. Measured at
+  // about 0.005 ms a call (even for 1e-300), far below the 100 ms limit for inline modes.
+  'units/temperature': accepted({ value: 123456789.12345679, from: 'romer' }),
+  'units/percentage': accepted({ operation: 'change', a: 123456789012345.6, b: -0.1234567890123456 }),
 };
 
 const unusedPool: WorkerPool = {

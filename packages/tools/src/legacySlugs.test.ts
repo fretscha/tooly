@@ -16,10 +16,10 @@ test.each(LEGACY_SLUGS)('%s resolves, or is pending and does not resolve', (slug
   expect(resolves(slug)).toBe(!PENDING_LEGACY_SLUGS.includes(slug));
 });
 
-// 86 legacy slugs, 56 of them taken over by milestone 2A, 2B, 2C and earlier tools. Raise or lower this when a batch lands.
-test('30 legacy slugs are still pending', () => {
-  expect(PENDING_LEGACY_SLUGS).toHaveLength(30);
-  expect(new Set(PENDING_LEGACY_SLUGS).size).toBe(30);
+// 86 legacy slugs, 58 of them taken over by milestone 2A, 2B, 2C, 2D and earlier tools. Raise or lower this when a batch lands.
+test('28 legacy slugs are still pending', () => {
+  expect(PENDING_LEGACY_SLUGS).toHaveLength(28);
+  expect(new Set(PENDING_LEGACY_SLUGS).size).toBe(28);
 });
 
 test('every legacy slug that milestone 2A took over is no longer pending', () => {
@@ -63,6 +63,13 @@ test('every legacy slug that milestone 2B took over is no longer pending, and re
 test('every legacy slug that milestone 2C took over is no longer pending, and resolves', () => {
   const taken = ['ipv4-subnet-calculator', 'ipv4-range-expander', 'ipv4-address-converter', 'ipv6-ula-generator'];
   for (const slug of taken) {
+    expect(PENDING_LEGACY_SLUGS).not.toContain(slug);
+    expect(resolves(slug)).toBe(true);
+  }
+});
+
+test('every legacy slug that the units tool took over is no longer pending, and resolves', () => {
+  for (const slug of ['temperature-converter', 'percentage-calculator']) {
     expect(PENDING_LEGACY_SLUGS).not.toContain(slug);
     expect(resolves(slug)).toBe(true);
   }

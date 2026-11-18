@@ -29,6 +29,7 @@ import { stopwatchTool } from './tools/stopwatch/tool.ts';
 import { textStatsTool } from './tools/text-stats/tool.ts';
 import { textTransformTool } from './tools/text-transform/tool.ts';
 import { tokenTool } from './tools/token/tool.ts';
+import { unitsTool } from './tools/units/tool.ts';
 
 export * from './contract.ts';
 export * from './deps.ts';
@@ -67,6 +68,7 @@ const tools: ToolDef[] = [
   textStatsTool,
   textTransformTool,
   tokenTool,
+  unitsTool,
 ];
 
 export const registry = createRegistry(tools);

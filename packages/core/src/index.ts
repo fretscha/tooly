@@ -76,3 +76,5 @@ export { convertDate, type DateFormat, type DateFormats } from './time/datetime.
 export { parseInstant } from './time/instant.ts';
 export { explainCron, type CronInput } from './cron/cron.ts';
 export { estimateEta, type EtaUnit } from './time/eta.ts';
+export { TEMPERATURE_SCALES, convertTemperature, type TemperatureScale } from './units/temperature.ts';
+export { percentage } from './units/percentage.ts';
