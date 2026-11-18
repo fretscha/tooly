@@ -720,5 +720,18 @@
   "tool_units_option_operation_of": "a percent of b",
   "tool_units_option_operation_ratio": "a is what percent of b",
   "tool_units_option_operation_change": "Change from a to b in percent",
-  "tool_units_out_result": "Result (%)"
+  "tool_units_out_result": "Result (%)",
+  "tool_base_name": "Base converter",
+  "tool_base_description": "Convert an integer of any size between number bases 2 to 64. The digits are 0-9 and a-z up to base 36, read in either case; bases 37 to 64 use 0-9, a-z, A-Z, + and /, and are case-sensitive. The value may start with a minus sign and takes at most 1,000 characters.",
+  "tool_base_mode_convert": "Convert",
+  "tool_base_field_value": "Value",
+  "tool_base_field_from": "Base of the value (2 to 64)",
+  "tool_base_field_to": "Base of the custom result (2 to 64)",
+  "tool_base_field_uppercase": "Upper-case letters (bases up to 36)",
+  "tool_base_out_binary": "Binary (base 2)",
+  "tool_base_out_octal": "Octal (base 8)",
+  "tool_base_out_decimal": "Decimal (base 10)",
+  "tool_base_out_hex": "Hexadecimal (base 16)",
+  "tool_base_out_base64": "Base 64 (0-9 a-z A-Z + /)",
+  "tool_base_out_custom": "Custom base"
 }

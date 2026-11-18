@@ -720,5 +720,18 @@
   "tool_units_option_operation_of": "a Prozent von b",
   "tool_units_option_operation_ratio": "a ist wie viel Prozent von b",
   "tool_units_option_operation_change": "Veränderung von a nach b in Prozent",
-  "tool_units_out_result": "Ergebnis (%)"
+  "tool_units_out_result": "Ergebnis (%)",
+  "tool_base_name": "Basisumrechner",
+  "tool_base_description": "Rechnet eine beliebig große ganze Zahl zwischen den Zahlensystemen zur Basis 2 bis 64 um. Die Ziffern sind 0-9 und a-z bis Basis 36, in beliebiger Schreibweise lesbar; die Basen 37 bis 64 verwenden 0-9, a-z, A-Z, + und / und unterscheiden Groß- und Kleinschreibung. Der Wert darf mit einem Minuszeichen beginnen und hat höchstens 1.000 Zeichen.",
+  "tool_base_mode_convert": "Umrechnen",
+  "tool_base_field_value": "Wert",
+  "tool_base_field_from": "Basis des Werts (2 bis 64)",
+  "tool_base_field_to": "Basis des freien Ergebnisses (2 bis 64)",
+  "tool_base_field_uppercase": "Großbuchstaben (Basen bis 36)",
+  "tool_base_out_binary": "Binär (Basis 2)",
+  "tool_base_out_octal": "Oktal (Basis 8)",
+  "tool_base_out_decimal": "Dezimal (Basis 10)",
+  "tool_base_out_hex": "Hexadezimal (Basis 16)",
+  "tool_base_out_base64": "Basis 64 (0-9 a-z A-Z + /)",
+  "tool_base_out_custom": "Freie Basis"
 }

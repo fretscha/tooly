@@ -7,6 +7,7 @@ import type { ModeDef, ToolDef } from '@tooly/tools/contract';
  */
 const LOADERS: Record<string, () => Promise<ToolDef>> = {
   'ascii-art': () => import('@tooly/tools/tools/ascii-art').then((m) => m.asciiArtTool),
+  base: () => import('@tooly/tools/tools/base').then((m) => m.baseTool),
   bip39: () => import('@tooly/tools/tools/bip39').then((m) => m.bip39Tool),
   codec: () => import('@tooly/tools/tools/codec').then((m) => m.codecTool),
   cron: () => import('@tooly/tools/tools/cron').then((m) => m.cronTool),

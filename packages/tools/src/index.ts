@@ -1,6 +1,7 @@
 import type { ToolDef } from './contract.ts';
 import { createRegistry } from './registry.ts';
 import { asciiArtTool } from './tools/ascii-art/tool.ts';
+import { baseTool } from './tools/base/tool.ts';
 import { bip39Tool } from './tools/bip39/tool.ts';
 import { codecTool } from './tools/codec/tool.ts';
 import { cronTool } from './tools/cron/tool.ts';
@@ -40,6 +41,7 @@ export * from './registry.ts';
 // One line per tool: add the imported manifest here.
 const tools: ToolDef[] = [
   asciiArtTool,
+  baseTool,
   bip39Tool,
   codecTool,
   cronTool,

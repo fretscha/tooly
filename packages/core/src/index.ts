@@ -78,3 +78,4 @@ export { explainCron, type CronInput } from './cron/cron.ts';
 export { estimateEta, type EtaUnit } from './time/eta.ts';
 export { TEMPERATURE_SCALES, convertTemperature, type TemperatureScale } from './units/temperature.ts';
 export { percentage } from './units/percentage.ts';
+export { convertBase } from './base/base.ts';

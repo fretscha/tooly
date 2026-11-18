@@ -233,6 +233,10 @@ host they report `webcrypto-unavailable`.
   to six decimals, a half away from zero, and calculated on the decimals as typed, not on binary floats. A temperature
   below absolute zero is refused with `below-absolute-zero`, a `ratio` with a second number of zero and a `change` with
   a first number of zero with `division-by-zero`. A change is measured against the size of the first number.
+- **Base converter:** the value is an integer of at most 1,000 characters (with its minus sign), written in a base from
+  2 to 64. Up to base 36 the digits are `0-9a-z`, read in either case; above it the alphabet is `0-9a-zA-Z+/` and is
+  case-sensitive. There is no fraction, no `0x` prefix and no separator. The upper-case option applies to results of
+  base 36 or less only.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text
