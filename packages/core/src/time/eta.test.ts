@@ -78,4 +78,33 @@ describe('estimateEta', () => {
       }),
     );
   });
+
+  it('does not round a whole number of milliseconds up because of how decimals are stored', () => {
+    expect(estimateEta({ ...base, total: 0.27, amount: 1, span: 1, unit: 'minutes' }, NOW).durationMs).toBe(16_200);
+    expect(estimateEta({ ...base, total: 0.07, amount: 1, span: 1, unit: 'hours' }, NOW).durationMs).toBe(252_000);
+    expect(estimateEta({ ...base, total: 1, amount: 3, span: 1, unit: 'seconds' }, NOW).durationMs).toBe(334);
+  });
+
+  it('matches exact integer arithmetic for every hundredth from 0.01 to 20', () => {
+    const unitMs = { seconds: 1_000, minutes: 60_000, hours: 3_600_000 } as const;
+    const wrong: string[] = [];
+    for (const unit of ['seconds', 'minutes', 'hours'] as const) {
+      for (let hundredths = 1; hundredths <= 2_000; hundredths++) {
+        const exact = (hundredths * unitMs[unit]) / 100; // a whole number: every unit is a multiple of 100 ms
+        const { durationMs } = estimateEta({ ...base, total: hundredths / 100, amount: 1, span: 1, unit }, NOW);
+        if (durationMs !== exact) wrong.push(`${String(hundredths / 100)} ${unit}`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('refuses an amount so small that the end cannot be represented, on total', () => {
+    expect(() => estimateEta({ ...base, amount: Number.MIN_VALUE }, NOW)).toThrow(
+      expect.objectContaining({ code: 'out-of-range', field: 'total' }),
+    );
+  });
+
+  it('rounds the smallest positive total up to one millisecond', () => {
+    expect(estimateEta({ ...base, total: Number.MIN_VALUE }, NOW)).toMatchObject({ durationMs: 1, duration: '0.001s' });
+  });
 });
