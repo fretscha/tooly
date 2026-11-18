@@ -75,6 +75,15 @@ describe('renderLicenseFile', () => {
     expect(() => renderLicenseFile([pkg('textless', 'MIT', null)], [], [])).toThrow(/textless.*no licen[cs]e text/i);
   });
 
+  it('carries the NOTICE file of a package that ships one, after its licence text', () => {
+    const withNotice = { ...pkg('apache-thing', 'Apache-2.0', 'APACHE TEXT'), noticeText: 'NOTICE TEXT' };
+    const text = renderLicenseFile([withNotice, pkg('plain', 'MIT', 'PLAIN TEXT')], [], []);
+    expect(text).toMatch(
+      /apache-thing@1\.0\.0 \(Apache-2\.0\)[\s\S]*APACHE TEXT[\s\S]*NOTICE file:\n\nNOTICE TEXT[\s\S]*plain@/,
+    );
+    expect(text.match(/NOTICE file:/g)).toHaveLength(1);
+  });
+
   it('fails when the bundler reported no third-party package at all', () => {
     expect(() => renderLicenseFile([], [], [])).toThrow(/no third-party packages/i);
   });

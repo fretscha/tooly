@@ -338,3 +338,51 @@ describe('regex on the real registry', () => {
     await expect(run('b+', 'abbc', AbortSignal.timeout(10_000))).resolves.toMatchObject({ count: 1 });
   }, 30_000);
 });
+
+describe('math on the real registry', () => {
+  // One thread, so the call after a stopped or crashed one can only succeed on a replacement thread.
+  let real: WorkerPool;
+  beforeAll(() => {
+    real = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: 1 });
+  });
+  afterAll(async () => {
+    await real.close();
+  });
+
+  const evaluate = (expression: string, signal: AbortSignal) =>
+    real.run('math', 'evaluate', { expression }, signal).catch((e: unknown) => e);
+  const validate = () =>
+    real.run('format', 'validate', { format: 'json', text: '{"a": 1}' }, AbortSignal.timeout(10_000));
+
+  it('stops an expression that never finishes at the time limit and serves the next call', async () => {
+    // Trial division up to the square root of a 127-bit prime: no machine finishes it. (The brief's
+    // bignumber(9)^bignumber(9)^bignumber(9) is refused at once now: its result has more than 10,000 digits.)
+    const started = performance.now();
+    const error = await evaluate('isPrime(bigint(2)^bigint(127) - bigint(1))', AbortSignal.timeout(5_000));
+    const elapsed = performance.now() - started;
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).name).toBe('AbortError');
+    // No upper bound: a loaded or sleeping machine can stretch it, and the call below proves the thread was replaced.
+    expect(elapsed).toBeGreaterThanOrEqual(4_900);
+    await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
+  }, 30_000);
+
+  // The highest peaks measured (see the task report): copies of a 100 x 100 BigNumber matrix kept in variables, as
+  // many as the evaluation budget allows (about 82 MB), and one copy more, which the budget refuses (about 78 MB).
+  const kept = (head: string, copies: number): string =>
+    `${head}${Array.from({ length: copies }, (_, k) => `v${String(k)}=A+0;`).join('')}size(A)`;
+
+  it('answers the costliest accepted expression with its result and keeps answering', async () => {
+    const result = await evaluate(kept('A=bignumber(ones(100,100));', 57), AbortSignal.timeout(20_000));
+    // A worker killed by its heap limit would surface as a plain Error here, not as a result.
+    expect(result).toEqual({ result: '[100,100]' });
+    await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
+  }, 30_000);
+
+  it('refuses the costliest refused expression as a ToolError and keeps answering', async () => {
+    const error = await evaluate(kept('A=bignumber(ones(100,100));', 58), AbortSignal.timeout(20_000));
+    expect(error).toBeInstanceOf(ToolError);
+    expect(error).toMatchObject({ code: 'too-large', field: 'expression' });
+    await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
+  }, 30_000);
+});

@@ -140,6 +140,7 @@ const LIBRARIES: Record<string, string> = {
   figlet: 'Invalid font file: missing header',
   'lorem-ipsum': 'Minimum number of sentences per paragraph',
   cronstrue: 'Expression contains invalid values',
+  mathjs: 'Factory, Object, or Array expected',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

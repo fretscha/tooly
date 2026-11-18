@@ -25,6 +25,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   lines: () => import('@tooly/tools/tools/lines').then((m) => m.linesTool),
   lorem: () => import('@tooly/tools/tools/lorem').then((m) => m.loremTool),
   mac: () => import('@tooly/tools/tools/mac').then((m) => m.macTool),
+  math: () => import('@tooly/tools/tools/math').then((m) => m.mathTool),
   otp: () => import('@tooly/tools/tools/otp').then((m) => m.otpTool),
   'password-hash': () => import('@tooly/tools/tools/password-hash').then((m) => m.passwordHashTool),
   'password-strength': () => import('@tooly/tools/tools/password-strength').then((m) => m.passwordStrengthTool),

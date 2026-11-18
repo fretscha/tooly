@@ -20,6 +20,7 @@ import { keyPairTool } from './tools/key-pair/tool.ts';
 import { linesTool } from './tools/lines/tool.ts';
 import { loremTool } from './tools/lorem/tool.ts';
 import { macTool } from './tools/mac/tool.ts';
+import { mathTool } from './tools/math/tool.ts';
 import { otpTool } from './tools/otp/tool.ts';
 import { passwordHashTool } from './tools/password-hash/tool.ts';
 import { passwordStrengthTool } from './tools/password-strength/tool.ts';
@@ -61,6 +62,7 @@ const tools: ToolDef[] = [
   linesTool,
   loremTool,
   macTool,
+  mathTool,
   otpTool,
   passwordHashTool,
   passwordStrengthTool,

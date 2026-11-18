@@ -741,5 +741,10 @@
   "tool_roman_field_value": "Number (1 to 3999)",
   "tool_roman_field_roman": "Roman numeral",
   "tool_roman_out_roman": "Roman numeral",
-  "tool_roman_out_value": "Number"
+  "tool_roman_out_value": "Number",
+  "tool_math_name": "Math evaluator",
+  "tool_math_description": "Evaluate a math expression: arithmetic, functions, units, matrices and variables. Results have fourteen significant digits; matrices and ranges have at most 10,000 elements.",
+  "tool_math_mode_evaluate": "Evaluate",
+  "tool_math_field_expression": "Expression",
+  "tool_math_out_result": "Result"
 }

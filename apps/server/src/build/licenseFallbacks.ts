@@ -34,6 +34,24 @@ export const LICENSE_FALLBACKS: readonly LicenseFallback[] = [
     reason:
       'Dependency of the text transform tool. Its package.json and README declare MIT, but the release ships no licence file.',
   },
+  {
+    name: 'javascript-natural-sort',
+    version: '0.7.1',
+    license: 'MIT',
+    // From the package's author field ("Jim Palmer (based on ...)"); it states no year, so none is given.
+    copyright: 'Copyright (c) Jim Palmer',
+    reason:
+      'Dependency of mathjs (math evaluator). Its package.json declares MIT, but the release ships no licence file.',
+  },
+  {
+    name: 'seedrandom',
+    version: '3.0.5',
+    license: 'MIT',
+    // The author field says "David Bau"; the README and seedrandom.js state this line, year included.
+    copyright: 'Copyright 2019 David Bau',
+    reason:
+      'Dependency of mathjs (math evaluator). Its package.json declares MIT and its README and source carry the MIT text, but the release ships no licence file.',
+  },
 ];
 
 export const MIT_TEXT = (copyright: string): string => `MIT License

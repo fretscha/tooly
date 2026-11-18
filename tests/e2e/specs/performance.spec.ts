@@ -101,4 +101,33 @@ test.describe('performance guards', () => {
     expect(slowest, 'longest main-thread stall while the worker ran (ms)').toBeLessThan(STALL_LIMIT_MS);
     expect(await roundTripMs(page), 'responsiveness after the limit').toBeLessThan(STALL_LIMIT_MS);
   });
+
+  test('a math expression that never finishes hits the 5 s time limit, and the next expression works', async ({
+    page,
+    site,
+  }) => {
+    await site.gotoTool('math', { mode: 'evaluate' });
+    const expression = page.getByLabel('Expression', { exact: true });
+    // Trial division up to the square root of a 127-bit prime: no machine finishes it, so only the limit ends it.
+    await expression.fill('isPrime(bigint(2)^bigint(127) - bigint(1))');
+    const error = page.getByText('This took too long and was stopped. Try a smaller input.');
+    let slowest = 0;
+    await expect
+      .poll(
+        async () => {
+          slowest = Math.max(slowest, await roundTripMs(page));
+          return error.count();
+        },
+        { timeout: 30_000, intervals: [50], message: 'the time-limit message appears' },
+      )
+      // The form shows the message and also announces it in its status region.
+      .toBeGreaterThan(0);
+    expect(slowest, 'longest main-thread stall while the worker ran (ms)').toBeLessThan(STALL_LIMIT_MS);
+
+    // The stopped worker is replaced on the next run.
+    await expression.fill('2 + 3 * sqrt(16)');
+    const output = page.getByRole('region', { name: 'Output', exact: true });
+    // A result from the new worker; the status region keeps its last announcement, so the message is not checked.
+    await expect(output).toContainText('14', { timeout: 30_000 });
+  });
 });

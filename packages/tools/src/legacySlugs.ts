@@ -105,7 +105,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'iban-validator-and-parser',
   'keycode-info',
   'markdown-to-html',
-  'math-evaluator',
   'mime-types',
   'og-meta-generator',
   'pdf-signature-checker',

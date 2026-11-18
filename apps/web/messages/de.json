@@ -741,5 +741,10 @@
   "tool_roman_field_value": "Zahl (1 bis 3999)",
   "tool_roman_field_roman": "Römische Zahl",
   "tool_roman_out_roman": "Römische Zahl",
-  "tool_roman_out_value": "Zahl"
+  "tool_roman_out_value": "Zahl",
+  "tool_math_name": "Mathe-Rechner",
+  "tool_math_description": "Berechnet einen mathematischen Ausdruck: Arithmetik, Funktionen, Einheiten, Matrizen und Variablen. Ergebnisse haben vierzehn signifikante Stellen; Matrizen und Bereiche haben höchstens 10.000 Elemente.",
+  "tool_math_mode_evaluate": "Berechnen",
+  "tool_math_field_expression": "Ausdruck",
+  "tool_math_out_result": "Ergebnis"
 }

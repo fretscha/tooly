@@ -269,6 +269,39 @@ run in the server's worker pool: `lines` convert, `text-stats` count, `text-tran
   about 1.6 million. User-visible lengths are counted in grapheme clusters with `Intl.Segmenter` and the fixed locale
   `en`, so a limit never splits a surrogate pair or a cluster.
 
+## Math evaluator: an expression language
+
+The math evaluator runs a program written by the user in the expression language of mathjs, in the page's Web Worker,
+in the server's worker pool (the `evaluate` mode is `heavy`) and in the CLI. mathjs compiles expressions to closures,
+never with `eval` or `new Function` (the built worker chunk contains neither), so the page's CSP holds unchanged.
+
+- **Removed functions.** mathjs's own security page ("Less vulnerable expression parser") names `import`,
+  `createUnit` and `reviver`, which change or extend the shared instance, and `evaluate`, `parse`, `simplify`,
+  `derivative` and `resolve`, which turn text into expression trees. Those, the other parser entry points (`compile`,
+  `parser`, `chain`), `config` (which would change the instance for every later evaluation) and the functions that
+  parse a text like `simplify` does (`simplifyCore`, `simplifyConstant`, `rationalize`, `symbolicEqual`, `leafCount`)
+  are replaced by a function that refuses with `function-disabled`, whether called directly or passed as a value.
+- **A fresh scope.** Each evaluation gets a new, empty `Map` as its scope: no variable or function survives into the
+  next one, and a `Map` has no prototype chain to reach through. mathjs itself refuses property access on functions
+  and on built-in prototypes (`cos.constructor`, `"a".constructor`).
+- **Memory, bounded where it is created.** A short expression can ask for gigabytes (`1:1e8`, an outer product of two
+  vectors, `bigint(2)^bigint(1e9)`), and a worker that runs out of heap takes every call queued on it down, so the
+  time limit cannot be the defence. Every function an expression can reach is wrapped: before the call, the size of
+  the output is computed from the arguments wherever it can exceed the input (ranges, `ones`, `zeros`, `identity`,
+  `random`, `resize`, `matrixFromFunction`, `diag`, `kron`, matrix products, element-wise broadcasting including
+  `map` and the short-circuit operators, indexes, which is how an assignment grows a matrix, set products, powers and
+  shifts of exact integers, factorials and binomials, the tables behind `stirlingS2`, `bellNumbers` and `bernoulli`,
+  `solveODE`, and the precision of `format`). After the call, the result is weighed: a matrix, range or text of more
+  than 10,000 elements, or an integer of more than 10,000 digits, is refused with `too-large`, and the weight is
+  charged to a budget for the whole evaluation (10 million words of about 8 bytes), which stops loops through `map`
+  or recursion that never build one large value. The worst accepted expressions measured stay below 100 MB of the
+  worker's 256 MB heap.
+- **Time.** Some accepted expressions are only slow (`isPrime` of a 127-bit bigint, eigenvalues of a 100 x 100
+  matrix). The browser terminates the worker after 5 seconds and the API's worker pool after `CALL_TIMEOUT_MS`, as for
+  the regex tester; the CLI has no time limit.
+- **Messages.** mathjs's error messages quote the expression, so none is passed on: every failure is one of three
+  codes with a fixed message.
+
 ## Supply chain
 
 - **Release-age gate.** The repository uses pnpm 11, whose default `minimumReleaseAge` of one day refuses package

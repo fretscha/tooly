@@ -25,6 +25,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   lines: () => import('@tooly/tools/specs/lines').then((m) => m.linesSpec),
   lorem: () => import('@tooly/tools/specs/lorem').then((m) => m.loremSpec),
   mac: () => import('@tooly/tools/specs/mac').then((m) => m.macSpec),
+  math: () => import('@tooly/tools/specs/math').then((m) => m.mathSpec),
   otp: () => import('@tooly/tools/specs/otp').then((m) => m.otpSpec),
   'password-hash': () => import('@tooly/tools/specs/password-hash').then((m) => m.passwordHashSpec),
   'password-strength': () => import('@tooly/tools/specs/password-strength').then((m) => m.passwordStrengthSpec),

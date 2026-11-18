@@ -11,6 +11,8 @@ export interface BundledPackage {
   version: string;
   license: string | null;
   licenseText: string | null;
+  /** An Apache-2.0 package's NOTICE file, which section 4(d) of that licence requires us to pass on. */
+  noticeText?: string | null;
 }
 
 export interface ExtraSection {
@@ -71,7 +73,8 @@ export function renderLicenseFile(
       text = MIT_TEXT(fallback.copyright);
       note = `Note: this licence text was supplied by tooly because the package ships no licence text. ${fallback.reason}\n\n`;
     }
-    sections.push(`${RULE}\n${label} (${p.license})\n${RULE}\n\n${note}${text}`);
+    const notice = p.noticeText?.trim() ? `\n\nNOTICE file:\n\n${p.noticeText.trim()}` : '';
+    sections.push(`${RULE}\n${label} (${p.license})\n${RULE}\n\n${note}${text}${notice}`);
   }
   for (const extra of extras) sections.push(`${RULE}\n${extra.title}\n${RULE}\n\n${extra.text.trim()}`);
   return `Third-party software contained in this image.\n\n${sections.join('\n\n')}\n`;

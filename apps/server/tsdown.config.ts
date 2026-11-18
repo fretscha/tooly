@@ -54,6 +54,7 @@ export default defineConfig({
                 version: d.version ?? 'unknown',
                 license: d.license,
                 licenseText: d.licenseText,
+                noticeText: d.noticeText,
               })),
               [
                 {
