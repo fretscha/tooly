@@ -8,6 +8,7 @@ import { dateTimeTool } from './tools/date-time/tool.ts';
 import { diffTool } from './tools/diff/tool.ts';
 import { dnsLookupTool } from './tools/dns-lookup/tool.ts';
 import { encryptTool } from './tools/encrypt/tool.ts';
+import { etaTool } from './tools/eta/tool.ts';
 import { fileBase64Tool } from './tools/file-base64/tool.ts';
 import { formatTool } from './tools/format/tool.ts';
 import { hashTool } from './tools/hash/tool.ts';
@@ -44,6 +45,7 @@ const tools: ToolDef[] = [
   diffTool,
   dnsLookupTool,
   encryptTool,
+  etaTool,
   fileBase64Tool,
   formatTool,
   hashTool,

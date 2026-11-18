@@ -13,6 +13,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   'date-time': () => import('@tooly/tools/tools/date-time').then((m) => m.dateTimeTool),
   diff: () => import('@tooly/tools/tools/diff').then((m) => m.diffTool),
   encrypt: () => import('@tooly/tools/tools/encrypt').then((m) => m.encryptTool),
+  eta: () => import('@tooly/tools/tools/eta').then((m) => m.etaTool),
   'file-base64': () => import('@tooly/tools/tools/file-base64').then((m) => m.fileBase64Tool),
   format: () => import('@tooly/tools/tools/format').then((m) => m.formatTool),
   hash: () => import('@tooly/tools/tools/hash').then((m) => m.hashTool),

@@ -1,5 +1,4 @@
-import { ToolError } from '../errors.ts';
-import { MAX_MS, MIN_MS, readInstant } from './instant.ts';
+import { MAX_MS, MIN_MS, invalidDateError, outOfRangeError, readInstant } from './instant.ts';
 
 export type DateFormat = 'iso' | 'unix-s' | 'unix-ms' | 'unix-us' | 'unix-ns' | 'rfc7231' | 'objectid' | 'excel';
 
@@ -17,10 +16,8 @@ export interface DateFormats {
 }
 
 const FIELD = 'value';
-const INVALID = 'The value is not a valid date.';
-const OUT_OF_RANGE = 'The date is outside the years 1 to 9999.';
-const invalid = () => new ToolError('invalid-date', INVALID, { field: FIELD });
-const outOfRange = () => new ToolError('out-of-range', OUT_OF_RANGE, { field: FIELD });
+const invalid = () => invalidDateError(FIELD);
+const outOfRange = () => outOfRangeError(FIELD);
 
 const DAY_MS = 86_400_000;
 const EXCEL_EPOCH_MS = -2_209_161_600_000; // 1899-12-30, the day Excel's serial 0 stands for

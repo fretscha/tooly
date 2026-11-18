@@ -225,6 +225,10 @@ host they report `webcrypto-unavailable`.
 - **Cron expression explainer:** the description is English only. An expression has five to seven fields (optional
   seconds in front, optional year at the end) or is a nickname such as `@daily`, and takes at most 200 characters. Any
   expression the library cannot read is reported with a fixed message that does not quote it.
+- **ETA calculator:** the items, the amount per span (at most 1e12 each) and the span (at most 1e6 units) must be above
+  zero; fractions are allowed. The duration is rounded up to a whole millisecond and written in English (`2d 3h 4m 5s`).
+  An end after the year 9999 is refused with `out-of-range` on `total`. The start is read as UTC unless it has an
+  offset, takes at most 64 characters, and is the current time when empty.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

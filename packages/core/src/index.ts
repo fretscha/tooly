@@ -75,3 +75,4 @@ export { REGEX_CHEAT_SHEET, type CheatEntry, type CheatSection } from './regex/c
 export { convertDate, type DateFormat, type DateFormats } from './time/datetime.ts';
 export { parseInstant } from './time/instant.ts';
 export { explainCron, type CronInput } from './cron/cron.ts';
+export { estimateEta, type EtaUnit } from './time/eta.ts';

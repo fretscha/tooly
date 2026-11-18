@@ -13,6 +13,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   'date-time': () => import('@tooly/tools/specs/date-time').then((m) => m.dateTimeSpec),
   diff: () => import('@tooly/tools/specs/diff').then((m) => m.diffSpec),
   encrypt: () => import('@tooly/tools/specs/encrypt').then((m) => m.encryptSpec),
+  eta: () => import('@tooly/tools/specs/eta').then((m) => m.etaSpec),
   'file-base64': () => import('@tooly/tools/specs/file-base64').then((m) => m.fileBase64Spec),
   format: () => import('@tooly/tools/specs/format').then((m) => m.formatSpec),
   hash: () => import('@tooly/tools/specs/hash').then((m) => m.hashSpec),

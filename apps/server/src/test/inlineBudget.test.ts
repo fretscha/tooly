@@ -50,6 +50,15 @@ const WORST_INPUT: Record<string, Row> = {
     name: longName,
     types: ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT', 'SOA', 'CAA', 'SRV', 'PTR'],
   }),
+  // The cost is the same for every accepted input (a few multiplications and one date). This one uses the largest span
+  // and the longest start spelling.
+  'eta/calculate': accepted({
+    total: 1e12,
+    amount: 1e12,
+    span: 1e6,
+    unit: 'days',
+    start: '0001-01-01 00:00:00.123456789-23:59',
+  }),
   'file-base64/encode': accepted({ data: FILE_BASE64, mime: 'application/octet-stream' }),
   'id/generate': accepted({
     kind: 'uuid-v5',

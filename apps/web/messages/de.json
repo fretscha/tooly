@@ -664,5 +664,20 @@
   "tool_cron_field_verbose": "Ausführliche Beschreibung",
   "tool_cron_field_use24h": "24-Stunden-Zeitangaben",
   "tool_cron_field_daysStartAtZero": "Wochentage zählen ab 0 (Sonntag = 0)",
-  "tool_cron_out_description": "Beschreibung"
+  "tool_cron_out_description": "Beschreibung",
+  "tool_eta_name": "ETA-Rechner",
+  "tool_eta_description": "Berechnet, wann eine Anzahl von Elementen fertig ist, wenn in einem Zeitraum eine bestimmte Anzahl erledigt wird.",
+  "tool_eta_mode_calculate": "Berechnen",
+  "tool_eta_field_total": "Zu erledigende Elemente",
+  "tool_eta_field_amount": "Erledigte Elemente pro Zeitraum",
+  "tool_eta_field_span": "Zeitraum",
+  "tool_eta_field_unit": "Einheit des Zeitraums",
+  "tool_eta_field_start": "Start (UTC, sofern kein Versatz angegeben ist; leer für jetzt)",
+  "tool_eta_option_unit_seconds": "Sekunden",
+  "tool_eta_option_unit_minutes": "Minuten",
+  "tool_eta_option_unit_hours": "Stunden",
+  "tool_eta_option_unit_days": "Tage",
+  "tool_eta_out_durationMs": "Dauer in Millisekunden",
+  "tool_eta_out_duration": "Dauer",
+  "tool_eta_out_end": "Fertig um (UTC)"
 }

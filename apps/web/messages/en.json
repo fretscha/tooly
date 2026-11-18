@@ -664,5 +664,20 @@
   "tool_cron_field_verbose": "Verbose description",
   "tool_cron_field_use24h": "24-hour times",
   "tool_cron_field_daysStartAtZero": "Weekdays count from 0 (Sunday = 0)",
-  "tool_cron_out_description": "Description"
+  "tool_cron_out_description": "Description",
+  "tool_eta_name": "ETA calculator",
+  "tool_eta_description": "Work out when a number of items is done, given how many are finished in a span of time.",
+  "tool_eta_mode_calculate": "Calculate",
+  "tool_eta_field_total": "Items to finish",
+  "tool_eta_field_amount": "Items finished per span",
+  "tool_eta_field_span": "Span",
+  "tool_eta_field_unit": "Unit of the span",
+  "tool_eta_field_start": "Start (UTC unless an offset is given; empty for now)",
+  "tool_eta_option_unit_seconds": "Seconds",
+  "tool_eta_option_unit_minutes": "Minutes",
+  "tool_eta_option_unit_hours": "Hours",
+  "tool_eta_option_unit_days": "Days",
+  "tool_eta_out_durationMs": "Duration in milliseconds",
+  "tool_eta_out_duration": "Duration",
+  "tool_eta_out_end": "Finished at (UTC)"
 }

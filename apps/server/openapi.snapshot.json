@@ -43,6 +43,10 @@
       "description": "Encrypt text with a passphrase (AES-256-GCM, key from PBKDF2) and decrypt it again. Also reads ciphertexts made by OpenSSL with aes-256-cbc and md5."
     },
     {
+      "name": "ETA calculator",
+      "description": "Work out when a number of items is done, given how many are finished in a span of time."
+    },
+    {
       "name": "File ↔ Base64",
       "description": "Encode a file as Base64 or a data URI, and turn Base64 or a data URI back into a file."
     },
@@ -2354,6 +2358,188 @@
           }
         },
         "x-secret": true
+      }
+    },
+    "/api/v1/eta/calculate": {
+      "post": {
+        "operationId": "eta_calculate",
+        "summary": "Calculate",
+        "description": "Work out when a number of items is done, given how many are finished in a span of time.",
+        "tags": [
+          "ETA calculator"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "total": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "amount": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000000000
+                  },
+                  "span": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1000000,
+                    "default": 1
+                  },
+                  "unit": {
+                    "enum": [
+                      "seconds",
+                      "minutes",
+                      "hours",
+                      "days"
+                    ],
+                    "type": "string",
+                    "default": "minutes"
+                  },
+                  "start": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "default": ""
+                  }
+                },
+                "required": [
+                  "total",
+                  "amount"
+                ]
+              },
+              "example": {
+                "total": 186,
+                "amount": 3,
+                "span": 5,
+                "unit": "minutes",
+                "start": "2026-11-18T08:00:00Z"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "durationMs": {
+                      "type": "number"
+                    },
+                    "duration": {
+                      "type": "string"
+                    },
+                    "end": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "durationMs",
+                    "duration",
+                    "end"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/file-base64/encode": {
