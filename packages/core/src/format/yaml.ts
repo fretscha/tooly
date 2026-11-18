@@ -143,8 +143,11 @@ function describeKey(key: Scalar | undefined): KeyInfo {
  * - keys that YAML keeps apart but that print the same (`1` and `"1"`) are valid YAML yet collide once keys
  *   become strings, so they are reported as unrepresentable (after the scan, so a real duplicate wins);
  * - an integer written `-0` is read as the bigint 0n, so the sign is restored on the node.
+ *
+ * An unrepresentable key is returned, not thrown: the caller still builds the value first, so an unresolved
+ * alias elsewhere in the document is reported as the syntax error it is.
  */
-function inspectDocument(doc: Document, text: string): Diagnostic | undefined {
+function inspectDocument(doc: Document, text: string): Diagnostic | ToolError | undefined {
   let found: Diagnostic | undefined;
   let collision: ToolError | undefined;
   visit(doc, (_key, node) => {
@@ -173,7 +176,8 @@ function inspectDocument(doc: Document, text: string): Diagnostic | undefined {
         }
         if (isCollection(key)) {
           // Not a syntax problem: the document is valid YAML that string-keyed JSON cannot express.
-          throw new ToolError('unrepresentable-value', 'Collections cannot be used as mapping keys.');
+          collision = new ToolError('unrepresentable-value', 'Collections cannot be used as mapping keys.');
+          return visit.BREAK;
         }
         if (isNode(key) && !isScalar(key)) {
           continue;
@@ -207,10 +211,7 @@ function inspectDocument(doc: Document, text: string): Diagnostic | undefined {
   if (found) {
     return found;
   }
-  if (collision) {
-    throw collision;
-  }
-  return undefined;
+  return collision;
 }
 
 /** mapAsMap keeps source order; keys are then reduced to the strings JSON needs (null becomes ""). */
@@ -474,10 +475,13 @@ export function readYaml(text: string, rejectNonFinite: boolean): YamlRead {
   }
   try {
     const unsupported = inspectDocument(doc, text);
-    if (unsupported) {
+    if (unsupported && !(unsupported instanceof ToolError)) {
       return { errors: [unsupported] };
     }
     const raw: unknown = doc.toJS({ maxAliasCount: PARSE_OPTIONS.maxAliasCount, mapAsMap: true });
+    if (unsupported) {
+      throw unsupported;
+    }
     // Four times the input is generous for any document without aliases, which can only shrink on parsing.
     inspectTree(raw, rejectNonFinite, Math.max(text.length * 4, MIN_EXPANDED_BUDGET), MAX_YAML_NODES);
     return { value: withStringKeys(raw), errors: [] };

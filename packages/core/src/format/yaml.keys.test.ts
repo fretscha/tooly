@@ -257,6 +257,22 @@ describe('duplicate YAML keys match the library check', () => {
   });
 });
 
+describe('an unresolved alias next to keys JSON cannot hold', () => {
+  it.each(['*y : 1\n&x [1]: 2\n', '? 1\n: *y\n? "1"\n: 1\n', '1: *y\n"1": 2\n'])(
+    '%j has an unresolved alias',
+    (text) => {
+      const result = validateFormat('yaml', text);
+      expect(result.valid).toBe(false);
+      expect(result.errors[0]?.message).toMatch(/^Unresolved alias/);
+    },
+  );
+
+  it('the same documents with the anchor defined stay as they were', () => {
+    // A collection key or a 1/"1" collision is valid YAML that JSON cannot hold: valid, and refused only by convert.
+    expect(validateFormat('yaml', '&y a: 0\n[1]: *y\n').valid).toBe(true);
+  });
+});
+
 describe('duplicate-key bookkeeping', () => {
   const documentWith = (codes: string[]): Document =>
     ({ errors: codes.map((code) => ({ code })) }) as unknown as Document;
