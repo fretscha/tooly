@@ -123,7 +123,10 @@ describe('Regex test view', () => {
     await fill('()'.repeat(500), 'a'.repeat(1_000));
     const table = await screen.findByRole('table', { name: 'Match list' });
     expect(await screen.findByText(/more matches are not shown/)).toBeTruthy();
-    expect(table.querySelectorAll('li').length).toBeLessThanOrEqual(2_000);
+    // 500 groups per match: four matches fill the 2,000 cells, and 996 of the 1,000 are left out.
+    expect(table.querySelectorAll('li')).toHaveLength(2_000);
+    expect(screen.getByText('996 more matches are not shown in the list.')).toBeTruthy();
+    expect(screen.queryByText(/too long to show in full/)).toBeNull();
   });
 
   it('shows the whole match table, without the note, when it is short', async () => {

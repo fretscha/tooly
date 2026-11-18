@@ -18,8 +18,8 @@ export interface TableMatch {
 
 export interface MatchTable {
   rows: TableMatch[];
-  /** Whether any value was shortened or any match left out. */
-  cut: boolean;
+  /** Whether any value was shortened. */
+  shortened: boolean;
   /** Matches after the last row, which the table does not show. */
   omitted: number;
 }
@@ -39,14 +39,14 @@ function prefix(text: string, limit: number): string {
 
 export function matchTable(matches: readonly TableMatch[]): MatchTable {
   let remaining = TABLE_BUDGET;
-  let cut = false;
+  let shortened = false;
   const show = (value: string): string => {
     const limit = Math.min(VALUE_LIMIT, remaining);
     if (value.length <= limit) {
       remaining -= value.length;
       return value;
     }
-    cut = true;
+    shortened = true;
     const shown = prefix(value, limit);
     remaining -= shown.length;
     return `${shown}…`;
@@ -57,11 +57,9 @@ export function matchTable(matches: readonly TableMatch[]): MatchTable {
   const rows: TableMatch[] = [];
   for (const match of matches) {
     const cost = match.groups.length + match.named.length;
-    // The first row always shows, so a pattern with very many groups still lists its first match.
-    if (remaining <= 0 || (rows.length > 0 && cost > cells)) {
-      cut = true;
-      break;
-    }
+    // No exception for the first row: the pattern is at most 1,000 characters and a group takes two, so a match has at
+    // most 500 cells, which always fit (see the test).
+    if (remaining <= 0 || cost > cells) break;
     cells -= cost;
     rows.push({
       index: match.index,
@@ -70,5 +68,5 @@ export function matchTable(matches: readonly TableMatch[]): MatchTable {
       named: match.named.map(({ name, value }) => ({ name, value: showNullable(value) })),
     });
   }
-  return { rows, cut, omitted: matches.length - rows.length };
+  return { rows, shortened, omitted: matches.length - rows.length };
 }

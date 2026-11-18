@@ -8,12 +8,12 @@ const shownLength = (rows: TableMatch[]): number =>
 describe('matchTable', () => {
   it('passes short values through unchanged and reports nothing cut', () => {
     const matches = [match('ab', ['a', null]), { ...match('c'), named: [{ name: 'x', value: 'c' }] }];
-    expect(matchTable(matches)).toEqual({ rows: matches, cut: false, omitted: 0 });
+    expect(matchTable(matches)).toEqual({ rows: matches, shortened: false, omitted: 0 });
   });
 
   it('cuts a long value to the limit with an ellipsis', () => {
-    const { rows, cut } = matchTable([match('m', ['g'.repeat(VALUE_LIMIT + 1)])]);
-    expect(cut).toBe(true);
+    const { rows, shortened } = matchTable([match('m', ['g'.repeat(VALUE_LIMIT + 1)])]);
+    expect(shortened).toBe(true);
     expect(rows[0]?.groups[0]).toBe(`${'g'.repeat(VALUE_LIMIT)}…`);
   });
 
@@ -25,8 +25,9 @@ describe('matchTable', () => {
 
   it('stops at the table budget and says so', () => {
     const matches = Array.from({ length: 1_000 }, () => match('x'.repeat(10_000), ['y'.repeat(10_000)]));
-    const { rows, cut } = matchTable(matches);
-    expect(cut).toBe(true);
+    const { rows, shortened, omitted } = matchTable(matches);
+    expect(shortened).toBe(true);
+    expect(omitted).toBe(matches.length - rows.length);
     expect(rows.length).toBeLessThan(matches.length);
     expect(shownLength(rows)).toBeLessThanOrEqual(TABLE_BUDGET + 2 * rows.length);
   });
@@ -34,8 +35,9 @@ describe('matchTable', () => {
   it('shows at most the cell budget of group cells and counts the matches left out', () => {
     const empty = { index: 0, text: '', groups: Array.from({ length: 500 }, () => ''), named: [] };
     const matches = Array.from({ length: 1_000 }, () => empty);
-    const { rows, cut, omitted } = matchTable(matches);
-    expect(cut).toBe(true);
+    const { rows, shortened, omitted } = matchTable(matches);
+    // Empty groups lose nothing, so no note about shortened values may show.
+    expect(shortened).toBe(false);
     expect(rows).toHaveLength(CELL_BUDGET / 500);
     expect(omitted).toBe(1_000 - rows.length);
   });
@@ -54,5 +56,12 @@ describe('matchTable', () => {
 
   it('reports no omitted matches when everything fits', () => {
     expect(matchTable([match('a', ['b'])]).omitted).toBe(0);
+  });
+
+  it('never needs to cut the cells of one match: the longest pattern has fewer groups than the budget', () => {
+    // The schema allows 1,000 pattern characters and the shortest group, `()`, takes two.
+    const groups = new RegExp('()'.repeat(500)).exec('')?.length ?? 0;
+    expect(groups - 1).toBe(500);
+    expect(groups - 1).toBeLessThan(CELL_BUDGET);
   });
 });

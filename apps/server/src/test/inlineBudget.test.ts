@@ -6,8 +6,10 @@ import { buildApp } from './helpers.ts';
 
 // A mode without `heavy` runs on the server's event loop, where the call time limit cannot interrupt it: while it
 // runs, every other request (and /healthz) waits. Each such mode is listed here with the costliest input its schema
-// accepts and the status that input must get, so a new inline mode cannot ship without someone timing its worst case. A mode that misses the budget
-// belongs in the pool (`heavy: true`) or needs tighter input bounds.
+// accepts and the status that input must get, so a new inline mode cannot ship without someone timing its worst
+// case. A mode that misses the budget belongs in the pool (`heavy: true`) or needs tighter input bounds.
+// The 1 s is the limit this server promises for uninterruptible main-thread work, not a regression check on speed;
+// that is why the ten-times-the-measured-value rule for wall-clock assertions does not apply here.
 const BUDGET_MS = 1_000;
 
 // The default MAX_BODY_BYTES is 1 MiB; leave room for the rest of the JSON body.
