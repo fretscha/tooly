@@ -23,6 +23,10 @@
       "description": "Encode and decode text as Base64, Base64URL, URL, HTML entities, binary, Unicode escapes or NATO alphabet."
     },
     {
+      "name": "Cron expression explainer",
+      "description": "Explain a cron expression in plain English."
+    },
+    {
       "name": "Date and time converter",
       "description": "Convert a date between ISO 8601, Unix timestamps, HTTP dates, MongoDB ObjectId timestamps and Excel serial dates."
     },
@@ -996,6 +1000,163 @@
                   },
                   "required": [
                     "text"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/cron/explain": {
+      "post": {
+        "operationId": "cron_explain",
+        "summary": "Explain",
+        "description": "Explain a cron expression in plain English.",
+        "tags": [
+          "Cron expression explainer"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expression": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "verbose": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "use24h": {
+                    "type": "boolean",
+                    "default": true
+                  },
+                  "daysStartAtZero": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                },
+                "required": [
+                  "expression"
+                ]
+              },
+              "example": {
+                "expression": "*/5 * * * *",
+                "verbose": false,
+                "use24h": true,
+                "daysStartAtZero": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "description": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "description"
                   ]
                 }
               }

@@ -21,6 +21,9 @@ const b64url = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('
 const BIG_TOKEN = `${b64url({ alg: 'HS256', typ: 'JWT' })}.${b64url({ data: 'x'.repeat(12_000) })}.${'s'.repeat(43)}`;
 // BIP-39's all-zero 256-bit test vector.
 const MNEMONIC_24 = `${'abandon '.repeat(23)}art`;
+const ints = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i).join(',');
+// A list in each of the five fields, within the 200 characters the schema allows.
+const CRON_LISTS = [ints(0, 14), ints(0, 23), ints(1, 20), ints(1, 12), ints(0, 6)].join(' ');
 const longName = `${'a'.repeat(62)}.`.repeat(4).slice(0, 253);
 
 // A resolver that answers at once with many long records for every type: the mode's own work is what is timed.
@@ -39,6 +42,8 @@ const WORST_INPUT: Record<string, Row> = {
   'bip39/generate': accepted({ words: 24, language: 'japanese' }),
   'bip39/from-entropy': accepted({ entropy: 'f'.repeat(64), language: 'japanese' }),
   'bip39/to-entropy': accepted({ mnemonic: MNEMONIC_24, language: 'english' }),
+  // Long lists in every field are the costliest accepted shape (about 0.1 ms measured, far below the 100 ms limit for inline modes).
+  'cron/explain': accepted({ expression: CRON_LISTS, verbose: true, use24h: false, daysStartAtZero: true }),
   // The 64-character limit cannot be reached by a valid value; this is the longest spelling with a full fraction.
   'date-time/convert': accepted({ value: '-1795005296.123456789', from: 'unix-s' }),
   'dns-lookup/lookup': accepted({

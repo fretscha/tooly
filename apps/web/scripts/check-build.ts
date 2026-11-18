@@ -139,6 +139,7 @@ const LIBRARIES: Record<string, string> = {
   '@sindresorhus/slugify': ' unicorn ',
   figlet: 'Invalid font file: missing header',
   'lorem-ipsum': 'Minimum number of sentences per paragraph',
+  cronstrue: 'Expression contains invalid values',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

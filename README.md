@@ -222,6 +222,9 @@ host they report `webcrypto-unavailable`.
   seconds; pick the unit to override it. Excel serial dates are never guessed, are accepted from 61 (1900-03-01) and the
   result is empty (`null`) before that date, where Excel's calendar is wrong. The ObjectId timestamp is empty before
   1970 and after 2106-02-07T06:28:15Z.
+- **Cron expression explainer:** the description is English only. An expression has five to seven fields (optional
+  seconds in front, optional year at the end) or is a nickname such as `@daily`, and takes at most 200 characters. Any
+  expression the library cannot read is reported with a fixed message that does not quote it.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

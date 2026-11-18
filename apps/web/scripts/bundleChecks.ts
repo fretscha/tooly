@@ -55,6 +55,9 @@ export const NEVER_SHIPPED: Readonly<Record<string, string>> = {
   // and prints the increment constant 0x6d2b79f5 as a decimal, so both are looked for.
   mulberry32: 'mulberry32',
   'mulberry32 increment': '1831565813',
+  // cronstrue's German locale (bundleChecks.test.ts checks it against the installed file). The default entry is English
+  // only; the `cronstrue/i18n` entry would bundle all 40 or so locales, and one word of a locale stands for them all.
+  'cronstrue locales': 'Jede Minute zwischen %s und %s',
 };
 
 /**

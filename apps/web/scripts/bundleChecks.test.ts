@@ -121,6 +121,15 @@ describe('NEVER_SHIPPED markers', () => {
     expect(source).toContain(NEVER_SHIPPED['commander']);
   });
 
+  it('the cronstrue locale marker is in the German locale file, and not in the English default entry', () => {
+    const root = realpathSync(
+      join(import.meta.dirname, '..', '..', '..', 'packages', 'core', 'node_modules', 'cronstrue'),
+    );
+    expect(NEVER_SHIPPED['cronstrue locales']).toBeDefined();
+    expect(readFileSync(join(root, 'locales', 'de.js'), 'utf8')).toContain(NEVER_SHIPPED['cronstrue locales']);
+    expect(readFileSync(join(root, 'dist', 'cronstrue.js'), 'utf8')).not.toContain(NEVER_SHIPPED['cronstrue locales']);
+  });
+
   it('the test-only generator markers are in the generator itself, so a rewrite cannot silence the check', () => {
     // 0x6d2b79f5 is mulberry32's increment; a minifier prints it as a decimal literal and drops the function name.
     const source = readFileSync(

@@ -656,5 +656,13 @@
   "tool_date_time_out_unixSeconds": "Unix-Sekunden",
   "tool_date_time_out_unixMs": "Unix-Millisekunden",
   "tool_date_time_out_objectId": "MongoDB-ObjectId",
-  "tool_date_time_out_excel": "Excel-Seriennummer (ab 1. März 1900)"
+  "tool_date_time_out_excel": "Excel-Seriennummer (ab 1. März 1900)",
+  "tool_cron_name": "Cron-Ausdruck erklären",
+  "tool_cron_description": "Erklärt einen Cron-Ausdruck in verständlichem Englisch.",
+  "tool_cron_mode_explain": "Erklären",
+  "tool_cron_field_expression": "Cron-Ausdruck (5 bis 7 Felder oder ein Kürzel wie @daily)",
+  "tool_cron_field_verbose": "Ausführliche Beschreibung",
+  "tool_cron_field_use24h": "24-Stunden-Zeitangaben",
+  "tool_cron_field_daysStartAtZero": "Wochentage zählen ab 0 (Sonntag = 0)",
+  "tool_cron_out_description": "Beschreibung"
 }

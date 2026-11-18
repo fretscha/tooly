@@ -656,5 +656,13 @@
   "tool_date_time_out_unixSeconds": "Unix seconds",
   "tool_date_time_out_unixMs": "Unix milliseconds",
   "tool_date_time_out_objectId": "MongoDB ObjectId",
-  "tool_date_time_out_excel": "Excel serial date (from 1900-03-01)"
+  "tool_date_time_out_excel": "Excel serial date (from 1900-03-01)",
+  "tool_cron_name": "Cron expression explainer",
+  "tool_cron_description": "Explain a cron expression in plain English.",
+  "tool_cron_mode_explain": "Explain",
+  "tool_cron_field_expression": "Cron expression (5 to 7 fields, or a nickname such as @daily)",
+  "tool_cron_field_verbose": "Verbose description",
+  "tool_cron_field_use24h": "24-hour times",
+  "tool_cron_field_daysStartAtZero": "Weekdays count from 0 (Sunday = 0)",
+  "tool_cron_out_description": "Description"
 }

@@ -3,6 +3,7 @@ import { createRegistry } from './registry.ts';
 import { asciiArtTool } from './tools/ascii-art/tool.ts';
 import { bip39Tool } from './tools/bip39/tool.ts';
 import { codecTool } from './tools/codec/tool.ts';
+import { cronTool } from './tools/cron/tool.ts';
 import { dateTimeTool } from './tools/date-time/tool.ts';
 import { diffTool } from './tools/diff/tool.ts';
 import { dnsLookupTool } from './tools/dns-lookup/tool.ts';
@@ -38,6 +39,7 @@ const tools: ToolDef[] = [
   asciiArtTool,
   bip39Tool,
   codecTool,
+  cronTool,
   dateTimeTool,
   diffTool,
   dnsLookupTool,
