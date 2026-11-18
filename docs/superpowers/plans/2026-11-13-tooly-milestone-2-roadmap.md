@@ -15,7 +15,7 @@ own plan file, written when the batch before it is merged.
 | 2A | `2026-11-13-tooly-milestone-2a-foundations-data-encode.md` | Milestone 1 carry-overs, the generic form UI, Data formats, Encode | done |
 | 2B | `2026-11-14-tooly-milestone-2b-crypto.md` | Crypto | done |
 | 2C | `2026-11-16-tooly-milestone-2c-network-text.md` | Network, Text, two items parked in 2B | done |
-| 2D | (to write) | Time, Numbers, Validate | — |
+| 2D | `2026-11-18-tooly-milestone-2d-time-numbers-validate.md` | Time, Numbers, Validate, clean-up parked in 2C (the PDF signature checker gets its own plan) | planned |
 | 2E | (to write) | Web, DevOps, parity close-out | — |
 
 ## Rules for the whole milestone
