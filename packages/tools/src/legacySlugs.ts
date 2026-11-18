@@ -98,7 +98,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'chronometer',
   'color-converter',
   'crontab-generator',
-  'date-converter',
   'device-information',
   'docker-run-to-docker-compose-converter',
   'email-normalizer',

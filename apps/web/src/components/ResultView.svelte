@@ -33,7 +33,8 @@
     Array.isArray(item) && item.length > 0 && item.every((row) => isRecord(row) && Object.values(row).every(isScalar));
 
   const columns = (rows: FlatRow[]): string[] => [...new Set(rows.flatMap((row) => Object.keys(row)))];
-  const text = (item: Scalar | undefined): string => (item === undefined ? '' : String(item));
+  // A null field (a value the tool has no answer for) reads as a dash, not as the word "null".
+  const text = (item: Scalar | undefined): string => (item === undefined ? '' : item === null ? '—' : String(item));
 
   // An undefined field (an optional output the tool left out) has nothing to show.
   const entries = $derived(isRecord(value) ? Object.entries(value).filter(([, item]) => item !== undefined) : []);

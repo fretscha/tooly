@@ -9,6 +9,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   'ascii-art': () => import('@tooly/tools/specs/ascii-art').then((m) => m.asciiArtSpec),
   bip39: () => import('@tooly/tools/specs/bip39').then((m) => m.bip39Spec),
   codec: () => import('@tooly/tools/specs/codec').then((m) => m.codecSpec),
+  'date-time': () => import('@tooly/tools/specs/date-time').then((m) => m.dateTimeSpec),
   diff: () => import('@tooly/tools/specs/diff').then((m) => m.diffSpec),
   encrypt: () => import('@tooly/tools/specs/encrypt').then((m) => m.encryptSpec),
   'file-base64': () => import('@tooly/tools/specs/file-base64').then((m) => m.fileBase64Spec),

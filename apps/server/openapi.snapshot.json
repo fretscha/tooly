@@ -23,6 +23,10 @@
       "description": "Encode and decode text as Base64, Base64URL, URL, HTML entities, binary, Unicode escapes or NATO alphabet."
     },
     {
+      "name": "Date and time converter",
+      "description": "Convert a date between ISO 8601, Unix timestamps, HTTP dates, MongoDB ObjectId timestamps and Excel serial dates."
+    },
+    {
       "name": "Diff",
       "description": "Compare two texts by line, word or character, or compare two JSON documents by structure. Large integers keep every digit and key order does not matter."
     },
@@ -992,6 +996,209 @@
                   },
                   "required": [
                     "text"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/date-time/convert": {
+      "post": {
+        "operationId": "date-time_convert",
+        "summary": "Convert",
+        "description": "Convert a date between ISO 8601, Unix timestamps, HTTP dates, MongoDB ObjectId timestamps and Excel serial dates.",
+        "tags": [
+          "Date and time converter"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "value": {
+                    "type": "string",
+                    "maxLength": 64,
+                    "default": ""
+                  },
+                  "from": {
+                    "enum": [
+                      "auto",
+                      "iso",
+                      "unix-s",
+                      "unix-ms",
+                      "unix-us",
+                      "unix-ns",
+                      "rfc7231",
+                      "objectid",
+                      "excel"
+                    ],
+                    "type": "string",
+                    "default": "auto"
+                  }
+                },
+                "required": []
+              },
+              "example": {
+                "value": "2026-11-18T12:34:56.789Z",
+                "from": "auto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "detected": {
+                      "enum": [
+                        "iso",
+                        "unix-s",
+                        "unix-ms",
+                        "unix-us",
+                        "unix-ns",
+                        "rfc7231",
+                        "objectid",
+                        "excel",
+                        "now"
+                      ],
+                      "type": "string"
+                    },
+                    "iso": {
+                      "type": "string"
+                    },
+                    "iso9075": {
+                      "type": "string"
+                    },
+                    "rfc7231": {
+                      "type": "string"
+                    },
+                    "unixSeconds": {
+                      "type": "number"
+                    },
+                    "unixMs": {
+                      "type": "number"
+                    },
+                    "objectId": {
+                      "type": "string"
+                    },
+                    "excel": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detected",
+                    "iso",
+                    "iso9075",
+                    "rfc7231",
+                    "unixSeconds",
+                    "unixMs",
+                    "objectId",
+                    "excel"
                   ]
                 }
               }

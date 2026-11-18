@@ -214,6 +214,14 @@ host they report `webcrypto-unavailable`.
   without end is not detected, the browser stops its worker after 5 seconds, and the server's worker pool terminates
   the thread. The CLI applies no time limit to a pattern or to ASCII art: it runs them in your own process, which you
   can interrupt (Ctrl-C). An invalid pattern is reported with a fixed message that does not quote it.
+- **Date and time converter:** UTC only: a value without an offset is read as UTC, and every result is UTC. Years 1 to
+  9999 only (`out-of-range` outside 0001-01-01T00:00:00Z to 9999-12-31T23:59:59.999Z). Digits below a millisecond are
+  dropped, not rounded (toward the past for negative values), so nanosecond timestamps do not round-trip. The value
+  takes at most 64 characters. `auto` tells Unix units apart by digit count (up to 11 digits seconds, 12 to 14
+  milliseconds, 15 to 17 microseconds, 18 to 20 nanoseconds), so a timestamp near 1970 in milliseconds is read as
+  seconds; pick the unit to override it. Excel serial dates are never guessed, are accepted from 61 (1900-03-01) and the
+  result is empty (`null`) before that date, where Excel's calendar is wrong. The ObjectId timestamp is empty before
+  1970 and after 2106-02-07T06:28:15Z.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

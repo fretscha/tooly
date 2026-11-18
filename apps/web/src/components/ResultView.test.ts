@@ -17,7 +17,7 @@ describe('ResultView', () => {
     const terms = [...(list?.querySelectorAll('dt') ?? [])].map((dt) => dt.textContent);
     const values = [...(list?.querySelectorAll('dd') ?? [])].map((dd) => dd.querySelector('span')?.textContent);
     expect(terms).toEqual(['Valid', 'Length', 'note']);
-    expect(values).toEqual(['true', '42', 'null']);
+    expect(values).toEqual(['true', '42', '—']);
   });
 
   it('leaves out fields whose value is undefined instead of failing', () => {

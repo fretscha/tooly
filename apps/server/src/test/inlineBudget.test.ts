@@ -39,6 +39,8 @@ const WORST_INPUT: Record<string, Row> = {
   'bip39/generate': accepted({ words: 24, language: 'japanese' }),
   'bip39/from-entropy': accepted({ entropy: 'f'.repeat(64), language: 'japanese' }),
   'bip39/to-entropy': accepted({ mnemonic: MNEMONIC_24, language: 'english' }),
+  // The 64-character limit cannot be reached by a valid value; this is the longest spelling with a full fraction.
+  'date-time/convert': accepted({ value: '-1795005296.123456789', from: 'unix-s' }),
   'dns-lookup/lookup': accepted({
     name: longName,
     types: ['A', 'AAAA', 'CNAME', 'MX', 'NS', 'TXT', 'SOA', 'CAA', 'SRV', 'PTR'],
