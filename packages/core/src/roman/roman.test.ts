@@ -34,7 +34,25 @@ describe('fromRoman', () => {
   });
 
   it('accepts only the one canonical spelling', () => {
-    for (const text of ['', 'IIII', 'IM', 'VX', 'MMMM', 'ABC', 'I I', 'XIIX', 'VV', 'IC', 'XM', 'VIIII', 'IVI', 'N']) {
+    for (const text of [
+      '',
+      'IIII',
+      'IM',
+      'VX',
+      'MMMM',
+      'ABC',
+      'I I',
+      'XIIX',
+      'VV',
+      'IC',
+      'XM',
+      'VIIII',
+      'IVI',
+      'N',
+      '\u0131',
+      'ſ',
+      'ß',
+    ]) {
       expect(() => fromRoman(text)).toThrow(expect.objectContaining({ code: 'invalid-roman', field: 'roman' }));
     }
   });

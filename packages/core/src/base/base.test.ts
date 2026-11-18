@@ -64,6 +64,10 @@ describe('convertBase', () => {
       ['--1', 10],
       ['A', 10],
       ['٣', 10],
+      ['\u212A', 36],
+      ['\u017F', 36],
+      ['ß', 36],
+      ['\u0130', 36],
     ] as const) {
       expect(() => b(value, from)).toThrow(expect.objectContaining({ code: 'invalid-digit', field: 'value' }));
     }

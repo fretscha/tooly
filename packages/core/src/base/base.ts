@@ -9,7 +9,10 @@ const invalidDigit = () =>
   new ToolError('invalid-digit', 'The value has a character that is not a digit of its base.', { field: 'value' });
 
 function digitValue(character: string, base: number): number {
-  const index = ALPHABET.indexOf(base > MAX_CASE_INSENSITIVE_BASE ? character : character.toLowerCase());
+  // ASCII only: toLowerCase would also turn the Kelvin sign (U+212A) into a `k`.
+  const index = ALPHABET.indexOf(
+    base > MAX_CASE_INSENSITIVE_BASE ? character : character.replace(/[A-Z]/, (letter) => letter.toLowerCase()),
+  );
   if (index < 0 || index >= base) throw invalidDigit();
   return index;
 }

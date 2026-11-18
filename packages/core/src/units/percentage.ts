@@ -1,5 +1,5 @@
 import { ToolError } from '../errors.ts';
-import { divide, exact, fraction, multiply, roundToSix, subtract } from './decimal.ts';
+import { divide, exact, fraction, multiply, roundToSix, subtract } from '../decimal.ts';
 
 const HUNDRED = fraction(100n);
 
@@ -12,16 +12,25 @@ export function percentage(input: { operation: 'of' | 'ratio' | 'change'; a: num
   const b = exact(input.b);
   switch (input.operation) {
     case 'of':
+      // Both factors are at most 1e15, so this cannot overflow.
       return roundToSix(divide(multiply(a, b), HUNDRED));
     case 'ratio':
       if (b.numerator === 0n)
         throw new ToolError('division-by-zero', 'The second number must not be zero.', { field: 'b' });
-      return roundToSix(multiply(divide(a, b), HUNDRED));
+      return finite(roundToSix(multiply(divide(a, b), HUNDRED)), 'b');
     case 'change': {
       if (a.numerator === 0n)
         throw new ToolError('division-by-zero', 'The first number must not be zero.', { field: 'a' });
       const size = fraction(a.numerator < 0n ? -a.numerator : a.numerator, a.denominator);
-      return roundToSix(multiply(divide(subtract(b, a), size), HUNDRED));
+      return finite(roundToSix(multiply(divide(subtract(b, a), size), HUNDRED)), 'a');
     }
   }
+}
+
+/** A tiny divisor (5e-324) makes the quotient overflow a double, and the API would turn Infinity into null. */
+function finite(value: number, divisor: 'a' | 'b'): number {
+  if (!Number.isFinite(value)) {
+    throw new ToolError('out-of-range', 'The result is too large to be a number.', { field: divisor });
+  }
+  return value;
 }

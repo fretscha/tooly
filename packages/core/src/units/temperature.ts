@@ -1,5 +1,5 @@
 import { ToolError } from '../errors.ts';
-import { add, exact, fraction, isNegative, multiply, roundToSix, subtract, type Fraction } from './decimal.ts';
+import { add, exact, fraction, isNegative, multiply, roundToSix, subtract, type Fraction } from '../decimal.ts';
 
 export const TEMPERATURE_SCALES = [
   'kelvin',

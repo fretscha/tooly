@@ -54,4 +54,14 @@ describe('percentage', () => {
     expect(percentage({ operation: 'of', a: 1e15, b: 1e15 })).toBe(1e28);
     expect(percentage({ operation: 'ratio', a: 1e-6, b: 1e15 })).toBe(0);
   });
+
+  it('refuses a result too large for a number, on the divisor field', () => {
+    const outOfRange = (field: string) => expect.objectContaining({ code: 'out-of-range', field }) as unknown;
+    expect(() => percentage({ operation: 'ratio', a: 1e15, b: 5e-324 })).toThrow(outOfRange('b'));
+    expect(() => percentage({ operation: 'change', a: -5e-324, b: 1e15 })).toThrow(outOfRange('a'));
+    expect(() => percentage({ operation: 'change', a: 1e-300, b: -1e15 })).toThrow(outOfRange('a'));
+    expect(() => percentage({ operation: 'ratio', a: 1e15, b: 5e-324 })).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining('e-324') as unknown }),
+    );
+  });
 });

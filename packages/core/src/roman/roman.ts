@@ -36,7 +36,8 @@ export function toRoman(value: number): string {
 
 /** The value of a numeral, if and only if the text is exactly the spelling `toRoman` gives for it. */
 export function fromRoman(text: string): number {
-  const canonical = text.trim().toUpperCase();
+  // ASCII only: toUpperCase would also turn the dotless i (U+0131) into an `I`.
+  const canonical = text.trim().replace(/[a-z]/g, (letter) => letter.toUpperCase());
   const invalid = () =>
     new ToolError('invalid-roman', 'The text is not a Roman numeral from I to MMMCMXCIX.', { field: 'roman' });
   if (!LETTERS.test(canonical)) throw invalid();

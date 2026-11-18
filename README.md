@@ -232,7 +232,8 @@ host they report `webcrypto-unavailable`.
 - **Units:** a temperature is at most 1e12 in either direction, a percentage number at most 1e15. Every result is rounded
   to six decimals, a half away from zero, and calculated on the decimals as typed, not on binary floats. A temperature
   below absolute zero is refused with `below-absolute-zero`, a `ratio` with a second number of zero and a `change` with
-  a first number of zero with `division-by-zero`. A change is measured against the size of the first number.
+  a first number of zero with `division-by-zero`. A ratio or change too large for a number (a divisor near 5e-324)
+  is refused with `out-of-range`. A change is measured against the size of the first number.
 - **Base converter:** the value is an integer of at most 1,000 characters (with its minus sign), written in a base from
   2 to 64. Up to base 36 the digits are `0-9a-z`, read in either case; above it the alphabet is `0-9a-zA-Z+/` and is
   case-sensitive. There is no fraction, no `0x` prefix and no separator. The upper-case option applies to results of

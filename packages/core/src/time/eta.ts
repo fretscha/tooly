@@ -1,3 +1,4 @@
+import { exact } from '../decimal.ts';
 import { MAX_MS, outOfRangeError, parseInstant } from './instant.ts';
 
 export type EtaUnit = 'seconds' | 'minutes' | 'hours' | 'days';
@@ -7,30 +8,17 @@ const DAY_MS = UNIT_MS.days;
 const HOUR_MS = UNIT_MS.hours;
 const MINUTE_MS = UNIT_MS.minutes;
 
-const DECIMAL = /^(\d+)(?:\.(\d+))?(?:e([+-]?\d+))?$/;
-
-/** A positive finite number as the decimal its shortest spelling names: `digits * 10 ** exponent`. */
-function toDecimal(value: number): { digits: bigint; exponent: number } {
-  const match = DECIMAL.exec(String(value));
-  if (match === null) throw new RangeError('not a positive finite number');
-  const [, whole = '', fraction = '', exponent = '0'] = match;
-  return { digits: BigInt(whole + fraction), exponent: Number(exponent) - fraction.length };
-}
-
 /**
  * `ceil(total * span * unitMs / amount)` computed on the decimals the caller typed. In binary floating point 0.27
  * minutes is a hair above 16200 ms and a ceil would add a whole millisecond; epsilon tricks would instead round a
  * truly fractional result down for large values. The exact result of the decimals has neither problem.
  */
 function ceilDuration(total: number, span: number, unitMs: number, amount: number): bigint {
-  const t = toDecimal(total);
-  const s = toDecimal(span);
-  const a = toDecimal(amount);
-  let numerator = t.digits * s.digits * BigInt(unitMs);
-  let denominator = a.digits;
-  const exponent = t.exponent + s.exponent - a.exponent;
-  if (exponent >= 0) numerator *= 10n ** BigInt(exponent);
-  else denominator *= 10n ** BigInt(-exponent);
+  const t = exact(total);
+  const s = exact(span);
+  const a = exact(amount);
+  const numerator = t.numerator * s.numerator * BigInt(unitMs) * a.denominator;
+  const denominator = t.denominator * s.denominator * a.numerator;
   return (numerator + denominator - 1n) / denominator;
 }
 
