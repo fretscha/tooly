@@ -679,5 +679,17 @@
   "tool_eta_option_unit_days": "Tage",
   "tool_eta_out_durationMs": "Dauer in Millisekunden",
   "tool_eta_out_duration": "Dauer",
-  "tool_eta_out_end": "Fertig um (UTC)"
+  "tool_eta_out_end": "Fertig um (UTC)",
+  "tool_stopwatch_name": "Stoppuhr",
+  "tool_stopwatch_description": "Misst verstrichene Zeit mit Start, Stopp, Runde und Zurücksetzen.",
+  "tool_stopwatch_mode_run": "Stoppuhr",
+  "tool_stopwatch_timer": "Verstrichene Zeit",
+  "tool_stopwatch_start": "Start",
+  "tool_stopwatch_stop": "Stopp",
+  "tool_stopwatch_lap": "Runde",
+  "tool_stopwatch_reset": "Zurücksetzen",
+  "tool_stopwatch_laps": "Runden",
+  "tool_stopwatch_col_lap": "Runde",
+  "tool_stopwatch_col_lap_time": "Rundenzeit",
+  "tool_stopwatch_col_total": "Gesamt"
 }

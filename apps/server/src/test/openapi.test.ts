@@ -35,13 +35,23 @@ describe('buildOpenApi', () => {
     expect(doc).not.toHaveProperty('servers');
   });
 
+  it('leaves out the modes that exist only in the web app', () => {
+    const paths = Object.keys(full().paths);
+    expect(registry.getMode('stopwatch', 'run')?.mode.api).toBe(false);
+    expect(paths.filter((path) => path.includes('/stopwatch/') || path.includes('/hidden'))).toEqual([]);
+    expect(full().tags.map((tag: any) => tag.name)).not.toContain('Stopwatch');
+  });
+
   it('puts the tool name in the tags and describes every tool at the top level', () => {
     const doc = full();
     const op = doc.paths['/api/v1/codec/encode'].post;
     expect(op.tags).toEqual(['Codec']);
     expect(op.summary).toBe('Encode');
     expect(op.description).toContain('Encode and decode text');
-    expect(doc.tags).toHaveLength(registry.tools.length);
+    // A tool whose modes all have api: false (the stopwatch) has no operation to tag, so it gets no tag either.
+    expect(doc.tags).toHaveLength(
+      registry.tools.filter((tool) => tool.modes.some((mode) => mode.api !== false)).length,
+    );
     // The tags follow the registry order, so a tool sorted before codec must not break this.
     expect(doc.tags).toContainEqual({ name: 'Codec', description: expect.any(String) });
   });

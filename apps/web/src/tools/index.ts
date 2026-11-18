@@ -17,6 +17,7 @@ export const TOOL_UIS: Readonly<Record<string, () => Promise<ToolUiModule>>> = {
   jwt: () => import('./jwt/UI.svelte'),
   otp: () => import('./otp/UI.svelte'),
   regex: () => import('./regex/UI.svelte'),
+  stopwatch: () => import('./stopwatch/UI.svelte'),
 };
 
 /**

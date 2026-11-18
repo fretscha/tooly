@@ -95,7 +95,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'benchmark-builder',
   'camera-recorder',
   'chmod-calculator',
-  'chronometer',
   'color-converter',
   'device-information',
   'docker-run-to-docker-compose-converter',

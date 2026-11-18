@@ -25,6 +25,7 @@ import { passwordStrengthTool } from './tools/password-strength/tool.ts';
 import { randomPortTool } from './tools/random-port/tool.ts';
 import { regexTool } from './tools/regex/tool.ts';
 import { sqlFormatTool } from './tools/sql-format/tool.ts';
+import { stopwatchTool } from './tools/stopwatch/tool.ts';
 import { textStatsTool } from './tools/text-stats/tool.ts';
 import { textTransformTool } from './tools/text-transform/tool.ts';
 import { tokenTool } from './tools/token/tool.ts';
@@ -62,6 +63,7 @@ const tools: ToolDef[] = [
   randomPortTool,
   regexTool,
   sqlFormatTool,
+  stopwatchTool,
   textStatsTool,
   textTransformTool,
   tokenTool,

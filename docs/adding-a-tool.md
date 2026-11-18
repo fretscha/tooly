@@ -193,6 +193,29 @@ manifest, so the web UI still shows it. Use it only when:
 
 Say why in a comment next to the flag. "It is not useful over HTTP" is not enough; an API client may well want it.
 
+### A tool that only works in the browser
+
+A few tools have nothing to compute that an HTTP call could return: the stopwatch reads the page's own clock, and the
+planned keyboard-event, camera and device-information tools read the user's hardware. Build them like this
+(`apps/web/src/tools/stopwatch/` is the model):
+
+- One mode with `runsOn: 'browser'`, `api: false`, empty `input` and `output` schemas, `example: {}` and a `run` that
+  returns `{}`. Say why in a comment next to the flag.
+- A custom UI (`--ui custom`) that never calls `runMode` or the worker. Everything lives on the main thread; keep
+  logic that needs no library in a plain module of the UI folder (`elapsed.ts`), because the main thread may not
+  import values from `@tooly/core`. Take the clock, or any other browser source, as a prop with the real one as the
+  default, so tests drive it by hand and never read the real one.
+- Delete the generated core folder and its export in `packages/core/src/index.ts`: there is no core code.
+- Keep the registrations the generator made in `lib/browserModes.ts` and `tools/specs.ts`. The worker never runs this
+  mode, but a test requires a worker implementation for every browser tool, and `specs.ts` is what the form UI would
+  load if a later tool of this kind used it.
+- What an `api: false` mode gets everywhere, without further work: no route under `/api/v1` (404), no entry in the
+  OpenAPI document (and none in its tag list when it is the tool's only mode), no "Use via API" panel, no row in the
+  inline-budget test, and a CLI refusal: `tooly <tool> <mode>` prints `error [browser-only]: This mode only works in
+  the web app.` and exits 2. `tooly list` still lists the mode with `"api": false`.
+- Nothing is stored and nothing goes to the URL: declare no `urlFields` or `persistFields`.
+- The e2e driver in `tests/e2e/drivers.ts` operates the controls and returns the element that shows the result.
+
 ### `secret` modes
 
 Mark a mode `secret: true` when its input or output is a credential: a signing key, a password, a token that grants

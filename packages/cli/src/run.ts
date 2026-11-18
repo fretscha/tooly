@@ -108,6 +108,8 @@ async function execute(argv: string[], ctx: CliContext, state: { debug: boolean 
     );
     return EXIT_OK;
   }
+  // After the help check, so the mode can still be looked up; before any input is read, so stdin is never consumed.
+  if (mode.api === false) throw new UsageError('browser-only', 'This mode only works in the web app.');
 
   const raw = await buildInput(mode, fields, flags, target.aliasParams, {
     io,

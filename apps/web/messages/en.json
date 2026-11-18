@@ -679,5 +679,17 @@
   "tool_eta_option_unit_days": "Days",
   "tool_eta_out_durationMs": "Duration in milliseconds",
   "tool_eta_out_duration": "Duration",
-  "tool_eta_out_end": "Finished at (UTC)"
+  "tool_eta_out_end": "Finished at (UTC)",
+  "tool_stopwatch_name": "Stopwatch",
+  "tool_stopwatch_description": "Measure elapsed time with start, stop, lap and reset.",
+  "tool_stopwatch_mode_run": "Stopwatch",
+  "tool_stopwatch_timer": "Elapsed time",
+  "tool_stopwatch_start": "Start",
+  "tool_stopwatch_stop": "Stop",
+  "tool_stopwatch_lap": "Lap",
+  "tool_stopwatch_reset": "Reset",
+  "tool_stopwatch_laps": "Laps",
+  "tool_stopwatch_col_lap": "Lap",
+  "tool_stopwatch_col_lap_time": "Lap time",
+  "tool_stopwatch_col_total": "Total"
 }

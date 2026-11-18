@@ -49,6 +49,7 @@ describe('tool API', () => {
   it('answers 404 for modes with api: false and for unknown modes', async () => {
     const { post } = buildApp(pool);
     expect((await post('/api/v1/fixture/hidden', {})).status).toBe(404);
+    expect((await post('/api/v1/stopwatch/run', {})).status).toBe(404);
     expect((await post('/api/v1/codec/nope', {})).status).toBe(404);
     expect((await post('/api/v1/__proto__/constructor', {})).status).toBe(404);
   });

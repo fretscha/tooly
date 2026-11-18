@@ -30,6 +30,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   'random-port': () => import('@tooly/tools/tools/random-port').then((m) => m.randomPortTool),
   regex: () => import('@tooly/tools/tools/regex').then((m) => m.regexTool),
   'sql-format': () => import('@tooly/tools/tools/sql-format').then((m) => m.sqlFormatTool),
+  stopwatch: () => import('@tooly/tools/tools/stopwatch').then((m) => m.stopwatchTool),
   'text-stats': () => import('@tooly/tools/tools/text-stats').then((m) => m.textStatsTool),
   'text-transform': () => import('@tooly/tools/tools/text-transform').then((m) => m.textTransformTool),
   token: () => import('@tooly/tools/tools/token').then((m) => m.tokenTool),

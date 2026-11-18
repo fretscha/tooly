@@ -102,6 +102,18 @@ const fixtureTool = defineTool({
       run: () => ({ n: 7 }),
     }),
     defineMode({
+      id: 'web-only',
+      title: 'Exists only in the web app',
+      input: v.object({}),
+      output: v.object({}),
+      runsOn: 'browser',
+      api: false,
+      example: {},
+      run: () => {
+        throw new Error('the CLI must not run a mode with api: false');
+      },
+    }),
+    defineMode({
       id: 'quiet',
       title: 'Text that ends in a newline',
       input: v.object({}),
@@ -186,6 +198,26 @@ describe('brief examples', () => {
     const d = await run(['file-base64', 'decode', '--text', 'iVBORw==', '--out', '/y.bin']);
     expect(d.files['/y.bin']).toEqual(PNG);
     expect(d.out).toBe('');
+  });
+
+  it('refuses a mode that only works in the web app, and still runs a mode that has an API', async () => {
+    expect(await run(['fx', 'web-only'])).toEqual(
+      expect.objectContaining({
+        code: 2,
+        out: '',
+        err: 'error [browser-only]: This mode only works in the web app.\n',
+      }),
+    );
+    expect(await run(['stopwatch', 'run'], { registry: realRegistry })).toMatchObject({
+      code: 2,
+      err: expect.stringContaining('[browser-only]') as unknown,
+    });
+    expect(await run(['chronometer'], { registry: realRegistry })).toMatchObject({ code: 2, out: '' });
+    expect(await run(['codec', 'encode', '--codec', 'base64', '--text', 'hi'])).toMatchObject({ code: 0 });
+  });
+
+  it('still shows the help of a mode that only works in the web app', async () => {
+    expect(await run(['fx', 'web-only', '--help'])).toMatchObject({ code: 0, err: '' });
   });
 
   it('exits 2 for a value the schema rejects', async () => {

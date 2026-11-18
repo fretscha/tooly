@@ -115,6 +115,12 @@ export const drivers: Record<string, Driver> = {
     return page.getByTestId('regex-count');
   },
 
+  stopwatch: async ({ page }) => {
+    await page.getByRole('button', { name: 'Start', exact: true }).click();
+    await page.getByRole('button', { name: 'Stop', exact: true }).click();
+    return page.getByRole('timer');
+  },
+
   'dns-lookup': async ({ page, example }) => {
     await page.getByLabel('Host name', { exact: true }).fill(text(example['name']));
     const wanted = Array.isArray(example['types']) ? example['types'].map(String) : [];
