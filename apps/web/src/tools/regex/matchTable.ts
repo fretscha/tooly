@@ -6,6 +6,8 @@
 export const VALUE_LIMIT = 500;
 /** Characters the whole table shows; about OutputPane's 200 kB preview. */
 export const TABLE_BUDGET = 200_000;
+/** Group cells the whole table shows. Every cell is a DOM element, so empty groups cost the page as well. */
+export const CELL_BUDGET = 2_000;
 
 export interface TableMatch {
   index: number;
@@ -18,6 +20,8 @@ export interface MatchTable {
   rows: TableMatch[];
   /** Whether any value was shortened or any match left out. */
   cut: boolean;
+  /** Matches after the last row, which the table does not show. */
+  omitted: number;
 }
 
 // The fixed locale keeps cluster boundaries identical on every host.
@@ -49,12 +53,16 @@ export function matchTable(matches: readonly TableMatch[]): MatchTable {
   };
   const showNullable = (value: string | null): string | null => (value === null ? null : show(value));
 
+  let cells = CELL_BUDGET;
   const rows: TableMatch[] = [];
   for (const match of matches) {
-    if (remaining <= 0) {
+    const cost = match.groups.length + match.named.length;
+    // The first row always shows, so a pattern with very many groups still lists its first match.
+    if (remaining <= 0 || (rows.length > 0 && cost > cells)) {
       cut = true;
       break;
     }
+    cells -= cost;
     rows.push({
       index: match.index,
       text: show(match.text),
@@ -62,5 +70,5 @@ export function matchTable(matches: readonly TableMatch[]): MatchTable {
       named: match.named.map(({ name, value }) => ({ name, value: showNullable(value) })),
     });
   }
-  return { rows, cut };
+  return { rows, cut, omitted: matches.length - rows.length };
 }

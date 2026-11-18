@@ -70,7 +70,7 @@
 
   const shown = $derived(run.output as Shown | undefined);
   const segments = $derived(shown ? segmentText(shown.text, shown.result.matches) : []);
-  const table = $derived(shown ? matchTable(shown.result.matches) : { rows: [], cut: false });
+  const table = $derived(shown ? matchTable(shown.result.matches) : { rows: [], cut: false, omitted: 0 });
   const count = $derived(
     shown === undefined
       ? ''
@@ -150,6 +150,9 @@
     </div>
     {#if table.cut}
       <p class="text-base-content/70 text-xs">{m.tool_regex_table_cut({}, { locale })}</p>
+    {/if}
+    {#if table.omitted > 0}
+      <p class="text-base-content/70 text-xs">{m.tool_regex_table_omitted({ count: table.omitted }, { locale })}</p>
     {/if}
     {#if table.rows.length > 0}
       <div class="max-h-96 overflow-auto">

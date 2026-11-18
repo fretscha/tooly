@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TABLE_BUDGET, VALUE_LIMIT, matchTable, type TableMatch } from './matchTable.ts';
+import { CELL_BUDGET, TABLE_BUDGET, VALUE_LIMIT, matchTable, type TableMatch } from './matchTable.ts';
 
 const match = (text: string, groups: (string | null)[] = []): TableMatch => ({ index: 0, text, groups, named: [] });
 const shownLength = (rows: TableMatch[]): number =>
@@ -8,7 +8,7 @@ const shownLength = (rows: TableMatch[]): number =>
 describe('matchTable', () => {
   it('passes short values through unchanged and reports nothing cut', () => {
     const matches = [match('ab', ['a', null]), { ...match('c'), named: [{ name: 'x', value: 'c' }] }];
-    expect(matchTable(matches)).toEqual({ rows: matches, cut: false });
+    expect(matchTable(matches)).toEqual({ rows: matches, cut: false, omitted: 0 });
   });
 
   it('cuts a long value to the limit with an ellipsis', () => {
@@ -29,5 +29,30 @@ describe('matchTable', () => {
     expect(cut).toBe(true);
     expect(rows.length).toBeLessThan(matches.length);
     expect(shownLength(rows)).toBeLessThanOrEqual(TABLE_BUDGET + 2 * rows.length);
+  });
+
+  it('shows at most the cell budget of group cells and counts the matches left out', () => {
+    const empty = { index: 0, text: '', groups: Array.from({ length: 500 }, () => ''), named: [] };
+    const matches = Array.from({ length: 1_000 }, () => empty);
+    const { rows, cut, omitted } = matchTable(matches);
+    expect(cut).toBe(true);
+    expect(rows).toHaveLength(CELL_BUDGET / 500);
+    expect(omitted).toBe(1_000 - rows.length);
+  });
+
+  it('counts named groups as cells and an unset group as one cell', () => {
+    const row: TableMatch = {
+      index: 0,
+      text: 'm',
+      groups: [null, 'a'],
+      named: [{ name: 'n', value: null }],
+    };
+    const { rows, omitted } = matchTable(Array.from({ length: CELL_BUDGET }, () => row));
+    expect(rows).toHaveLength(Math.floor(CELL_BUDGET / 3));
+    expect(omitted).toBe(CELL_BUDGET - rows.length);
+  });
+
+  it('reports no omitted matches when everything fits', () => {
+    expect(matchTable([match('a', ['b'])]).omitted).toBe(0);
   });
 });

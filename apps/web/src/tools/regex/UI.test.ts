@@ -118,6 +118,14 @@ describe('Regex test view', () => {
     expect(table.textContent).toContain('a…');
   });
 
+  it('limits the group cells of the match table and says how many matches it leaves out', async () => {
+    render(RegexUI, { props: uiProps('regex'), context: toolContextEntries() });
+    await fill('()'.repeat(500), 'a'.repeat(1_000));
+    const table = await screen.findByRole('table', { name: 'Match list' });
+    expect(await screen.findByText(/more matches are not shown/)).toBeTruthy();
+    expect(table.querySelectorAll('li').length).toBeLessThanOrEqual(2_000);
+  });
+
   it('shows the whole match table, without the note, when it is short', async () => {
     render(RegexUI, { props: uiProps('regex'), context: toolContextEntries() });
     await fill('(b+)', 'abbc');
