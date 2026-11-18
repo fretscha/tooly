@@ -290,14 +290,18 @@ describe('ascii art on the real registry', () => {
   it('keeps the health route responsive while the costliest drawings run through the API', async () => {
     const { post, request } = buildApp(real, {}, realRegistry);
     expect((await post('/api/v1/ascii-art/draw', { text: 'warm up', font: 'lean', width: 20 })).status).toBe(200);
-    const started = performance.now();
-    const calls = Array.from({ length: 4 }, () => post('/api/v1/ascii-art/draw', WORST));
-    // A blocked event loop fires this timer only after the drawings: the probe then starts late.
+    let finished = 0;
+    const calls = Array.from({ length: 4 }, () =>
+      post('/api/v1/ascii-art/draw', WORST).then((res) => {
+        finished += 1;
+        return res;
+      }),
+    );
+    // Order, not time: a blocked event loop could answer the probe only after the drawings had finished.
     await new Promise((resolve) => setTimeout(resolve, 50));
     const res = await request('/healthz');
-    const elapsed = performance.now() - started;
     expect(res.status).toBe(200);
-    expect(elapsed).toBeLessThan(300);
+    expect(finished, 'the drawings were still running when the health route answered').toBe(0);
     expect((await Promise.all(calls)).map((r) => r.status)).toEqual([200, 200, 200, 200]);
   }, 30_000);
 });

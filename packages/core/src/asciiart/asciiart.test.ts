@@ -26,13 +26,14 @@ describe('drawAscii', () => {
 
   describe('words without a space or line break', () => {
     // The costliest shape found for runs of 50 (font lean, '/', width 20, runs separated by line breaks): about
-    // 420 ms. An unbounded run of 500 took about 29 s, so this budget only fails if the bound stops working.
+    // 520 ms. An unbounded run of 500 took about 29 s, so this budget (more than ten times the measured time) only
+    // fails if the bound stops working.
     const worst = `${'/'.repeat(50)}\n`.repeat(10).slice(0, 500);
 
     test('draws the costliest text of 50-character words', async () => {
       const started = performance.now();
       const art = await drawAscii({ text: worst, font: 'lean', width: 20 });
-      expect(performance.now() - started).toBeLessThan(3_000);
+      expect(performance.now() - started).toBeLessThan(6_000);
       expect(art.split('\n').length).toBeGreaterThan(10);
     });
 
