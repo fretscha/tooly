@@ -237,6 +237,8 @@ host they report `webcrypto-unavailable`.
   2 to 64. Up to base 36 the digits are `0-9a-z`, read in either case; above it the alphabet is `0-9a-zA-Z+/` and is
   case-sensitive. There is no fraction, no `0x` prefix and no separator. The upper-case option applies to results of
   base 36 or less only.
+- **Roman numerals:** 1 to 3999 only, in the standard spelling (`MCMXCIV`); the reader takes either case and refuses any
+  other spelling of a value (`IIII`, `IM`) with `invalid-roman`. The numeral takes at most 15 characters.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

@@ -733,5 +733,13 @@
   "tool_base_out_decimal": "Dezimal (Basis 10)",
   "tool_base_out_hex": "Hexadezimal (Basis 16)",
   "tool_base_out_base64": "Basis 64 (0-9 a-z A-Z + /)",
-  "tool_base_out_custom": "Freie Basis"
+  "tool_base_out_custom": "Freie Basis",
+  "tool_roman_name": "Römische Zahlen",
+  "tool_roman_description": "Schreibt eine Zahl von 1 bis 3999 als römische Zahl oder liest eine römische Zahl in ihrer Standardschreibweise, in Groß- oder Kleinbuchstaben. Jede andere Schreibweise, etwa IIII, wird abgelehnt.",
+  "tool_roman_mode_to_roman": "In römische Zahl",
+  "tool_roman_mode_from_roman": "Aus römischer Zahl",
+  "tool_roman_field_value": "Zahl (1 bis 3999)",
+  "tool_roman_field_roman": "Römische Zahl",
+  "tool_roman_out_roman": "Römische Zahl",
+  "tool_roman_out_value": "Zahl"
 }

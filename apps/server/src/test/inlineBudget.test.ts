@@ -92,6 +92,9 @@ const WORST_INPUT: Record<string, Row> = {
   'otp/new-secret': accepted({}),
   'random-port/generate': accepted({ min: 1, max: 65_535 }),
   'regex/cheat-sheet': accepted({}),
+  // The longest numeral and its value; about 0.001 ms a call, far below the 100 ms limit for inline modes.
+  'roman/to-roman': accepted({ value: 3_888 }),
+  'roman/from-roman': accepted({ roman: 'MMMDCCCLXXXVIII' }),
   'text-transform/slug': accepted({ text: 'ﷺ'.repeat(10_000), separator: 'hyphen', lowercase: false }),
   'text-transform/numeronym': accepted({ text: "don't ".repeat(1_666) }),
   'text-transform/obfuscate': accepted({ text: '🇩🇪'.repeat(2_500), keepFirst: 0, keepLast: 0, keepSpaces: false }),

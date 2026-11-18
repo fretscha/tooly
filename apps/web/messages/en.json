@@ -733,5 +733,13 @@
   "tool_base_out_decimal": "Decimal (base 10)",
   "tool_base_out_hex": "Hexadecimal (base 16)",
   "tool_base_out_base64": "Base 64 (0-9 a-z A-Z + /)",
-  "tool_base_out_custom": "Custom base"
+  "tool_base_out_custom": "Custom base",
+  "tool_roman_name": "Roman numerals",
+  "tool_roman_description": "Write a number from 1 to 3999 as a Roman numeral, or read a Roman numeral in its standard spelling, in upper or lower case. Any other spelling, such as IIII, is refused.",
+  "tool_roman_mode_to_roman": "To Roman",
+  "tool_roman_mode_from_roman": "From Roman",
+  "tool_roman_field_value": "Number (1 to 3999)",
+  "tool_roman_field_roman": "Roman numeral",
+  "tool_roman_out_roman": "Roman numeral",
+  "tool_roman_out_value": "Number"
 }
