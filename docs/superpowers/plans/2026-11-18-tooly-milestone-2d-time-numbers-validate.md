@@ -118,7 +118,7 @@ test.each(['*y : 1\n&x [1]: 2\n', '? 1\n: *y\n? "1"\n: 1\n', '1: *y\n"1": 2\n'])
 });
 test('the same documents with the anchor defined stay as they were', () => {
   // A collection key or a 1/"1" collision is valid YAML that JSON cannot hold: valid, and refused only by convert.
-  expect(validateFormat('yaml', '&y a: 0\n*y : 1\n&x [1]: 2\n').valid).toBe(true);
+  expect(validateFormat('yaml', '&y a: 0\n[1]: *y\n').valid).toBe(true);
 });
 ```
 
@@ -428,7 +428,7 @@ test.each(['import({ a: 1 })', 'createUnit("foo")', 'evaluate("1+1")', 'parse("1
   expect(() => evaluateMath(expression)).toThrow(expect.objectContaining({ code: 'function-disabled' }));
 });
 test.each(['1:1e8', '1:0.001:1e3', 'range(0, 1e8)', 'ones(3000, 3000)', 'zeros(1e5, 1e5)', 'identity(1e4)', 'random([200, 200])', 'resize([1], [1e4, 1e4])',
-  'diag(ones(1, 200))', 'kron(ones(100, 100), ones(100, 100))', 'ones(100, 100, 100)', 'concat(ones(100, 90), ones(100, 90))'])('%j is too large', (expression) => {
+  'diag(ones(200))', 'kron(ones(100, 100), ones(100, 100))', 'ones(100, 100, 100)', 'concat(ones(100, 90), ones(100, 90))'])('%j is too large', (expression) => {
   expect(() => evaluateMath(expression)).toThrow(expect.objectContaining({ code: 'too-large' }));
 });
 test('messages never quote the expression', () => {
