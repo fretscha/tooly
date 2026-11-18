@@ -5,6 +5,9 @@ import { describe, expect, it } from 'vitest';
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const eslint = new ESLint({ cwd: repoRoot });
 const RULE = '@typescript-eslint/no-restricted-imports';
+// import() is not covered by the import rule; a selector catches it.
+const DYNAMIC_RULE = 'no-restricted-syntax';
+const ASTRO_RULE = 'no-restricted-imports';
 
 /**
  * Lints fixture text as if it were the given file. The paths are real files so the type-aware parser finds their
@@ -14,7 +17,7 @@ async function restrictedImports(filePath: string, code: string): Promise<string
   const [result] = await eslint.lintText(code, { filePath: `${repoRoot}${filePath}` });
   const fatal = result?.messages.filter((message) => message.fatal) ?? [];
   expect(fatal, 'the fixture must parse').toEqual([]);
-  return (result?.messages ?? []).filter((message) => message.ruleId === RULE).map((message) => message.message);
+  return (result?.messages ?? []).filter((message) => [RULE, DYNAMIC_RULE, ASTRO_RULE].includes(message.ruleId ?? '')).map((message) => message.message);
 }
 
 const coreValue = "import { lookupDns } from '@tooly/core';\nexport const x = lookupDns;\n";
@@ -65,5 +68,30 @@ describe('a tool schema carries no runtime code of core', () => {
 
   it('does not restrict the implementation file', async () => {
     expect(await restrictedImports('packages/tools/src/tools/jwt/tool.ts', coreValue)).toEqual([]);
+  });
+});
+
+describe('test support stays out of production files', () => {
+  const importing = (source: string) => `import { x } from '${source}';\nexport const y = x;\n`;
+
+  it.each([
+    ['./testing', importing('./testing')],
+    ['./testing.js', importing('./testing.js')],
+    ['../testSupport.js', importing('../testSupport.js')],
+    ['@tooly/tools/testing', importing('@tooly/tools/testing')],
+    ['a dynamic import of @tooly/tools/testing', "export const y = import('@tooly/tools/testing');\n"],
+    ['a dynamic import of ./testSupport.js', "export const y = import('./testSupport.js');\n"],
+  ])('rejects %s in a server module', async (_what, code) => {
+    // The package path also matches a pattern, so one import can be reported twice.
+    expect(await restrictedImports('apps/server/src/app.ts', code)).not.toEqual([]);
+  });
+
+  it('rejects the same static import in an .astro file', async () => {
+    const astro = `---\nimport { x } from '@tooly/tools/testing';\n---\n<p>{x}</p>\n`;
+    expect(await restrictedImports('apps/web/src/layouts/Shell.astro', astro)).not.toEqual([]);
+  });
+
+  it('allows a test file to import them', async () => {
+    expect(await restrictedImports('apps/server/src/test/helpers.ts', importing('@tooly/tools/testing'))).toEqual([]);
   });
 });

@@ -47,7 +47,10 @@ const webSources = ['apps/web/src/**/*.ts', 'apps/web/src/**/*.svelte', 'apps/we
 const testOnlyMessage = 'Test support (seeded randomness, fixed deps) may only be imported by tests.';
 const testOnlyPaths = [{ name: '@tooly/tools/testing', message: testOnlyMessage }];
 const testOnlyPatterns = [
-  { group: ['**/testSupport', '**/testSupport.ts', '**/testing.ts'], message: testOnlyMessage },
+  {
+    group: ['**/testSupport', '**/testSupport.ts', '**/testSupport.js', '**/testing', '**/testing.ts', '**/testing.js'],
+    message: testOnlyMessage,
+  },
 ];
 const testFiles = ['**/*.test.ts', '**/test/**', 'apps/web/src/tools/testSupport.ts'];
 
@@ -152,6 +155,24 @@ export default tseslint.config(
     ignores: testFiles,
     rules: {
       '@typescript-eslint/no-restricted-imports': ['error', { paths: testOnlyPaths, patterns: testOnlyPatterns }],
+    },
+  },
+  {
+    // Astro files are not parsed by typescript-eslint, so its rule variant is not registered for them.
+    files: ['**/*.astro'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: testOnlyPaths, patterns: testOnlyPatterns }],
+    },
+  },
+  {
+    files: ['**/*.ts', '**/*.svelte', '**/*.astro'],
+    ignores: testFiles,
+    rules: {
+      // no-restricted-imports does not see import(); the selector is loose on purpose, a false hit is easy to rename.
+      'no-restricted-syntax': [
+        'error',
+        { selector: 'ImportExpression[source.value=/testing|testSupport/]', message: testOnlyMessage },
+      ],
     },
   },
   {
