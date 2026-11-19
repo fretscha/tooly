@@ -25,8 +25,11 @@ local stub, stop time). CI runs it on every build; see [ci.md](ci.md).
 ```sh
 # until RUNTIME_IMAGE is pinned by digest, add: --build-arg ALLOW_UNPINNED_RUNTIME=1
 podman build -f docker/Dockerfile -t tooly:dev .        # or: docker build -f docker/Dockerfile -t tooly:dev .
-podman run --rm -p 127.0.0.1:8080:8080 tooly:dev
+podman run -d --name tooly --restart unless-stopped -p 127.0.0.1:8080:8080 tooly:dev
 ```
+
+Run the container with a restart policy, as here and in the compose file (see [Memory](#memory) for why).
+`--restart` cannot be combined with `--rm`; remove the container with `podman rm -f tooly`.
 
 The web app is then at <http://127.0.0.1:8080/>. Server features are off by default; switch them on with the
 environment variables in [Configuration](configuration.md), for example `-e API_ENABLED=true -e API_TOKENS=<sha256>`.
@@ -63,6 +66,14 @@ The worker heap limit (`maxOldGenerationSizeMb: 256`) bounds JavaScript objects 
 outside the heap, such as `ArrayBuffer` and `Buffer` contents (binary input and output) and external string data,
 and the process keeps freed memory for reuse rather than returning it to the system at once. Leave headroom above
 the arithmetic rather than tuning `mem_limit` to the measured peak.
+
+A restart policy is required (`restart: unless-stopped` in the compose file, `--restart unless-stopped` with
+`podman run` or `docker run`). The heap limit ends a worker thread whose heap grows step by step, and the pool
+replaces it. But a single allocation larger than the heap has left (a backing store of a hundred million elements,
+say) fails in V8 as a fatal out-of-memory error that ends the whole process, every in-flight request with it, not
+only the thread. The tools bound what they allocate (every input is bounded, outputs are checked before they are
+written, and the math evaluator holds scalars only), and no input that reaches such an allocation is known; the
+restart policy is the backstop if one is ever found.
 
 ## What the image changes
 

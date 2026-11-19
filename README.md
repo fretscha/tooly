@@ -275,7 +275,8 @@ host they report `webcrypto-unavailable`.
   to six decimals, a half away from zero, and calculated on the decimals as typed, not on binary floats. A temperature
   below absolute zero is refused with `below-absolute-zero`, a `ratio` with a second number of zero and a `change` with
   a first number of zero with `division-by-zero`. A ratio or change too large for a number (a divisor near 5e-324)
-  is refused with `out-of-range`. A change is measured against the size of the first number.
+  is refused with `out-of-range`. A change is measured against the size of the starting value `a` (its absolute
+  value), so a rise from -10 to -5 is +50, where a spreadsheet's `(b - a) / a` gives -50.
 - **Base converter:** the value is an integer of at most 1,000 characters (with its minus sign), written in a base from
   2 to 64. Up to base 36 the digits are `0-9a-z`, read in either case; above it the alphabet is `0-9a-zA-Z+/` and is
   case-sensitive. There is no fraction, no `0x` prefix and no separator. The upper-case option applies to results of
@@ -318,10 +319,17 @@ host they report `webcrypto-unavailable`.
     symbolic algebra.
   - **Unit spellings:** `min` and `sec` are function names, so write minutes as `minute` and seconds as `s` or
     `second`.
-  - **Results:** shown with fourteen significant digits (plain digits up to 10^15). Refused with `too-large`: a unit
-    of more than 32 factors (`cm * cm` keeps two factors, so repeated products grow), units with more than 100,000
-    factors in total made by one evaluation, a result of more than 10,000 characters, and an evaluation that makes
-    more than 10 million function calls.
+  - **Results:** shown with fourteen significant digits, in plain digits while the rounded value is below 10^15
+    (`1e15` is shown as `1e+15`, and so is `999999999999999`, which rounds to it). Refused with `too-large`: a unit of more than 32 factors (`cm * cm` keeps two factors, so repeated
+    products grow), units with more than 100,000 factors in total made by one evaluation, a result of more than 10,000
+    characters, and an evaluation that makes more than 10 million function calls.
+  - **Combinatorics:** `combinations`, `combinationsWithRep` and `permutations` give `Infinity` at once for a result
+    of at least 1,024 factors that are each at least 2 (or of 171 or more distinct factors for `permutations`), where
+    mathjs would loop once per factor, for hours, and could end with `NaN`. Arguments that mathjs's algorithm cannot
+    count, a number above 2^53 or a product whose ends add up to more than 2^31, are refused with `too-large`. A
+    result that overflows on the way to a value that would fit (`combinations(1000, 500)`) is `NaN`, as in mathjs.
+    `isPrime(Infinity)` is `false`, and `zeta` of a complex number whose imaginary part is at least 80 is
+    `NaN + NaNi` at once, which is what mathjs's series gives there after a time that grows with that part.
   - **Nesting:** refused with `too-deep`, at the same point in the browser, through the API and in the CLI:
     - more than 24 brackets open at once;
     - an expression of more than 250 levels, for example a sum of 251 terms written with `+` (`sum(1, 2, …)` takes a
@@ -332,8 +340,8 @@ host they report `webcrypto-unavailable`.
       so do their operands.
       `f(n) = n > 0 ? f(n - 1) : 0` can go 113 calls deep and a recursive factorial 97; a recursion without an end
       is refused at once.
-  - **Other errors:** every other error, including undefined names, is `invalid-expression`, with a fixed message
-    that does not quote the expression. So is a stack overflow that happens in spite of the nesting limits, in an
+  - **Other errors:** every other error, including undefined names and input without a statement (only spaces,
+    `;` or a `#` comment), is `invalid-expression`, with a fixed message that does not quote the expression. So is a stack overflow that happens in spite of the nesting limits, in an
     engine with a much smaller stack than the ones measured (Chrome's worker and Node).
   - **Time:** an expression that runs long, such as a recursion of slow primality tests, is stopped after 5 seconds in
     the browser and through the API. The CLI has no time limit: such an expression runs until it ends or is

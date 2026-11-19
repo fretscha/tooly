@@ -21,9 +21,10 @@ const MAX_FACTORS = 100_000;
  * call in progress (math.ts says what a level weighs). The stack an engine has differs between the browser, the
  * server and the CLI: without a cap the same recursion gave a result on one surface and a stack overflow on another.
  * The smallest stack measured, a module worker of Chrome on its first evaluation, overflows between 16,700 and
- * 63,000 levels depending on the shape of the expression (the smallest for a short-circuit over one deep operand, no
- * recursion; Node's main thread, which the CLI uses, holds about twice as much). 4,000 is 4.2 times below the
- * smallest. It lets `f(n) = n > 0 ? f(n - 1) : 0` go 113 calls deep.
+ * 63,000 levels for a recursion or a short-circuit operand, depending on its shape (the smallest for a short-circuit
+ * over one deep operand, no recursion; Node's main thread, which the CLI uses, holds about twice as much). 4,000 is
+ * 4.2 times below the smallest. It lets `f(n) = n > 0 ? f(n - 1) : 0` go 113 calls deep. A tree that is only deep
+ * overflows sooner in these levels (835 negations at about 4,200); the 250-level tree cap in math.ts keeps it safe.
  *
  * The cap also bounds what is alive at a time. A value is a scalar, which refers to no other value, and a user
  * function is never a value (math.ts). So a value is held only by an open level (an operand or a parameter, each

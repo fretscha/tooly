@@ -61,6 +61,32 @@ describe('IBAN error labels', () => {
   });
 });
 
+// Read from the output schema, so a format added to the converter fails here until it has a label in every locale.
+describe('date-time detected-format labels', () => {
+  const output = registry.tools.find((tool) => tool.slug === 'date-time')?.modes.find((mode) => mode.id === 'convert')
+    ?.output as unknown as { entries: { detected: { options: string[] } } } | undefined;
+  const detected = output?.entries.detected.options ?? [];
+
+  it('reads the formats from the schema', () => {
+    expect(detected).toContain('unix-us');
+    expect(detected).toContain('now');
+  });
+
+  for (const locale of LOCALES) {
+    it(`has a label for each of the ${String(detected.length)} detected formats in ${locale}.json`, () => {
+      const missing = detected
+        .map((format) => `tool_date_time_value_detected_${format.replaceAll('-', '_')}`)
+        .filter((key) => typeof catalogues[locale]?.[key] !== 'string' || catalogues[locale][key] === '');
+      expect(missing).toEqual([]);
+    });
+  }
+
+  it('shows the German label to a German page and the English one to an English page', () => {
+    expect(formMessages('date-time', 'de')['tool_date_time_value_detected_unix_us']).toBe('Unix-Mikrosekunden');
+    expect(formMessages('date-time', 'en')['tool_date_time_value_detected_now']).toBe('Current time (empty value)');
+  });
+});
+
 // The spec's list equals the core's list, and the core's equals the installed library's own declaration (both checked
 // in the tool's and the core's tests), so a type the library adds fails there first and here second.
 describe('phone type labels', () => {

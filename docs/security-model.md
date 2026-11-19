@@ -162,6 +162,16 @@ storage, not even which tab is open. The platform then guarantees:
 - The web UI does not restore such a mode from storage or the URL.
 - Log lines for failures drop the error message.
 
+## Personal-data fields
+
+An IBAN, an email address and a phone number identify a person or an account, but they are not credentials, so the
+`iban`, `email-normalize` and `phone` modes are not secret: their responses do not get the `no-store` header of
+secret modes, and a failure is logged like any other (sanitised, and never with the request body, see above). Their personal-data fields (`iban`, the
+email addresses, the phone `number`) are in neither `urlFields` nor `persistFields`, so the web UI never writes them
+to the page URL or to browser storage; the phone parser keeps only its default country. A comment in each schema
+states the rule, and an e2e test (`tests/e2e/specs/secrets.spec.ts`) types such values into each page and checks the
+URL and browser storage after the settings are written.
+
 ## Crypto tools
 
 The eight crypto tools (`hash`, `token`, `password-hash`, `key-pair`, `encrypt`, `bip39`, `otp`, `password-strength`)
@@ -244,10 +254,11 @@ run in the server's worker pool: `lines` convert, `text-stats` count, `text-tran
   therefore at most 50 characters and a longer one is refused with `word-too-long`, which keeps the costliest
   accepted text near 0.4 seconds. Through the HTTP API the `draw` mode is `heavy`, so it runs in the worker pool under
   `CALL_TIMEOUT_MS` and never on the server's main thread.
-- **Bundled data sets.** Three tools carry data that would otherwise need a network call. The vendor table and the
+- **Bundled data sets.** Four tools carry data that would otherwise need a network call. The vendor table and the
   fonts are separate static files of the build, loaded with a dynamic `import()` of a literal path only when a mode
-  needs them; the slug tables are part of the text transform's worker chunk. All of it is fetched from the site's own
-  origin, so `connect-src 'self'` and `script-src 'self'` hold unchanged and no call leaves the origin.
+  needs them; the slug tables are part of the text transform's worker chunk, and the numbering metadata part of the
+  phone parser's. All of it is fetched from the site's own origin, so `connect-src 'self'` and `script-src 'self'`
+  hold unchanged and no call leaves the origin.
   - **MAC vendor table.** A prefix and organisation name extract of the IEEE registries from the `oui-data` package
     (BSD-2-Clause), cut by `packages/core/scripts/generate-oui.ts` (`pnpm --filter @tooly/core oui:write`) into the
     committed `packages/core/src/mac/oui.generated.ts`. Only the vendor lookup loads it (about 550 KiB gzip). It is
@@ -261,6 +272,12 @@ run in the server's worker pool: `lines` convert, `text-stats` count, `text-tran
     all of them stay is an open decision (see "Third-party data" in the README).
   - **Slug transliteration.** The character tables of `@sindresorhus/slugify` are part of the text transform's own
     worker chunk, not a separate download.
+  - **Phone numbering metadata.** The `max` metadata set of `libphonenumber-js` (countries, number types, formats),
+    the only set that tells number types apart. It is part of the phone parser's own chunk (about 50 KB gzip with the
+    parser), not a separate download, and is as old as the pinned release: it is not refreshed at run time. It derives
+    from Google's libphonenumber under the Apache License 2.0, whose text the server build adds to
+    `THIRD_PARTY_LICENSES.txt` (see "Third-party data" in the README). The IBAN country table of `ibantools` and the
+    phrases of `cronstrue` are smaller data of the same kind, inside their tools' chunks.
 - **Text limits.** Every string and number of these tools is bounded in its schema. Every writer whose output is not
   bounded by a small multiple of its input limit checks its length against `MAX_WRITTEN_LENGTH`
   (`output-too-large`): `lines`, `lorem` and `ascii-art` before building it, `regex` as it collects the matches. The
@@ -310,12 +327,16 @@ to closures, never with `eval` or `new Function` (the built chunk contains neith
   on this path, of at most 100 unit names.
 - **The same answer on every surface.** The stack an engine has differs: without a cap, the same recursion gave a
   result in a server thread and a stack overflow in the browser or the CLI. Three limits end an expression with
-  `too-deep` before the smallest stack measured, a module worker of Chrome on its first evaluation. Depending on the
-  shape of the expression it overflows between 16,700 and 63,000 levels there; the smallest is a short-circuit over
-  one operand 832 levels deep, without recursion. Node's main thread holds about twice as much.
-  - the 4,000 levels above, 4.2 times below the smallest (every shape tried still passed with the cap at 16,000);
-  - at most 250 levels in the parsed expression, function bodies included (mathjs compiles a tree by recursion;
-    Chrome's worker overflowed above 832 levels, 3.3 times the cap);
+  `too-deep` before the smallest stack measured, a module worker of Chrome on its first evaluation. Each limit keeps a
+  different kind of nesting safe:
+  - the 4,000 levels above, for a recursion and for the operands of a short-circuit. Measured in these levels, such
+    an expression overflows Chrome's worker between 16,700 and 63,000 levels depending on its shape (the smallest
+    is a short-circuit over one operand 832 levels deep), 4.2 times above the cap; every shape tried still passed
+    with the cap at 16,000. Node's main thread holds about twice as much.
+  - at most 250 levels in the parsed expression, function bodies included, for a tree that is only deep (mathjs
+    compiles a tree by recursion). The weights above do not keep such a tree safe: a chain of 835 negations, no
+    recursion and no short-circuit, overflowed Chrome's worker at about 4,200 weighted levels. The tree cap does:
+    Chrome's worker overflowed above 832 tree levels, a margin of about 3.3 times (the other two limits have more);
   - at most 24 brackets open at once, counted in the text before mathjs parses it (the parser takes more stack for a
     bracket than for any other nesting; Chrome's worker overflowed above 112, 4.7 times the cap).
 
@@ -347,9 +368,21 @@ to closures, never with `eval` or `new Function` (the built chunk contains neith
   through. The result text is counted as it is written and refused above 10,000 characters.
 - **A fresh scope.** Each evaluation gets a new, empty `Map` as its scope: no variable or function survives into the
   next one, and a `Map` has no prototype chain to reach through.
-- **Time.** Some accepted expressions are only slow (a recursion of primality tests, a binomial coefficient of huge
-  numbers). The browser terminates the worker after 5 seconds and the API's worker pool after `CALL_TIMEOUT_MS`, as
-  for the regex tester. The CLI has no time limit.
+- **Time.** Some allowed mathjs functions loop as long as an argument's value says. Those with a cheap answer are
+  bounded before mathjs runs (`packages/core/src/math/combinatorics.ts`): `combinations`, `combinationsWithRep` and
+  `permutations` return `Infinity` at once when the result must overflow a double, and refuse with `too-large` the
+  arguments their algorithm cannot count (above 2^53, or a product past 2^31, which mathjs halves with a 32-bit
+  shift and then never finishes); `isPrime(Infinity)` is `false` instead of a loop without end; `zeta` of a complex
+  number with an imaginary part of 80 or more is the `NaN + NaNi` that mathjs's series gives there, at once instead
+  of after a time that grows with the square of that part. Other arguments go to mathjs unchanged. What stays only
+  slow, such as a recursion of primality tests near 2^53 (about 2 seconds a test), is stopped by the browser after
+  5 seconds and by the API's worker pool after `CALL_TIMEOUT_MS`, as for the regex tester. The CLI has no time limit.
+- **mathjs is pinned on purpose.** Everything above was read in, and measured against, mathjs 15.2.0: the function
+  list, the two private compilers the evaluator wraps, the short-circuit protocol and the loops of the bounded
+  functions. A test (`packages/core/src/math/mathjsVersion.test.ts`) fails on any other installed version, and
+  Dependabot proposes mathjs in a pull request of its own, outside the grouped minor and patch updates. A bump needs
+  the list and the wrapped methods re-read against the new source and the stack, memory and time measurements
+  re-run before the test's version changes.
 - **Messages.** mathjs's error messages quote the expression, so none is passed on. Every failure caused by the
   expression is one of four codes with a fixed message. An error in the evaluator's own code is not disguised as
   one: it is thrown as an internal error, which the server logs without the input.

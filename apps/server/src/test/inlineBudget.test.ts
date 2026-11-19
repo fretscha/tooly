@@ -45,7 +45,8 @@ const WORST_INPUT: Record<string, Row> = {
   'bip39/generate': accepted({ words: 24, language: 'japanese' }),
   'bip39/from-entropy': accepted({ entropy: 'f'.repeat(64), language: 'japanese' }),
   'bip39/to-entropy': accepted({ mnemonic: MNEMONIC_24, language: 'english' }),
-  // Long lists in every field are the costliest accepted shape (about 0.1 ms measured, far below the 100 ms limit for inline modes).
+  // Long lists in every field are the costliest of nine accepted shapes measured: about 2.2 ms on the first call and
+  // 0.07 ms after it, against 1.8 ms and 0.05 ms for a single list of all 60 minutes; far below the 100 ms limit.
   'cron/explain': accepted({ expression: CRON_LISTS, verbose: true, use24h: false, daysStartAtZero: true }),
   // The 64-character limit cannot be reached by a valid value; this is the longest spelling with a full fraction.
   'date-time/convert': accepted({ value: '-1795005296.123456789', from: 'unix-s' }),

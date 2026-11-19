@@ -14,6 +14,10 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+        # mathjs is pinned on purpose: the math tool's safety was audited against one release's internals
+        # (packages/core/src/math/mathjsVersion.test.ts says what a bump needs). Left out of this group, any mathjs
+        # update arrives as a pull request of its own, where that version test fails until the audit is redone.
+        exclude-patterns: [mathjs]
 
   # The composite actions under .github/actions pin actions too; Dependabot only looks into the directories listed.
   - package-ecosystem: github-actions

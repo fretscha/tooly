@@ -1,5 +1,6 @@
 import type { MathJsInstance, MathNode } from 'mathjs';
 import { ToolError } from '../errors.ts';
+import { BOUNDS } from './combinatorics.ts';
 import {
   MAX_TEXT_LENGTH,
   ascend,
@@ -26,8 +27,9 @@ const MESSAGES: Record<'invalid-expression' | RefusalCode, string> = {
  * a unit is bounded by MAX_UNIT_FACTORS. Each function here was read in the mathjs 15.2.0 source and takes and
  * returns scalars only (a variadic one such as `max(1, 2, 3)` collects its arguments, whose number the
  * 1,000-character input bounds), allocates nothing sized by an argument's magnitude, and keeps no state between
- * calls. Some loop as long as an argument says (`isPrime`, `combinations`, `permutations`): that costs time only,
- * which the 5 s limit covers in the browser and on the server.
+ * calls. Some loop as long as an argument says: combinatorics.ts answers or refuses their large arguments at once,
+ * and what is left (`isPrime` near 2^53 takes about 2 s) costs time only, which the 5 s limit covers in the browser and
+ * on the server.
  */
 export const ALLOWED_FUNCTIONS: ReadonlySet<string> = new Set([
   // Arithmetic, including the operators + - * / ^ mod ! .* ./ .^
@@ -408,11 +410,17 @@ async function buildInstance(): Promise<Instance> {
   for (const name of ALLOWED_FUNCTIONS) {
     const fn = namespace[name];
     if (internals.typed.isTypedFunction(fn)) {
+      const bounds = BOUNDS[name] ?? {};
+      for (const signature of Object.keys(bounds)) {
+        if (!Object.hasOwn(fn.signatures, signature)) {
+          throw new Error(`The math evaluator found no signature ${signature} of ${name} in mathjs to bound.`);
+        }
+      }
       const signatures = Object.fromEntries(
-        Object.entries(fn.signatures).map(([signature, implementation]) => [
-          signature,
-          guarded(math, name, implementation),
-        ]),
+        Object.entries(fn.signatures).map(([signature, implementation]) => {
+          const bound = bounds[signature];
+          return [signature, guarded(math, name, bound ? bound(implementation, math) : implementation)];
+        }),
       );
       namespace[name] = internals.typed(name, signatures);
     } else if (SHORT_CIRCUITS.has(name) && typeof fn === 'function' && (fn as RawFunction).rawArgs) {
@@ -562,6 +570,11 @@ export async function evaluateMath(expression: string): Promise<string> {
   try {
     tree = loaded.parse(expression);
   } catch {
+    fail('invalid-expression');
+  }
+  // Input without a statement (blanks, `;`, a comment) parses to a constant without a value: nothing to evaluate,
+  // rather than something disabled. mathjs drops empty statements from a block, so only the root can be one.
+  if (tree.type === 'ConstantNode' && (tree as unknown as { value: unknown }).value === undefined) {
     fail('invalid-expression');
   }
   const outcome = withBudget(() => {

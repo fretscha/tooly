@@ -398,6 +398,147 @@ describe('evaluateMath', () => {
   });
 });
 
+describe('input without a statement', () => {
+  // mathjs parses these to an empty constant; nothing in them is a function, a name or a syntax that is not allowed.
+  test.each(['   ', ';', ' ; ; ', '\n', '\t\n ', '# a note', '  # a note\n; # another'])(
+    '%j is an invalid expression, not a disabled one',
+    async (expression) => {
+      await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('invalid-expression'));
+    },
+  );
+
+  test.each([
+    ['a statement after a comment line', '# a note\n2 + 2', '[4]'],
+    ['a comment after a statement', '2 + 2 # a note', '4'],
+    ['empty statements around one', '; 1 ;; 2', '[2]'],
+  ])('%s is still evaluated', async (_name, expression, result) => {
+    expect(await evaluateMath(expression)).toBe(result);
+  });
+});
+
+// mathjs's combinatorics loop once per factor of the result, and its product helper halves a range with a 32-bit shift,
+// so large arguments cost time without limit (or never end) and an overflow comes out as NaN. combinatorics.ts answers
+// those at once; for every other argument the result must be exactly plain mathjs's.
+describe('combinatorics and other functions that loop as long as an argument says', () => {
+  if (!all) throw new Error('mathjs was loaded without its factory functions.');
+  const plain = create(all);
+  const FORMAT = { precision: 14, lowerExp: -7, upperExp: 15 } as const;
+
+  // NaN included: below 1,024 factors mathjs can overflow on the way to a result that would fit (C(1000, 500) is about
+  // 2.7e299), and that is left as mathjs gives it.
+  test.each([
+    'combinations(7, 5)',
+    'combinations(52, 5)',
+    'combinations(0, 0)',
+    'combinations(5, 0)',
+    'combinations(5, 5)',
+    'combinations(60, 30)',
+    'combinations(100, 50)',
+    'combinations(1000, 500)',
+    'combinations(1030, 515)',
+    'combinations(1e9, 100)',
+    'combinations(2047, 1023)',
+    'combinations(9007199254740991, 2)',
+    'combinations(true, 1)',
+    'combinationsWithRep(7, 5)',
+    'combinationsWithRep(10, 3)',
+    'combinationsWithRep(1, 0)',
+    'combinationsWithRep(1, 1e6)',
+    'combinationsWithRep(2, 3e9)',
+    'combinationsWithRep(500, 500)',
+    'combinationsWithRep(1024, 2)',
+    'permutations(5)',
+    'permutations(5, 3)',
+    'permutations(10, 10)',
+    'permutations(170, 170)',
+    'permutations(1e6, 170)',
+    'permutations(5e8, 2)',
+    'permutations(2e9, 1)',
+    'permutations(200, 0)',
+    'permutations(1e15)',
+    'factorial(170)',
+    'factorial(171)',
+    'factorial(1e15)',
+    'gamma(0.5)',
+    'gamma(1e300)',
+    'isPrime(97)',
+    'isPrime(2147483647)',
+    'isPrime(7.5)',
+    'isPrime(-Infinity)',
+    'zeta(2)',
+    'zeta(-1)',
+    'zeta(-1000)',
+    'zeta(0.5 + 14.134725i)',
+    'zeta(2 + 50i)',
+    'zeta(2 + 79.9i)',
+    'zeta(80i)',
+    'zeta(-50 - 100i)',
+    'zeta(1e300 + 200i)',
+  ])('%s gives what plain mathjs gives', async (expression) => {
+    expect(await evaluateMath(expression)).toBe(plain.format(plain.evaluate(expression), FORMAT));
+  });
+
+  test.each([
+    'combinations(5, 7)',
+    'combinations(2.5, 1)',
+    'combinations(-1, 0)',
+    'combinations(Infinity, 2)',
+    'combinations(NaN, 2)',
+    'combinationsWithRep(0, 1)',
+    'combinationsWithRep(3, -1)',
+    'permutations(3, 5)',
+    'permutations(1e12, 0.5)',
+    'permutations(-1)',
+  ])('%s is refused, as plain mathjs refuses it', async (expression) => {
+    expect(() => {
+      plain.evaluate(expression);
+    }).toThrow();
+    await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('invalid-expression'));
+  });
+
+  test.each([
+    // At least 1,024 factors that are each at least 2: the result is above the largest double.
+    ['combinations(1e9, 5e8)', 'Infinity'],
+    ['combinations(1e12, 5e11)', 'Infinity'],
+    ['combinations(1e300, 5e299)', 'Infinity'],
+    ['combinations(2048, 1024)', 'Infinity'],
+    ['combinationsWithRep(1e12, 5e11)', 'Infinity'],
+    ['combinationsWithRep(1025, 1024)', 'Infinity'],
+    // mathjs gives NaN here, after overflowing on the way.
+    ['combinations(1e6, 5e5)', 'Infinity'],
+    // A product of 171 or more distinct positive integers is at least 171!.
+    ['permutations(1e12, 5e11)', 'Infinity'],
+    ['permutations(5e9, 5e9)', 'Infinity'],
+    ['permutations(9007199254740992, 171)', 'Infinity'],
+    // mathjs loops for ever: Infinity % 2 is NaN, and i * i <= Infinity holds for every i.
+    ['isPrime(Infinity)', 'false'],
+    ['isPrime(1e500)', 'false'],
+    // mathjs needs a time proportional to the square of the imaginary part, and from |Im| = 80 on its sum takes
+    // factorials above 170, which make it NaN: the same NaN, at once.
+    ['zeta(1e6i)', 'NaN + NaNi'],
+    ['zeta(3 - 1e12i)', 'NaN + NaNi'],
+  ])('%s is %s, at once', async (expression, result) => {
+    expect(await evaluateMath(expression)).toBe(result);
+  });
+
+  test.each([
+    // Above 2^53 adding one to an integer gives the same integer, so mathjs's loop never ends.
+    'combinations(9007199254740992, 2)',
+    'combinations(1e17, 0)',
+    'combinations(1e300, 1e300)',
+    // A product past 2^31 is halved wrongly by mathjs: it never ends, overflows the stack or gives a wrong number.
+    'combinationsWithRep(3e9, 2)',
+    'combinationsWithRep(5, 1e17)',
+    'permutations(5e9, 2)',
+    'permutations(9007199254740991, 2)',
+    // Above 2^53 mathjs gives 1e17 for an empty product, which is 1.
+    'permutations(1e17, 0)',
+    'combinationsWithRep(1, 1e17)',
+  ])('%s is too large for the algorithm and refused', async (expression) => {
+    await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('too-large'));
+  });
+});
+
 describe('assertScalarResult', () => {
   if (!all) throw new Error('mathjs was loaded without its factory functions.');
   const math = create(all);
