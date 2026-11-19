@@ -244,8 +244,10 @@ host they report `webcrypto-unavailable`.
   characters, evaluated with a fresh scope each time (variables and functions do not carry over). Every expression is
   checked against an allowlist before it runs, and anything else is refused with `function-disabled`.
   - **Accepted:** numbers, booleans, complex numbers and units (`5 cm to inch`); operators, variables, user functions
-    such as `f(x) = x^2`, and conditionals; a fixed list of 112 functions (arithmetic, trigonometry, comparison,
-    statistics over their arguments such as `max(1, 5, 3)`, special functions and number tests;
+    such as `f(x) = x^2`, and conditionals. A user function is defined by a statement of its own and called by its
+    name; it cannot be defined inside another function or a call, passed as an argument, returned or assigned to
+    another name (`function-disabled`). Also accepted: a fixed list of 112 functions (arithmetic, trigonometry,
+    comparison, statistics over their arguments such as `max(1, 5, 3)`, special functions and number tests;
     `ALLOWED_FUNCTIONS` in `packages/core/src/math/math.ts`).
   - **Refused:** matrices, arrays, ranges and index reads (`[1, 2]`, `1:3`, `A[1]`); text; objects; property access
     and method calls; arbitrary precision (`bignumber`, `bigint`, `fraction`); randomness; formatting; the parser and
@@ -261,8 +263,9 @@ host they report `webcrypto-unavailable`.
     - an expression of more than 250 levels, for example a sum of 251 terms written with `+` (`sum(1, 2, …)` takes a
       long list in one level);
     - more than 4,000 levels of nesting open at once while it runs, which is what ends a recursion. A number or a
-      name weighs 1, any other part 4 plus 1 per operand (four times that for `and`, `or`, `&` and `|`), and each
-      call of a user function in progress adds 14, 1 per parameter and the heaviest path through its body.
+      name weighs 1, any other part 4 plus 1 per operand, and each call of a user function in progress adds 14, 1
+      per parameter and the heaviest path through its body. `and`, `or`, `&` and `|` weigh four times as much, and
+      so do their operands.
       `f(n) = n > 0 ? f(n - 1) : 0` can go 113 calls deep and a recursive factorial 97; a recursion without an end
       is refused at once.
   - **Other errors:** every other error, including undefined names, is `invalid-expression`, with a fixed message

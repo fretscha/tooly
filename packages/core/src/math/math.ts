@@ -160,8 +160,13 @@ interface TypedFunction extends AnyFunction {
 /** What mathjs calls with the unevaluated operands of `and`, `or`, `&` and `|`, so that they can short-circuit. */
 type RawFunction = ((args: MathNode[], math: unknown, scope: unknown) => unknown) & { rawArgs?: boolean };
 type Evaluator = (scope: Map<string, unknown>, args: unknown, context: unknown) => unknown;
+/** A node class of mathjs with its compiler, which is private to mathjs and so looked up defensively. */
+interface CompilingNode {
+  prototype: { _compile?: (math: unknown, argNames: unknown) => Evaluator };
+}
 interface Internals {
-  FunctionAssignmentNode: { prototype: { _compile?: (math: unknown, argNames: unknown) => Evaluator } };
+  AssignmentNode: CompilingNode;
+  FunctionAssignmentNode: CompilingNode;
   expression: { mathWithTransform: Record<string, unknown> };
   typed: ((name: string, signatures: Record<string, AnyFunction>) => AnyFunction) & {
     isTypedFunction(value: unknown): value is TypedFunction;
@@ -296,50 +301,80 @@ function guardedShortCircuit(math: MathJsInstance, fn: RawFunction): RawFunction
 /**
  * What a level of nesting weighs, in the unit of MAX_DEPTH (bounds.ts): four for the stack mathjs needs to evaluate
  * the node, plus one for each operand, which is a value the level keeps while the others are evaluated and which
- * mathjs passes on the stack; a leaf weighs one. A short-circuit weighs four times that: mathjs compiles its
- * operands anew on every call. The weights were fitted to the stack each kind of node took in Chrome's worker, so
- * that no shape of recursion reaches the stack's end with fewer than 17,000 levels (see the task report). The
- * weight of a tree is that of its heaviest path from the root to a leaf. A user function's body counts where the
- * function is called, not where it is defined.
+ * mathjs passes on the stack; a leaf weighs one. The weight of a tree is that of its heaviest path from the root to
+ * a leaf. A user function's body counts where the function is called, not where it is defined.
+ *
+ * A short-circuit weighs four times its level, and its operands four times their plain weight when that is more
+ * than their own: mathjs compiles the operands anew inside every call, and compiling a level takes about four times
+ * the stack of evaluating it. The weights were fitted to the stack each kind of node took in Chrome's worker (see
+ * the task report).
  */
-function nestingWeight(node: MathNode): number {
+function nestingWeight(node: MathNode, compiled = false): number {
   if (node.type === 'FunctionAssignmentNode') return 1;
+  const n = node as unknown as { fn?: unknown; name?: unknown };
+  const called = node.type === 'OperatorNode' ? n.fn : node.type === 'FunctionNode' ? (n.fn as typeof n).name : '';
+  const shortCircuit = !compiled && SHORT_CIRCUITS.has(called as string);
   let operands = 0;
   let deepest = 0;
   node.forEach((child) => {
     operands++;
-    deepest = Math.max(deepest, nestingWeight(child));
+    deepest = Math.max(deepest, nestingWeight(child, compiled));
+    if (shortCircuit) deepest = Math.max(deepest, COMPILE_WEIGHT * nestingWeight(child, true));
   });
   if (operands === 0) return 1;
-  const n = node as unknown as { fn?: unknown; name?: unknown };
-  const called = node.type === 'OperatorNode' ? n.fn : node.type === 'FunctionNode' ? (n.fn as typeof n).name : '';
-  return (4 + operands) * (SHORT_CIRCUITS.has(called as string) ? 4 : 1) + deepest;
+  return (4 + operands) * (shortCircuit ? 4 : 1) + deepest;
 }
+
+/** The stack mathjs takes to compile a level, in levels of evaluation. */
+const COMPILE_WEIGHT = 4;
 
 /** What a call of a user function weighs besides its body and parameters: the stack of the call itself. */
 const CALL_WEIGHT = 14;
 
+/** Refuses a function where only a scalar may be; anything else that is not a scalar is a bug of the evaluator. */
+function scalarOnly(math: MathJsInstance, value: unknown): void {
+  if (typeof value === 'function') refuse('function-disabled');
+  if (!isScalar(math, value)) throw new OutsideAllowedKinds();
+}
+
+/** The compiler of a node class of the evaluator's own mathjs instance, replaced by `wrap` of it. */
+function wrapCompiler(node: CompilingNode, wrap: (evaluator: Evaluator, node: MathNode) => Evaluator): void {
+  const compile = node.prototype._compile;
+  if (typeof compile !== 'function') throw new Error('The math evaluator found no node compiler in mathjs.');
+  node.prototype._compile = function (this: MathNode, namespace: unknown, argNames: unknown): Evaluator {
+    return wrap(compile.call(this, namespace, argNames), this);
+  };
+}
+
 /**
- * Makes every call of a user function open the levels of its body, one per parameter (each a value the call keeps)
- * and CALL_WEIGHT, so that recursion ends in `too-deep` at the same depth on every surface instead of at the engine's stack
- * limit. mathjs creates a user function in one place only, the compiled FunctionAssignmentNode, which stores it in
- * the scope and returns it; both are replaced by the counting function here, so no uncounted one can be reached: not
- * by mutual recursion, not as an argument, not after a redefinition.
+ * Keeps user functions from being values: one can be defined by a top-level statement (the tree check sees to that)
+ * and called by its name, nothing else. A function that was a value could capture the arguments of the call that
+ * made it and be handed on, which kept every finished call alive: 254 MB from 548 characters. So a call of a user
+ * function takes and returns scalars only, and an assignment stores a scalar only. What is left of a function value
+ * is its name read as a statement's result (`f(x) = x^2; f`), which holds nothing.
+ *
+ * Every call also opens the levels of its body, one per parameter (each a value the call keeps) and CALL_WEIGHT, so
+ * that recursion ends in `too-deep` at the same depth on every surface instead of at the engine's stack limit.
+ * mathjs creates a user function in one place only, the compiled FunctionAssignmentNode, which stores it in the
+ * scope and returns it; both are replaced by the counting function here, so no uncounted one can be reached.
  */
-function countUserCalls(internals: Internals): void {
-  const prototype = internals.FunctionAssignmentNode.prototype;
-  const compile = prototype._compile;
-  if (typeof compile !== 'function') throw new Error('The math evaluator found no function compiler in mathjs.');
-  prototype._compile = function (this: MathNode, math: unknown, argNames: unknown): Evaluator {
-    const define = compile.call(this, math, argNames);
-    const { name, params, expr } = this as unknown as { name: string; params: string[]; expr: MathNode };
+function restrictUserFunctions(math: MathJsInstance, internals: Internals): void {
+  wrapCompiler(internals.FunctionAssignmentNode, (define, node) => {
+    const { name, params, expr } = node as unknown as { name: string; params: string[]; expr: MathNode };
     const levels = CALL_WEIGHT + params.length + nestingWeight(expr);
     return (scope, args, context) => {
       const fn = define(scope, args, context) as AnyFunction & { syntax: string };
       const counted = (...values: unknown[]): unknown => {
+        guard(() => {
+          for (const value of values) scalarOnly(math, value);
+        });
         descend(levels);
         try {
-          return fn(...values);
+          const result = fn(...values);
+          guard(() => {
+            scalarOnly(math, result);
+          });
+          return result;
         } finally {
           ascend(levels);
         }
@@ -349,7 +384,14 @@ function countUserCalls(internals: Internals): void {
       scope.set(name, counted);
       return counted;
     };
-  };
+  });
+  wrapCompiler(internals.AssignmentNode, (assign) => (scope, args, context) => {
+    const value = assign(scope, args, context);
+    guard(() => {
+      scalarOnly(math, value);
+    });
+    return value;
+  });
 }
 
 async function buildInstance(): Promise<Instance> {
@@ -361,7 +403,7 @@ async function buildInstance(): Promise<Instance> {
   const namespace = internals.expression.mathWithTransform;
   const reserved = new Set([...Object.keys(math), ...Object.keys(namespace)]);
   const constants = new Set(Object.keys(namespace).filter((name) => isScalar(math, namespace[name])));
-  countUserCalls(internals);
+  restrictUserFunctions(math, internals);
   // Compiled expressions read the expression namespace, so the wrapped copies are what an expression calls.
   for (const name of ALLOWED_FUNCTIONS) {
     const fn = namespace[name];
@@ -408,7 +450,7 @@ function checkTree(root: MathNode, { reserved, constants }: Instance): void {
     if (use !== 'call' && constants.has(name)) return;
     refuse('function-disabled');
   };
-  const visit = (node: MathNode, level = 1): void => {
+  const visit = (node: MathNode, level = 1, parent?: MathNode): void => {
     if (level > MAX_TREE_LEVELS) refuse('too-deep');
     const n = node as unknown as Record<string, unknown>;
     switch (node.type) {
@@ -429,7 +471,7 @@ function checkTree(root: MathNode, { reserved, constants }: Instance): void {
         const fn = n['fn'] as MathNode;
         if (fn.type !== 'SymbolNode') refuse('function-disabled');
         checkName((fn as unknown as { name: string }).name, 'call');
-        for (const arg of n['args'] as MathNode[]) visit(arg, level + 1);
+        for (const arg of n['args'] as MathNode[]) visit(arg, level + 1, node);
         return;
       }
       case 'AssignmentNode': {
@@ -437,10 +479,12 @@ function checkTree(root: MathNode, { reserved, constants }: Instance): void {
         const target = n['object'] as MathNode;
         if (n['index'] || target.type !== 'SymbolNode') refuse('function-disabled');
         checkName((target as unknown as { name: string }).name, 'define');
-        visit(n['value'] as MathNode, level + 1);
+        visit(n['value'] as MathNode, level + 1, node);
         return;
       }
       case 'FunctionAssignmentNode':
+        // A statement of its own only: a definition anywhere else would make a function inside a call.
+        if (parent !== undefined && (parent !== root || root.type !== 'BlockNode')) refuse('function-disabled');
         checkName(n['name'] as string, 'define');
         for (const param of n['params'] as string[]) checkName(param, 'value');
         break;
@@ -452,7 +496,7 @@ function checkTree(root: MathNode, { reserved, constants }: Instance): void {
         refuse('function-disabled');
     }
     node.forEach((child) => {
-      visit(child, level + 1);
+      visit(child, level + 1, node);
     });
   };
   visit(root);

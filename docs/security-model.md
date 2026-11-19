@@ -284,35 +284,47 @@ to closures, never with `eval` or `new Function` (the built chunk contains neith
   together, and every other result is checked against the same cap. No value an expression can hold has more than 32
   factors; inside one call mathjs builds at most twice that (`variance` squares its arguments).
 - **Budgets that do not depend on what mathjs allocates.** Capping single values was not enough: a recursion 3,000
-  calls deep that handed 30 capped units to each call filled a server thread's heap. Three counters bound an
-  evaluation as a whole, whatever its shape.
+  calls deep that handed 30 capped units to each call filled a server thread's heap. Three counters bound an evaluation
+  as a whole, whatever its shape.
   - **Calls:** at most 10 million calls of allowed functions. That turns a runaway recursion into a quick
     `too-large` on every surface.
   - **Unit factors:** the factors of every unit that a call returns are added up, at most 100,000 per evaluation
     (about 6 MB of units, alive or not). Above that: `too-large`.
   - **Nesting:** at most 4,000 levels open at once, counting the levels of the statement being evaluated and, for every
     call of a user function in progress, the levels of its body. A leaf weighs 1 and any other node 4 plus 1 per
-    operand, which is a value the level keeps alive (four times that for the short-circuit operators, which mathjs
-    compiles anew on every call); a call adds 14 and 1 per parameter. Above that: `too-deep`. Recursion is the only way
-    an expression multiplies the values it keeps alive, so this bounds them: apart from what one call makes inside
-    itself, every value is held by an open level, by one of the names of the input or by one of its statements' results,
-    a few thousand at most. mathjs creates a user function in one place, which the evaluator wraps, so mutual recursion,
-    a function passed as an argument and a redefined function are all counted.
+    operand; a call adds 14 and 1 per parameter. A short-circuit operator weighs four times its level, and its operands
+    four times their plain weight, because mathjs compiles them anew inside every call. Above that: `too-deep`. mathjs
+    creates a user function in one place, which the evaluator wraps, so every call is counted, mutual recursion and a
+    redefined function included.
+- **What can be alive at a time.** A value is a scalar, and a scalar refers to no other value. A user function is never
+  a value: it is defined by a statement of its own, at the top level, and called by its name. A definition anywhere else
+  (in a function body, among a call's arguments, in a conditional, in brackets, as an assignment's value) is refused by
+  the tree check, and at run time a call of a user function takes and returns scalars only and an assignment stores a
+  scalar only, all with `function-disabled`. Before this rule a function made inside a call captured that call's
+  arguments, and handing such functions down a recursion kept every finished call alive: 548 characters held 254 MB.
+  With it, a value is held only by an open level of nesting (an operand or a parameter, each counted in the 4,000), by a
+  name of the scope or by a statement's result (at most 1,000 together, from the length of the input), or for the length
+  of one call by the allowed function working on it. A function's name read as a statement (`f(x) = x^2; f`) shows its
+  signature and holds nothing. Nothing outlives an evaluation: used heap after a collection did not grow over
+  120,000 evaluations that defined functions, made units and ended in every refusal code. mathjs keeps one cache
+  on this path, of at most 100 unit names.
 - **The same answer on every surface.** The stack an engine has differs: without a cap, the same recursion gave a
   result in a server thread and a stack overflow in the browser or the CLI. Three limits end an expression with
-  `too-deep` well before the smallest stack measured, a module worker of Chrome, which overflows at about 17,000
-  levels on its first evaluation (Node's main thread at about 34,000):
-  - the 4,000 levels above, less than a quarter of it;
+  `too-deep` before the smallest stack measured, a module worker of Chrome on its first evaluation. Depending on the
+  shape of the expression it overflows between 16,700 and 63,000 levels there; the smallest is a short-circuit over
+  one operand 832 levels deep, without recursion. Node's main thread holds about twice as much.
+  - the 4,000 levels above, 4.2 times below the smallest (every shape tried still passed with the cap at 16,000);
   - at most 250 levels in the parsed expression, function bodies included (mathjs compiles a tree by recursion;
-    Chrome's worker overflowed above 832 levels);
+    Chrome's worker overflowed above 832 levels, 3.3 times the cap);
   - at most 24 brackets open at once, counted in the text before mathjs parses it (the parser takes more stack for a
-    bracket than for any other nesting; Chrome's worker overflowed above 112).
+    bracket than for any other nesting; Chrome's worker overflowed above 112, 4.7 times the cap).
 
   A stack overflow that still happens, in an engine with a much smaller stack, is reported as `invalid-expression`.
 - **An allowlist, checked before anything runs.** The expression is parsed by mathjs. Then every node of the tree is
   checked against lists in `packages/core/src/math/math.ts` before the tree is compiled.
   - **Node types:** the allowed ones are named one by one: constants, symbols, operators and comparisons,
-    parentheses, calls, assignments, user function definitions, blocks and conditionals. Any other type is refused,
+    parentheses, calls, assignments, user function definitions (as top-level statements only), blocks and
+    conditionals. Any other type is refused,
     including one a later mathjs adds.
   - **Constants:** numbers and booleans only.
   - **Calls:** only of a function named by a plain symbol, so every method call and property read is refused.

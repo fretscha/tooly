@@ -9,6 +9,8 @@ const CAPPED = `x = cm; ${'x = x * x; '.repeat(5)}`;
 const CHAIN_OF_21 =
   '2 m * 3 kg * 1 s * 2 A * 1 K * 1 mol * 1 m * 1 kg * 1 s * 1 A * 1 K * 1 mol * 1 m * 1 kg * 1 s * 1 A * 1 K * 1 mol' +
   ' * 1 kg * 1 s * 1 A';
+/** The reviewer's reproduction: functions made inside a recursion capture its arguments and are handed on. */
+const CLOSURES = `f(n,h,i,j,l,m,o,p,q,r,s)=n>0?f(n-1${',(g(y)=h)'.repeat(10)}):h;k(h)=f(68${',h'.repeat(10)});x=1;${`x=${'k('.repeat(20)}x${')'.repeat(20)};`.repeat(6)}1`;
 /** The reviewer's reproduction: 30 parameters, each handed down as a new unit of 32 factors, 3,000 calls deep. */
 const names = Array.from({ length: 30 }, (_, i) => `a${String(i)}`);
 const MANY_PARAMETERS = `${CAPPED}f(n, ${names.join(', ')}) = n > 0 ? f(n - 1, ${names.map((name) => `${name} * 1`).join(', ')}) : 1; f(3000, ${names.map(() => 'x').join(', ')})`;
@@ -203,7 +205,6 @@ describe('evaluateMath', () => {
   test.each([
     ['a user function shadowing an allowed name', 'sqrt(x) = x + 1; sqrt(4)', '[5]'],
     ['a variable shadowing a constant', 'pi = 3; pi * 2', '[6]'],
-    ['a user function passed to a user function', 'f(x) = x^2; g(h) = h(3); g(f)', '[9]'],
     ['a short-circuit and that never evaluates its right side', 'false and undefinedName', 'false'],
     ['a short-circuit or that never evaluates its right side', 'true or undefinedName', 'true'],
     ['a conditional', 'x = 3; x > 2 ? 1 : 0', '[1]'],
@@ -234,13 +235,42 @@ describe('evaluateMath', () => {
       '[2048]',
     ],
     ['a user function as the only result', 'f(x) = x^2', 'f(x)'],
-    ['a user function defined inside a call', 'g(h) = h(3); g(f(x) = x^2) + f(1)', '[10]'],
+    ['a user function calling another by name', 'f(x) = x^2; g(x) = f(x) + 1; g(3)', '[10]'],
+    ['user functions on lines of their own', 'f(x) = x^2\ng(x) = f(x) + 1\ng(3)', '[f(x), g(x), 10]'],
+    ['a user function named as a statement by a conditional', 'g(x) = x; true ? g : 1', '[g(x)]'],
+    ['an assignment inside a user function', 'f(n) = (x = n + 1); f(3); x', '[4]'],
     ['bitwise operators', '(12 & 10) + (12 | 3)', '23'],
     ['the named forms of the short-circuit functions', 'and(1, 0) + or(0, 2) + bitAnd(12, 10) + bitOr(12, 3)', '24'],
     // A short-circuit never evaluates the operand it skips, so that operand has no value to refuse.
     ['a function in an operand that a short-circuit skips', 'g(x) = x; or(1, g)', '[true]'],
   ])('%s is accepted', async (_name, expression, result) => {
     expect(await evaluateMath(expression)).toBe(result);
+  });
+
+  // A user function is defined by a statement of its own and called by its name; it is never a value. As a value
+  // it could capture the arguments of the call that made it and keep every finished call alive.
+  test.each([
+    ['a definition inside a function body', 'f(x) = (g(y) = x); 1'],
+    ['a definition inside a function body, without brackets', 'f(x) = g(y) = x; 1'],
+    ['a definition among the arguments of a call', 'h(a) = 1; h(g(y) = y)'],
+    ['a definition among the arguments of an allowed function', 'abs(g(y) = y)'],
+    ['a definition inside a conditional', 'true ? (g(y) = y) : 1'],
+    ['a definition in brackets', '(g(y) = y)'],
+    ['a definition in brackets as a statement', '1; (g(y) = y); 2'],
+    ['a definition as the value of an assignment', 'h = (g(y) = y)'],
+    ['a definition as an operand', '1 + (g(y) = y)'],
+    ['a user function passed to a user function', 'g(x) = x; f(h) = h(1); f(g)'],
+    ['a user function passed to a user function that ignores it', 'g(x) = x; f(h) = 1; f(g)'],
+    ['a user function passed to itself', 'f(h, n) = n > 0 ? h(h, n - 1) : 0; f(f, 3)'],
+    ['a user function assigned to another name', 'g(x) = x; h = g; h(1)'],
+    ['a user function assigned through a chain', 'g(x) = x; a = (b = g); 1'],
+    ['a user function assigned inside a function body', 'g(x) = x; f(n) = (h = g); f(1)'],
+    ['a user function returned from a conditional', 'g(x) = x; f(n) = n > 0 ? g : 1; f(1)'],
+    ['a user function returned by name', 'g(x) = x; f(n) = g; f(1)'],
+    ['an allowed function passed to a user function', 'f(h) = h(4); f(sqrt)'],
+    ["the reviewer's closure chain", CLOSURES],
+  ])('%s is refused as disabled', async (_name, expression) => {
+    await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('function-disabled'));
   });
 
   // The four functions mathjs calls with unevaluated operands are checked like every other allowed function.
@@ -271,23 +301,11 @@ describe('evaluateMath', () => {
       // The block has one statement more (14 levels); each of the two functions weighs 35.
       ['a mutual recursion', 'a(n) = n > 0 ? b(n - 1) : 0; b(n) = n > 0 ? a(n - 1) : 0; a(N)', 112],
       // 37 a call (a call with two arguments, two parameters) on top of 14.
-      ['a function passed to itself', 'f(h, n) = n > 0 ? h(h, n - 1) : 0; f(f, N)', 106],
+      ['a recursion with two parameters', 'f(a, n) = n > 0 ? f(a, n - 1) : 0; f(1, N)', 106],
       // The first definition is replaced; the recursion runs through the second only.
       ['a function defined a second time', 'f(n) = 1; f(n) = n > 0 ? f(n - 1) : 0; f(N)', 112],
-      // The old function, kept in g, calls whatever f is now: the new one. 35 a call on top of 15.
-      [
-        'a function replaced by one that calls it',
-        'f(n) = n > 0 ? f(n - 1) : 0; g = f; f(n) = n > 0 ? g(n - 1) : 0; f(N)',
-        112,
-      ],
       // 41 a call on top of 19, and f(1) is the last call: 19 + 41 * 97 = 3,996.
       ['a recursive factorial', 'f(n) = n > 1 ? n * f(n - 1) : 1; f(N) > 0', 97],
-      // The function made inside the call is counted like one made by a statement: 37 a call on top of 14.
-      [
-        'a function defined inside a call',
-        'g(h, n) = n > 0 ? h(h, n - 1) : 0; g(k(h, n) = n > 0 ? h(h, n - 1) : 0, N)',
-        106,
-      ],
     ])('%s is accepted at the cap and too deep one call further', async (_name, expression, deepest) => {
       const at = (n: number): Promise<string> => evaluateMath(expression.replace('N', String(n)));
       await expect(at(deepest)).resolves.toMatch(/^\[(0|true)\]$/);
@@ -304,6 +322,15 @@ describe('evaluateMath', () => {
       ['a recursion through 200 negations', `f(n) = n > 0 ? ${'not '.repeat(200)}f(n - 1) : 0; f(4)`],
       ['a recursion through 100 short-circuits', `f(n) = n > 0 ? f(n - 1)${' & 1'.repeat(100)} : 0; f(2)`],
       ['a recursion with 30 parameters, 3,000 calls deep', MANY_PARAMETERS],
+      // A short-circuit's operand weighs four times its plain weight, because mathjs compiles it inside the call:
+      // 24 + 4 * (5 for the brackets + 5 * 197 + 1) = 3,988 for the body, which with the call's 15 and the
+      // statements' 13 is 4,016.
+      ['a short-circuit over an operand of 197 levels', `h(x) = 1 and (x${'!'.repeat(197)}); h(0)`],
+      // The reviewer's shape: the operand is compiled at the bottom of a recursion.
+      [
+        'a recursion that ends in a short-circuit over an operand of 235 levels',
+        `h(x) = 1 and (x${'!'.repeat(235)}); g(n) = n > 0 ? g(n - 1) : h(0); g(78)`,
+      ],
       // 167 short-circuits weigh 167 * 24 + 1 = 4,009.
       ['a chain of 167 short-circuits', `1${' & 1'.repeat(167)}`],
       // Levels of the tree, at most 250 (MAX_TREE_LEVELS in math.ts).
@@ -323,6 +350,8 @@ describe('evaluateMath', () => {
 
     test.each([
       ['24 open brackets', `${'('.repeat(24)}1${')'.repeat(24)}`, '1'],
+      // 24 + 4 * (5 + 5 * 196 + 1) = 3,968 for the body, 3,996 with the call and the statements.
+      ['a short-circuit over an operand of 196 levels', `h(x) = 0 and (x${'!'.repeat(196)}); h(0)`, '[false]'],
       ['24 nested calls', `${'abs('.repeat(24)}-1${')'.repeat(24)}`, '1'],
       ['brackets opened 300 times, never more than one at a time', `0${' + (1)'.repeat(160)}`, '160'],
       ['a tree of 250 levels: negations', `${'-'.repeat(249)}1`, '-1'],

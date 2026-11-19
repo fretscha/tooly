@@ -18,14 +18,17 @@ const MAX_CALLS = 10_000_000;
 const MAX_FACTORS = 100_000;
 /**
  * Levels of nesting that may be open at once: the levels of the expression itself plus those of every user function
- * call in progress (math.ts says what a level weighs). Recursion is the only way an expression multiplies the stack
- * it uses and the values it keeps alive, and the stack an engine has differs between the browser, the server and the
- * CLI: without a cap the same recursion gave a result on one surface and a stack overflow on another. The smallest
- * stack measured, a module worker of Chrome on its first evaluation, overflows between 17,000 and 45,000 levels
- * depending on the shape of the recursion (Node's main thread, which the CLI uses, at twice that); 4,000 is less
- * than a quarter of the smallest. It lets `f(n) = n > 0 ? f(n - 1) : 0` go 113 calls deep. Apart from what one
- * call of an allowed function makes inside itself, every value alive is held by an open level, which weighs at least
- * one for each value it holds, or by one of the names and statements of the input: a few thousand values at most.
+ * call in progress (math.ts says what a level weighs). The stack an engine has differs between the browser, the
+ * server and the CLI: without a cap the same recursion gave a result on one surface and a stack overflow on another.
+ * The smallest stack measured, a module worker of Chrome on its first evaluation, overflows between 16,700 and
+ * 63,000 levels depending on the shape of the expression (the smallest for a short-circuit over one deep operand, no
+ * recursion; Node's main thread, which the CLI uses, holds about twice as much). 4,000 is 4.2 times below the
+ * smallest. It lets `f(n) = n > 0 ? f(n - 1) : 0` go 113 calls deep.
+ *
+ * The cap also bounds what is alive at a time. A value is a scalar, which refers to no other value, and a user
+ * function is never a value (math.ts). So a value is held only by an open level (an operand or a parameter, each
+ * weighing at least one), by a name of the scope or by a statement's result (at most 1,000 together, from the length
+ * of the input), or for the length of one call by the allowed function that is working on it.
  */
 const MAX_DEPTH = 4_000;
 

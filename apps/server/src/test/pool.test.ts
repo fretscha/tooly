@@ -395,15 +395,22 @@ describe('math on the real registry', () => {
     30_000,
   );
 
-  // The accepted expressions with the highest used heap measured (see the task report): 65,536 units made and
-  // dropped one by one, 109 MB at the peak with garbage, and a recursion that keeps 2,760 new units of 32 factors
-  // alive in the argument lists of 23 calls, 92 MB. Neither is near a cap that depends on the engine.
+  // The accepted expressions with the highest used heap in the task report's table of fix round 5, measured in a
+  // worker with this pool's 256 MB limit: 65,536 units made and dropped one by one (104 MB at the peak, garbage
+  // included); 2,760 new units of 32 factors alive at once in the argument lists of 23 calls (93 MB); and the shape
+  // that killed a thread when its inner functions were closures, with them defined at the top level (101 MB).
   it.each([
     ['makes and drops as many units as the factor budget allows', 'g(n)=n>0?g(n-1)+g(n-1):isZero(1 cm);g(16)', '[0]'],
     [
       'keeps as many capped units alive as the nesting cap allows',
       `x=cm;${'x=x*x;'.repeat(5)}g(${Array.from({ length: 121 }, (_, i) => `p${i.toString(36)}`).join(',')})=1;` +
         `f(n)=n>0?g(${'x*1,'.repeat(120)}f(n-1)):1;f(23)`,
+      '[1]',
+    ],
+    [
+      'hands the results of a top-level function down a recursion, 160 times over',
+      `g(y)=y;f(n,h,i,j,l,m,o,p,q,r,s)=n>0?f(n-1${',g(h)'.repeat(10)}):h;k(h)=f(68${',h'.repeat(10)});x=1;` +
+        `${`x=${'k('.repeat(20)}x${')'.repeat(20)};`.repeat(8)}1`,
       '[1]',
     ],
   ])(
@@ -415,6 +422,18 @@ describe('math on the real registry', () => {
     },
     30_000,
   );
+
+  it('refuses functions made inside a recursion as a ToolError and keeps answering', async () => {
+    // As closures, each captured the arguments of the call that made it, and handing them on kept every finished
+    // call alive: this expression killed the thread in 1.2 s. A function is now defined at the top level only.
+    const expression =
+      `f(n,h,i,j,l,m,o,p,q,r,s)=n>0?f(n-1${',(g(y)=h)'.repeat(10)}):h;k(h)=f(68${',h'.repeat(10)});x=1;` +
+      `${`x=${'k('.repeat(20)}x${')'.repeat(20)};`.repeat(13)}1`;
+    const error = await evaluate(expression, AbortSignal.timeout(20_000));
+    expect(error).toBeInstanceOf(ToolError);
+    expect(error).toMatchObject({ code: 'function-disabled', field: 'expression' });
+    await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
+  }, 30_000);
 
   it('refuses a unit squared past the factor cap as a ToolError and keeps answering', async () => {
     // Without the cap this filled the 256 MB heap: mathjs never merges the factors of a unit product.
