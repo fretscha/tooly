@@ -43,6 +43,10 @@
       "description": "Look up A, AAAA, CNAME, MX, NS, TXT, SOA, CAA, SRV and PTR records for a hostname."
     },
     {
+      "name": "Email normaliser",
+      "description": "Normalise email addresses, one per line: lower case, and for Gmail, Googlemail, Live, Outlook and Hotmail the dots and plus tags that do not change the mailbox."
+    },
+    {
       "name": "Encrypt and decrypt (AES)",
       "description": "Encrypt text with a passphrase (AES-256-GCM, key from PBKDF2) and decrypt it again. Also reads ciphertexts made by OpenSSL with aes-256-cbc and md5."
     },
@@ -2252,6 +2256,158 @@
           }
         },
         "x-runs-on": "server"
+      }
+    },
+    "/api/v1/email-normalize/normalize": {
+      "post": {
+        "operationId": "email-normalize_normalize",
+        "summary": "Normalize",
+        "description": "Normalise email addresses, one per line: lower case, and for Gmail, Googlemail, Live, Outlook and Hotmail the dots and plus tags that do not change the mailbox.",
+        "tags": [
+          "Email normaliser"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "emails": {
+                    "type": "string",
+                    "maxLength": 100000
+                  }
+                },
+                "required": [
+                  "emails"
+                ]
+              },
+              "example": {
+                "emails": "John.Doe+spam@GoogleMail.com\nA.B+c@example.org"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "invalid": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "total",
+                    "invalid"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/encrypt/encrypt": {

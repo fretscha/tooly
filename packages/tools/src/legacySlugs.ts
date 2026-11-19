@@ -97,7 +97,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'color-converter',
   'device-information',
   'docker-run-to-docker-compose-converter',
-  'email-normalizer',
   'emoji-picker',
   'git-memo',
   'html-wysiwyg-editor',

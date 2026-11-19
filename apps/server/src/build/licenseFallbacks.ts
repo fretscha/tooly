@@ -35,6 +35,15 @@ export const LICENSE_FALLBACKS: readonly LicenseFallback[] = [
       'Dependency of the text transform tool. Its package.json and README declare MIT, but the release ships no licence file.',
   },
   {
+    name: 'email-normalizer',
+    version: '1.0.0',
+    license: 'MIT',
+    // From the package's author field ("Corentin Th"); it states no year, so none is given.
+    copyright: 'Copyright (c) Corentin Th',
+    reason:
+      'Dependency of the email normaliser tool. Its package.json declares MIT, but the release ships only its dist folder, with no licence file.',
+  },
+  {
     name: 'javascript-natural-sort',
     version: '0.7.1',
     license: 'MIT',

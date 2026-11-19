@@ -51,6 +51,10 @@ export const NEVER_SHIPPED: Readonly<Record<string, string>> = {
   // figlet's command-line dependency; the library itself is used through its browser entry, which does not load it.
   // The code is one of commander's own error codes (bundleChecks.test.ts checks it against the installed commander).
   commander: 'commander.invalidArgument',
+  // email-normalizer declares the TypeScript compiler as a dependency (Apache-2.0, 23 MB installed) but its code never
+  // imports it. A diagnostic of the compiler's parser that no other library here carries
+  // (bundleChecks.test.ts checks it against the installed typescript).
+  typescript: "A 'return' statement can only be used within a function body",
   // The seeded test generator (packages/tools/src/testing.ts) must not reach production. A minifier drops its name
   // and prints the increment constant 0x6d2b79f5 as a decimal, so both are looked for.
   mulberry32: 'mulberry32',

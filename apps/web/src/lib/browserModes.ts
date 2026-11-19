@@ -13,6 +13,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   cron: () => import('@tooly/tools/tools/cron').then((m) => m.cronTool),
   'date-time': () => import('@tooly/tools/tools/date-time').then((m) => m.dateTimeTool),
   diff: () => import('@tooly/tools/tools/diff').then((m) => m.diffTool),
+  'email-normalize': () => import('@tooly/tools/tools/email-normalize').then((m) => m.emailNormalizeTool),
   encrypt: () => import('@tooly/tools/tools/encrypt').then((m) => m.encryptTool),
   eta: () => import('@tooly/tools/tools/eta').then((m) => m.etaTool),
   'file-base64': () => import('@tooly/tools/tools/file-base64').then((m) => m.fileBase64Tool),

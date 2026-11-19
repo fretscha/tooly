@@ -121,6 +121,22 @@ describe('NEVER_SHIPPED markers', () => {
     expect(source).toContain(NEVER_SHIPPED['commander']);
   });
 
+  it('the typescript marker is in the typescript that email-normalizer installs', () => {
+    // email-normalizer declares typescript as a runtime dependency but never imports it; pnpm keeps it beside the real
+    // email-normalizer directory, so the lookup starts from the resolved path.
+    const fromEmailNormalizer = createRequire(
+      join(
+        realpathSync(
+          join(import.meta.dirname, '..', '..', '..', 'packages', 'core', 'node_modules', 'email-normalizer'),
+        ),
+        'package.json',
+      ),
+    );
+    const source = readFileSync(join(dirname(fromEmailNormalizer.resolve('typescript')), 'typescript.js'), 'utf8');
+    expect(NEVER_SHIPPED['typescript']).toBeDefined();
+    expect(source).toContain(NEVER_SHIPPED['typescript']);
+  });
+
   it('the cronstrue locale marker is in the German locale file, and not in the English default entry', () => {
     const root = realpathSync(
       join(import.meta.dirname, '..', '..', '..', 'packages', 'core', 'node_modules', 'cronstrue'),

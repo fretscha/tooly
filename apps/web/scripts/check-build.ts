@@ -142,6 +142,7 @@ const LIBRARIES: Record<string, string> = {
   cronstrue: 'Expression contains invalid values',
   mathjs: 'Factory, Object, or Array expected',
   ibantools: 'QRIBANNotAllowed',
+  'email-normalizer': 'Invalid email',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

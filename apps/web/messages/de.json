@@ -759,5 +759,12 @@
   "tool_iban_out_bban": "Nationale Kontonummer (BBAN)",
   "tool_iban_out_bankIdentifier": "Bankkennung",
   "tool_iban_out_branchIdentifier": "Filialkennung",
-  "tool_iban_out_accountNumber": "Kontonummer"
+  "tool_iban_out_accountNumber": "Kontonummer",
+  "tool_email_normalize_name": "E-Mail-Normalisierer",
+  "tool_email_normalize_description": "Normalisiert E-Mail-Adressen, eine pro Zeile: Kleinschreibung und, bei Gmail, Googlemail, Live, Outlook und Hotmail, die Plus-Zusätze und, wo sie keine Rolle spielen, die Punkte. Eine Zeile, die keine Adresse ist, wird zu einer leeren Zeile.",
+  "tool_email_normalize_mode_normalize": "Normalisieren",
+  "tool_email_normalize_field_emails": "E-Mail-Adressen (eine pro Zeile)",
+  "tool_email_normalize_out_text": "Normalisierte Adressen",
+  "tool_email_normalize_out_total": "Adressen",
+  "tool_email_normalize_out_invalid": "Ungültig"
 }

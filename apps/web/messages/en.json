@@ -759,5 +759,12 @@
   "tool_iban_out_bban": "National account number (BBAN)",
   "tool_iban_out_bankIdentifier": "Bank identifier",
   "tool_iban_out_branchIdentifier": "Branch identifier",
-  "tool_iban_out_accountNumber": "Account number"
+  "tool_iban_out_accountNumber": "Account number",
+  "tool_email_normalize_name": "Email normaliser",
+  "tool_email_normalize_description": "Normalise email addresses, one per line: lower case, and for Gmail, Googlemail, Live, Outlook and Hotmail the plus tags and, where they do not matter, the dots. A line that is not an address becomes an empty line.",
+  "tool_email_normalize_mode_normalize": "Normalise",
+  "tool_email_normalize_field_emails": "Email addresses (one per line)",
+  "tool_email_normalize_out_text": "Normalised addresses",
+  "tool_email_normalize_out_total": "Addresses",
+  "tool_email_normalize_out_invalid": "Not valid"
 }

@@ -13,6 +13,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   cron: () => import('@tooly/tools/specs/cron').then((m) => m.cronSpec),
   'date-time': () => import('@tooly/tools/specs/date-time').then((m) => m.dateTimeSpec),
   diff: () => import('@tooly/tools/specs/diff').then((m) => m.diffSpec),
+  'email-normalize': () => import('@tooly/tools/specs/email-normalize').then((m) => m.emailNormalizeSpec),
   encrypt: () => import('@tooly/tools/specs/encrypt').then((m) => m.encryptSpec),
   eta: () => import('@tooly/tools/specs/eta').then((m) => m.etaSpec),
   'file-base64': () => import('@tooly/tools/specs/file-base64').then((m) => m.fileBase64Spec),

@@ -8,6 +8,7 @@ import { cronTool } from './tools/cron/tool.ts';
 import { dateTimeTool } from './tools/date-time/tool.ts';
 import { diffTool } from './tools/diff/tool.ts';
 import { dnsLookupTool } from './tools/dns-lookup/tool.ts';
+import { emailNormalizeTool } from './tools/email-normalize/tool.ts';
 import { encryptTool } from './tools/encrypt/tool.ts';
 import { etaTool } from './tools/eta/tool.ts';
 import { fileBase64Tool } from './tools/file-base64/tool.ts';
@@ -51,6 +52,7 @@ const tools: ToolDef[] = [
   dateTimeTool,
   diffTool,
   dnsLookupTool,
+  emailNormalizeTool,
   encryptTool,
   etaTool,
   fileBase64Tool,

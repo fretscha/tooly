@@ -174,6 +174,18 @@ describe('licence text fallbacks', () => {
     }
   });
 
+  it('lists email-normalizer with its exact version, licence and the author copyright line', async () => {
+    const { LICENSE_FALLBACKS } = await import('../build/licenseFallbacks.ts');
+    expect(LICENSE_FALLBACKS).toContainEqual(
+      expect.objectContaining({
+        name: 'email-normalizer',
+        version: '1.0.0',
+        license: 'MIT',
+        copyright: 'Copyright (c) Corentin Th',
+      }),
+    );
+  });
+
   it('rejects an entry with an empty name', () => {
     expect(() => renderLicenseFile([pkg('textless', 'MIT', null)], [], [{ ...entry, name: '' }])).toThrow(/entry/i);
   });

@@ -274,5 +274,13 @@ test.describe('milestone 2D validate tools keep personal data out of the page st
       needles: ['de89-3704-0044-0532-0130-00'],
       stored: ['DE89370400440532013000', 'DE89 3704 0044 0532 0130 00'],
     },
+    {
+      slug: 'email-normalize',
+      mode: 'normalize',
+      // The result shows the lower-case spelling; the typed one, in capitals, is on no other surface.
+      fields: { emails: 'SENTINEL.2D+Marker@Example.ORG' },
+      needles: ['SENTINEL.2D+Marker@Example.ORG'],
+      stored: ['sentinel.2d+marker@example.org'],
+    },
   ]);
 });
