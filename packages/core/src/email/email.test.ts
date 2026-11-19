@@ -54,3 +54,14 @@ test('outlook and hotmail keep their dots, and only gmail and live drop them', (
     invalid: 0,
   });
 });
+
+test('a line whose normalised address has no local part is invalid', () => {
+  // The library strips the plus tag after the dots, so `+a@gmail.com` would come out as `@gmail.com`.
+  expect(normalizeEmails('+a@gmail.com\n.@gmail.com\nb@gmail.com')).toEqual({
+    text: '\n\nb@gmail.com',
+    total: 3,
+    invalid: 2,
+  });
+  // Other domains keep the plus tag, so there is nothing to refuse.
+  expect(normalizeEmails('+a@example.org')).toEqual({ text: '+a@example.org', total: 1, invalid: 0 });
+});

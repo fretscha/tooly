@@ -12,7 +12,8 @@ import type { Locale } from './locale.ts';
  *   tool_<slug>_name, tool_<slug>_description   e.g. tool_file_base64_name
  *   tool_<slug>_mode_<mode id>                  e.g. tool_file_base64_mode_encode
  *   category_<category>                         e.g. category_data_formats
- *   tool_<slug>_field_<field>, tool_<slug>_out_<field>, tool_<slug>_option_<field>_<value>   (form UI labels)
+ *   tool_<slug>_field_<field>, tool_<slug>_out_<field>, tool_<slug>_option_<field>_<value>,
+ *   tool_<slug>_value_<field>_<value>   (form UI labels)
  * A tool without these messages falls back to its manifest text (English).
  */
 type Message = (inputs?: Record<string, never>, options?: { locale?: Locale }) => string;

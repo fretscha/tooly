@@ -7,7 +7,9 @@ const MAX_LINE_LENGTH = 320;
 function normalizeLine(line: string): string | null {
   if (line.length > MAX_LINE_LENGTH) return null;
   try {
-    return normalizeEmail({ email: line });
+    const normalized = normalizeEmail({ email: line });
+    // Dots and the plus tag are removed for some providers, so `+a@gmail.com` would come out as `@gmail.com`.
+    return normalized.startsWith('@') ? null : normalized;
   } catch {
     // The library's only failure is "Invalid email"; its text is not passed on, the line is simply marked invalid.
     return null;

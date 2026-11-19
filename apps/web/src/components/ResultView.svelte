@@ -14,9 +14,11 @@
     value: unknown;
     /** Label of an output field (or table column); falls back to the key. */
     label: (key: string) => string;
+    /** Label of a string in a list of an output field; the raw value when the tool has none. */
+    valueLabel?: (key: string, value: string) => string;
     stale?: boolean;
   }
-  let { id, value, label, stale = false }: Props = $props();
+  let { id, value, label, valueLabel = (_key, entry) => entry, stale = false }: Props = $props();
   const { locale } = getToolEnv();
 
   type Scalar = string | number | boolean | null;
@@ -60,7 +62,7 @@
       <ul aria-labelledby="{id}-{index}" class="list-inside list-disc font-mono text-sm">
         {#each item as entry, position (position)}
           <li>
-            <span class="break-all whitespace-pre-wrap">{entry}</span>
+            <span class="break-all whitespace-pre-wrap">{valueLabel(key, entry)}</span>
             {@render copy(entry, title)}
           </li>
         {/each}

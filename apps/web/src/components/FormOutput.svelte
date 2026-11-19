@@ -76,7 +76,7 @@
         />
       </div>
     {:else}
-      <ResultView id="{slug}-result" value={output} label={labels.output} {stale} />
+      <ResultView id="{slug}-result" value={output} label={labels.output} valueLabel={labels.value} {stale} />
     {/if}
   </section>
 {/if}

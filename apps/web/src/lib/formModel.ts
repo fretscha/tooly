@@ -142,7 +142,7 @@ function identifier(value: string): string | undefined {
   return /^[A-Za-z0-9_]+$/.test(id) ? id : undefined;
 }
 
-function messageKey(slug: string, kind: 'field' | 'out' | 'option', ...parts: string[]): string | undefined {
+function messageKey(slug: string, kind: 'field' | 'out' | 'option' | 'value', ...parts: string[]): string | undefined {
   const ids = [slug, ...parts].map(identifier);
   if (ids.some((id) => id === undefined)) return undefined;
   const [tool, ...rest] = ids as string[];
@@ -151,13 +151,15 @@ function messageKey(slug: string, kind: 'field' | 'out' | 'option', ...parts: st
 
 /** The prefixes of one tool's form messages, so a page can pass exactly those to the browser. */
 export function formMessagePrefixes(slug: string): string[] {
-  return ['field', 'out', 'option'].map((kind) => `tool_${slug.replaceAll('-', '_')}_${kind}_`);
+  return ['field', 'out', 'option', 'value'].map((kind) => `tool_${slug.replaceAll('-', '_')}_${kind}_`);
 }
 
 export interface FormLabels {
   field: (name: string) => string;
   output: (name: string) => string;
   option: (field: string, value: string) => string;
+  /** Label of a string value of an output field (a code in a list); the raw value when there is no message. */
+  value: (field: string, value: string) => string;
 }
 
 /** Labels from a tool's messages; a missing message falls back to the field name or raw value, never a crash. */
@@ -168,6 +170,7 @@ export function formLabels(slug: string, messages: Readonly<Record<string, strin
     field: (name) => read(messageKey(slug, 'field', name), name),
     output: (name) => read(messageKey(slug, 'out', name), name),
     option: (field, value) => read(messageKey(slug, 'option', field, value), value),
+    value: (field, value) => read(messageKey(slug, 'value', field, value), value),
   };
 }
 

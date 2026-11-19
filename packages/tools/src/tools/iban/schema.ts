@@ -1,7 +1,8 @@
 import * as v from 'valibot';
 import { defineModeSpec, defineToolSpec } from '../../contract.ts';
 
-// The codes of the core's IbanError; a schema may not import a core value, and the core test pins the list.
+// The codes of the core's IbanError. A schema may not import a core value, so the list is repeated here and the
+// tool's test compares it with the core's IBAN_ERRORS (both directions).
 export const IBAN_ERRORS = [
   'no-iban',
   'unknown-country',

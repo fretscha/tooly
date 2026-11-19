@@ -63,9 +63,9 @@ const WORST_INPUT: Record<string, Row> = {
     start: '0001-01-01 00:00:00.123456789-23:59',
   }),
   'file-base64/encode': accepted({ data: FILE_BASE64, mime: 'application/octet-stream' }),
-  // The longest accepted text with a country that has a pattern and a full checksum; about 0.004 ms a call (measured over
-  // valid, junk and 64-character shapes), far below the 100 ms limit for inline modes.
-  'iban/validate': accepted({ iban: 'FR' + 'A1'.repeat(31) }),
+  // The costliest of the shapes measured (a valid IBAN of 33 characters, the longest there is, which also extracts
+  // the parts): about 0.004 ms a call, against 0.001 to 0.003 ms for junk of 64 characters. Far below the 100 ms limit.
+  'iban/validate': accepted({ iban: 'RU0304452522540817810538091310419' }),
   'id/generate': accepted({
     kind: 'uuid-v5',
     count: 1_000,

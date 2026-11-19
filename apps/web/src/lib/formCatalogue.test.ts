@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { registry } from '@tooly/tools';
+import { IBAN_ERRORS } from '@tooly/tools/specs/iban';
 import type { ToolSpec } from '@tooly/tools/contract';
 import { describe, expect, it } from 'vitest';
 import { formFixtureSpec } from '../components/formFixtures.ts';
 import { TOOL_UIS } from '../tools/index.ts';
 import { formMessageKeys } from './formModel.ts';
+import { formMessages } from './i18n.ts';
 import { LOCALES } from './locale.ts';
 
 type Catalogue = Record<string, unknown>;
@@ -40,4 +42,20 @@ describe('form tool catalogues', () => {
       expect(missing).toEqual([]);
     });
   }
+});
+
+describe('IBAN error labels', () => {
+  for (const locale of LOCALES) {
+    it(`has a label for each of the ${String(IBAN_ERRORS.length)} error codes in ${locale}.json`, () => {
+      const missing = IBAN_ERRORS.map((code) => `tool_iban_value_errors_${code.replaceAll('-', '_')}`).filter(
+        (key) => typeof catalogues[locale]?.[key] !== 'string' || catalogues[locale][key] === '',
+      );
+      expect(missing).toEqual([]);
+    });
+  }
+
+  it('shows the German label to a German page and the English one to an English page', () => {
+    expect(formMessages('iban', 'de')['tool_iban_value_errors_wrong_checksum']).toBe('Falsche IBAN-Prüfsumme');
+    expect(formMessages('iban', 'en')['tool_iban_value_errors_wrong_checksum']).toBe('Wrong IBAN checksum');
+  });
 });

@@ -88,3 +88,14 @@ test('every error number of the library has a code', () => {
   for (const number of numbers) expect(IBAN_ERROR_BY_LIBRARY_CODE[number]).toBeTypeOf('string');
   expect(new Set(Object.values(IBAN_ERROR_BY_LIBRARY_CODE)).size).toBe(8);
 });
+
+test('a number that is wrong only in the national part of an IBAN is reported as such', () => {
+  const bad = checkIban('FR1420041010050500013M02607');
+  expect(bad.valid).toBe(false);
+  expect(bad.errors).toContain('wrong-national-checksum');
+  expect(checkIban('FR1420041010050500013M02606')).toMatchObject({ valid: true, errors: [] });
+});
+
+test('a QR-IBAN is valid: the library default allows it, so qr-iban-not-allowed is never reported', () => {
+  expect(checkIban('CH4431999123000889012')).toMatchObject({ valid: true, errors: [] });
+});

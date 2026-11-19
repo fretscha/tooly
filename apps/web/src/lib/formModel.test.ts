@@ -151,18 +151,22 @@ describe('formLabels', () => {
     tool_my_tool_field_text: 'Your text',
     tool_my_tool_out_lines: 'Lines',
     tool_my_tool_option_hash_sha_256: 'SHA-256',
+    tool_my_tool_value_errors_wrong_checksum: 'Checksum is wrong',
   });
 
   test('reads tool_<slug>_field|out|option_… messages, hyphens as underscores', () => {
     expect(labels.field('text')).toBe('Your text');
     expect(labels.output('lines')).toBe('Lines');
     expect(labels.option('hash', 'sha-256')).toBe('SHA-256');
+    expect(labels.value('errors', 'wrong-checksum')).toBe('Checksum is wrong');
   });
 
   test('falls back to the field name or the raw value when a message is missing', () => {
     expect(labels.field('count')).toBe('count');
     expect(labels.output('text')).toBe('text');
     expect(labels.option('hash', 'md5')).toBe('md5');
+    expect(labels.value('errors', 'wrong-length')).toBe('wrong-length');
+    expect(labels.value('errors', '<b>')).toBe('<b>');
     // Not an identifier, so it can never be a message key.
     expect(labels.option('mime', 'image/png')).toBe('image/png');
   });

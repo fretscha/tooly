@@ -143,4 +143,36 @@ describe('ResultView copy buttons', () => {
     });
     expect(within(screen.getByRole('table')).queryAllByRole('button')).toHaveLength(0);
   });
+
+  describe('value labels', () => {
+    const valueLabels: Record<string, string> = { 'errors:wrong-checksum': 'Checksum is wrong' };
+    const valueLabel = (key: string, value: string): string => valueLabels[`${key}:${value}`] ?? value;
+    const showWithValues = (value: unknown) =>
+      render(ResultView, { id: 'demo-result', value, label, valueLabel, stale: false });
+
+    it('shows the label of a string in a list when it has one, and the raw value when it has none', () => {
+      showWithValues({ errors: ['wrong-checksum', 'wrong-length'] });
+      const items = within(screen.getByRole('list')).getAllByRole('listitem');
+      expect(items.map((item) => item.querySelector('span')?.textContent)).toEqual([
+        'Checksum is wrong',
+        'wrong-length',
+      ]);
+    });
+
+    it('renders markup in a raw value as text', () => {
+      const { container } = showWithValues({ errors: ['<img src=x onerror=alert(1)>'] });
+      expect(container.querySelector('img')).toBeNull();
+      expect(container.querySelector('li span')?.textContent).toBe('<img src=x onerror=alert(1)>');
+    });
+
+    it('copies the raw value, not the label', async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      showWithValues({ errors: ['wrong-checksum'] });
+      await fireEvent.click(within(screen.getByRole('list')).getByRole('button'));
+      await waitFor(() => {
+        expect(writeText).toHaveBeenCalledWith('wrong-checksum');
+      });
+    });
+  });
 });

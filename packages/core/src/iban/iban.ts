@@ -1,17 +1,21 @@
 import { extractIBAN, friendlyFormatIBAN, validateIBAN, ValidationErrorsIBAN } from 'ibantools';
 import { ToolError } from '../errors.ts';
 
-export type IbanError =
-  | 'no-iban'
-  | 'unknown-country'
-  | 'wrong-length'
-  | 'wrong-format'
-  | 'checksum-not-a-number'
-  | 'wrong-checksum'
-  | 'wrong-national-checksum'
-  | 'qr-iban-not-allowed';
+export const IBAN_ERRORS = [
+  'no-iban',
+  'unknown-country',
+  'wrong-length',
+  'wrong-format',
+  'checksum-not-a-number',
+  'wrong-checksum',
+  'wrong-national-checksum',
+  'qr-iban-not-allowed',
+] as const;
+export type IbanError = (typeof IBAN_ERRORS)[number];
 
 // Keyed by the library's enum, so TypeScript fails the build when a new error number appears that has no code here.
+// `qr-iban-not-allowed` is in the map for completeness only: validateIBAN runs with the library's default, which
+// allows QR-IBANs (CH4431999123000889012 is valid), so this tool never reports it.
 export const IBAN_ERROR_BY_LIBRARY_CODE: Record<ValidationErrorsIBAN, IbanError> = {
   [ValidationErrorsIBAN.NoIBANProvided]: 'no-iban',
   [ValidationErrorsIBAN.NoIBANCountry]: 'unknown-country',

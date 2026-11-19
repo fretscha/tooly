@@ -240,6 +240,9 @@ function personalDataTests(cases: PersonalCase[]): void {
         .poll(async () => (await outputText((output ?? page.locator('body')).first())).trim(), { timeout: 30_000 })
         .not.toBe('');
 
+      // Remembered settings are written 300 ms after the last change (SETTINGS_DELAY_MS); look after that, or a
+      // field wrongly declared in persistFields would not have been stored yet.
+      await page.waitForTimeout(800);
       expect(queryKeys(page.url()), 'nothing is written to the URL').toEqual([]);
       for (const needle of [...needles, ...stored]) {
         expect(decodeURIComponent(page.url())).not.toContain(needle);

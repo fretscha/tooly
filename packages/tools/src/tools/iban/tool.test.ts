@@ -1,7 +1,9 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
+import { IBAN_ERRORS } from '@tooly/core';
 import { createFixedDeps } from '../../testing.ts';
 import { createRegistry } from '../../registry.ts';
+import { IBAN_ERRORS as schemaErrors } from './schema.ts';
 import { ibanTool as tool } from './tool.ts';
 
 const cases = tool.modes.map((mode) => [mode.id, mode] as const);
@@ -32,10 +34,14 @@ describe('iban manifest', () => {
     });
   });
 
-  it('accepts an invalid IBAN as a result, and every error code the output schema allows', async () => {
+  it('returns an invalid IBAN as a result that the output schema accepts', async () => {
     const result = await validate.run({ iban: 'DE89' }, createFixedDeps());
     expect(result).toMatchObject({ valid: false });
     expect(v.safeParse(validate.output, result).success).toBe(true);
+  });
+
+  it('lists in its output schema exactly the error codes that the core can report', () => {
+    expect([...schemaErrors]).toEqual([...IBAN_ERRORS]);
   });
 
   it.each([

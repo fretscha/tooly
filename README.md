@@ -243,11 +243,14 @@ host they report `webcrypto-unavailable`.
 - **IBAN:** at most 64 characters. Only ASCII letters, digits, spaces and hyphens are read; any other character
   (including look-alike letters such as the Kelvin sign) is refused with `invalid-characters`. An IBAN that is not
   valid is a result with its error codes, not an error. Country, bank, branch and account are filled only for a valid
-  IBAN of a country that ibantools knows. The result lists the error codes as they are, without a translated label.
+  IBAN of a country that ibantools knows. The result shows a label for each error code, in English and German; the API
+  and the command line give the codes. `qr-iban-not-allowed` is never reported, because a QR-IBAN is accepted.
 - **Email normaliser:** at most 100,000 characters, one address per line (`\r\n`, `\n` or `\r`). A line that the
   library refuses, or one longer than 320 characters, becomes an empty line and counts as not valid; the result has
   one line per input line, without a final empty line. Only Gmail, Googlemail, Live, Outlook and Hotmail are known:
-  other domains are only lower-cased.
+  other domains are only lower-cased. What the library accepts is passed on: `.a@gmail.com` becomes `a@gmail.com` and
+  `a@b..com` stays as it is. A result without a local part (`+a@gmail.com`, which would become `@gmail.com`) is
+  refused as not valid.
 - **Math evaluator:** scalar expressions only, in a part of the expression language of mathjs 15, at most 1,000
   characters, evaluated with a fresh scope each time (variables and functions do not carry over). Every expression is
   checked against an allowlist before it runs, and anything else is refused with `function-disabled`.
