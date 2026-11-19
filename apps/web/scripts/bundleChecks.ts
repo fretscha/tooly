@@ -42,6 +42,29 @@ export function librariesOutside(
 }
 
 /**
+ * libphonenumber-js ships three metadata sets (min, mobile, max) and the tool needs max, the only one that knows
+ * number types. min and mobile hold nothing that max lacks, so no string tells them apart from a copy of max; what can
+ * be checked is that max is there (`max`, a string only it holds: a build with another set fails the marker check) and
+ * that the strings all three share occur once in the whole build (`shared`: a second set would repeat it).
+ * bundleChecks.test.ts checks both against the installed library.
+ */
+export const PHONE_METADATA = {
+  max: '96(?:0[12]|2[16-8]|3(?:08|[14]5|[23]|66)|4(?:0|80)|5[01]|6[89]|86|9[19])',
+  shared: '9(?:2(?:2[024-9]|3[0-59]|47|6[245]|9[02-8])|3(?:3[28]|4[03-9]|5[2-46-8]|7[1-578]|8[2-9]))',
+};
+
+/** A problem unless the metadata every libphonenumber-js set holds appears exactly once in all the chunks together. */
+export function phoneMetadataCopies(chunks: ReadonlyMap<string, string>): string[] {
+  let copies = 0;
+  for (const code of chunks.values()) copies += code.split(PHONE_METADATA.shared).length - 1;
+  return copies === 1
+    ? []
+    : [
+        `the libphonenumber-js metadata is in the build ${String(copies)} times (only the max metadata, once, may ship)`,
+      ];
+}
+
+/**
  * Code that must be in no chunk at all. argparse (Python-2.0) is sql-formatter's CLI-only dependency; its licence is
  * excepted on that basis. The marker is an error text from argparse.js that no other library here carries
  * (bundleChecks.test.ts checks it against the installed argparse).

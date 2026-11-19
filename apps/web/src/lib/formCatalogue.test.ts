@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { registry } from '@tooly/tools';
 import { IBAN_ERRORS } from '@tooly/tools/specs/iban';
+import { PHONE_TYPES } from '@tooly/tools/specs/phone';
 import type { ToolSpec } from '@tooly/tools/contract';
 import { describe, expect, it } from 'vitest';
 import { formFixtureSpec } from '../components/formFixtures.ts';
@@ -57,5 +58,23 @@ describe('IBAN error labels', () => {
   it('shows the German label to a German page and the English one to an English page', () => {
     expect(formMessages('iban', 'de')['tool_iban_value_errors_wrong_checksum']).toBe('Falsche IBAN-Prüfsumme');
     expect(formMessages('iban', 'en')['tool_iban_value_errors_wrong_checksum']).toBe('Wrong IBAN checksum');
+  });
+});
+
+// The spec's list equals the core's list, and the core's equals the installed library's own declaration (both checked
+// in the tool's and the core's tests), so a type the library adds fails there first and here second.
+describe('phone type labels', () => {
+  for (const locale of LOCALES) {
+    it(`has a label for each of the ${String(PHONE_TYPES.length)} number types in ${locale}.json`, () => {
+      const missing = PHONE_TYPES.map((type) => `tool_phone_value_type_${type.replaceAll('-', '_')}`).filter(
+        (key) => typeof catalogues[locale]?.[key] !== 'string' || catalogues[locale][key] === '',
+      );
+      expect(missing).toEqual([]);
+    });
+  }
+
+  it('shows the German label to a German page and the English one to an English page', () => {
+    expect(formMessages('phone', 'de')['tool_phone_value_type_fixed_line_or_mobile']).toBe('Festnetz oder Mobilfunk');
+    expect(formMessages('phone', 'en')['tool_phone_value_type_fixed_line_or_mobile']).toBe('Fixed line or mobile');
   });
 });

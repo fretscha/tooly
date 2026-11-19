@@ -251,6 +251,15 @@ host they report `webcrypto-unavailable`.
   other domains are only lower-cased. What the library accepts is passed on: `.a@gmail.com` becomes `a@gmail.com` and
   `a@b..com` stays as it is. A result without a local part (`+a@gmail.com`, which would become `@gmail.com`) is
   refused as not valid.
+- **Phone number parser:** at most 64 characters. The numbering data (countries, number types, formats) is as old as
+  the pinned libphonenumber-js release (1.13.16) and is not updated at run time. The default country is a two-letter
+  code, upper or lower case (`CH`, `ch`); any other spelling, or a country the library does not know, is refused with
+  `invalid-country`. Without a plus sign and calling code, a number needs a default country, or it is refused with
+  `invalid-phone`, as is text without a number. A number inside text is found (`call +41 44 668 18 00 now`), and an
+  extension is kept in the international, national and RFC 3966 forms but not in the E.164 form. A number that is
+  not valid is a result with `valid: false`, not an error; its type is empty when the library cannot tell, and its
+  country is empty for a number that belongs to no single country (`+800`). The type is the library's code (`mobile`,
+  `fixed-line-or-mobile`, ...) in the API and the command line, and a translated label on the page.
 - **Math evaluator:** scalar expressions only, in a part of the expression language of mathjs 15, at most 1,000
   characters, evaluated with a fresh scope each time (variables and functions do not carry over). Every expression is
   checked against an allowlist before it runs, and anything else is refused with `function-disabled`.

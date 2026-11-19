@@ -208,10 +208,10 @@ test.describe('milestone 2C text tools keep their secrets out of the page state'
   secretModeTests(TEXT_CASES);
 });
 
-// An IBAN and an email address are personal data, not credentials: the modes are not secret, but they declare no
-// urlFields and no persistFields, so what is typed must reach neither the URL nor browser storage. `needles` are the
-// typed spellings (on no surface but the input), `stored` also the normalised spellings, which the result shows on
-// the page but which must not be kept anywhere.
+// An IBAN, an email address and a phone number are personal data, not credentials: the modes are not secret, but they
+// declare no urlFields and no persistFields for these fields, so what is typed must reach neither the URL nor browser
+// storage. `needles` are the typed spellings (on no surface but the input), `stored` also the normalised spellings,
+// which the result shows on the page but which must not be kept anywhere.
 interface PersonalCase {
   slug: string;
   mode: string;
@@ -284,6 +284,14 @@ test.describe('milestone 2D validate tools keep personal data out of the page st
       fields: { emails: 'SENTINEL.2D+Marker@Example.ORG' },
       needles: ['SENTINEL.2D+Marker@Example.ORG'],
       stored: ['sentinel.2d+marker@example.org'],
+    },
+    {
+      slug: 'phone',
+      mode: 'parse',
+      // Typed with hyphens; the result spells the same number with spaces, brackets and in E.164, never like this.
+      fields: { number: '+1-202-555-0123' },
+      needles: ['+1-202-555-0123'],
+      stored: ['+12025550123', '+1 202 555 0123', '(202) 555-0123', 'tel:+12025550123'],
     },
   ]);
 });

@@ -10,9 +10,11 @@ import { gzipSync } from 'node:zlib';
 import { registry } from '@tooly/tools';
 import {
   NEVER_SHIPPED,
+  PHONE_METADATA,
   forbiddenLibraries,
   formToolChunk,
   librariesOutside,
+  phoneMetadataCopies,
   reachableChunks,
   toolUiChunks,
 } from './bundleChecks.ts';
@@ -143,10 +145,13 @@ const LIBRARIES: Record<string, string> = {
   mathjs: 'Factory, Object, or Array expected',
   ibantools: 'QRIBANNotAllowed',
   'email-normalizer': 'Invalid email',
+  // The max metadata, the only set that knows number types (see PHONE_METADATA in bundleChecks.ts).
+  'libphonenumber-js': PHONE_METADATA.max,
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);
 for (const problem of librariesOutside(LIBRARIES, jsText, workerChunks)) problems.push(problem);
+for (const problem of phoneMetadataCopies(jsText)) problems.push(problem);
 // The MAC vendor table (1.6 MB) is fetched by a dynamic import when a lookup runs; a static import would make the
 // generator download it too.
 for (const [file, code] of jsText)

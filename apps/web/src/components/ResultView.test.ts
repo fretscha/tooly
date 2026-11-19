@@ -159,6 +159,22 @@ describe('ResultView copy buttons', () => {
       ]);
     });
 
+    it('shows the label of a string field as well, and keeps numbers and booleans as they are', () => {
+      const { container } = showWithValues({ errors: 'wrong-checksum', other: 'wrong-length', count: 3, valid: true });
+      const values = [...container.querySelectorAll('dd')].map((dd) => dd.querySelector('span')?.textContent);
+      expect(values).toEqual(['Checksum is wrong', 'wrong-length', '3', 'true']);
+    });
+
+    it('copies the raw value of a string field, not its label', async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      showWithValues({ errors: 'wrong-checksum' });
+      await fireEvent.click(screen.getByRole('button'));
+      await waitFor(() => {
+        expect(writeText).toHaveBeenCalledWith('wrong-checksum');
+      });
+    });
+
     it('renders markup in a raw value as text', () => {
       const { container } = showWithValues({ errors: ['<img src=x onerror=alert(1)>'] });
       expect(container.querySelector('img')).toBeNull();

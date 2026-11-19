@@ -5,9 +5,11 @@ import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   NEVER_SHIPPED,
+  PHONE_METADATA,
   forbiddenLibraries,
   formToolChunk,
   librariesOutside,
+  phoneMetadataCopies,
   reachableChunks,
   toolUiChunks,
 } from './bundleChecks.ts';
@@ -156,5 +158,53 @@ describe('NEVER_SHIPPED markers', () => {
     expect(source).toContain(NEVER_SHIPPED['mulberry32']);
     expect(NEVER_SHIPPED['mulberry32 increment']).toBe(String(0x6d2b79f5));
     expect(source).toContain('0x6d2b79f5');
+  });
+});
+
+describe('phoneMetadataCopies', () => {
+  const { shared } = PHONE_METADATA;
+
+  it('reports nothing when the shared metadata string is in exactly one place', () => {
+    expect(phoneMetadataCopies(new Map([['_astro/tool-phone.js', `x=\`${shared}\``]]))).toEqual([]);
+  });
+
+  it('reports a second copy, in the same chunk or another', () => {
+    expect(phoneMetadataCopies(new Map([['_astro/tool-phone.js', `x=\`${shared}\`;y=\`${shared}\``]]))).toEqual([
+      'the libphonenumber-js metadata is in the build 2 times (only the max metadata, once, may ship)',
+    ]);
+    expect(
+      phoneMetadataCopies(
+        new Map([
+          ['_astro/a.js', shared],
+          ['_astro/b.js', shared],
+        ]),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it('reports no copy at all, so a changed marker cannot pass silently', () => {
+    expect(phoneMetadataCopies(new Map([['_astro/a.js', '']]))).toEqual([
+      'the libphonenumber-js metadata is in the build 0 times (only the max metadata, once, may ship)',
+    ]);
+  });
+});
+
+describe('PHONE_METADATA markers', () => {
+  const root = realpathSync(
+    join(import.meta.dirname, '..', '..', '..', 'packages', 'core', 'node_modules', 'libphonenumber-js'),
+  );
+  const file = (name: string) => readFileSync(join(root, `metadata.${name}.json`), 'utf8');
+  const count = (text: string, part: string) => text.split(part).length - 1;
+
+  it('the max marker is in the max metadata once, and in neither the min nor the mobile metadata', () => {
+    expect(count(file('max'), PHONE_METADATA.max)).toBe(1);
+    expect(count(file('min'), PHONE_METADATA.max)).toBe(0);
+    expect(count(file('mobile'), PHONE_METADATA.max)).toBe(0);
+  });
+
+  it('the shared marker is in each of the min, mobile and max metadata exactly once', () => {
+    // The min and mobile metadata hold nothing the max metadata lacks, so a copy of either can only be seen as a
+    // second occurrence of something all three have.
+    for (const name of ['min', 'mobile', 'max']) expect(count(file(name), PHONE_METADATA.shared), name).toBe(1);
   });
 });

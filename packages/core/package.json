@@ -30,6 +30,7 @@
     "ibantools": "4.5.4",
     "ipaddr.js": "2.5.0",
     "jose": "6.2.17",
+    "libphonenumber-js": "1.13.16",
     "lorem-ipsum": "3.0.0",
     "lossless-json": "4.3.3",
     "mathjs": "15.2.0",

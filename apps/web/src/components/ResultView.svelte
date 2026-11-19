@@ -14,7 +14,7 @@
     value: unknown;
     /** Label of an output field (or table column); falls back to the key. */
     label: (key: string) => string;
-    /** Label of a string in a list of an output field; the raw value when the tool has none. */
+    /** Label of a string field, or of a string in a list of an output field; the raw value when the tool has none. */
     valueLabel?: (key: string, value: string) => string;
     stale?: boolean;
   }
@@ -103,7 +103,9 @@
       {#each scalars as [key, item] (key)}
         <dt class="text-base-content/60">{label(key)}</dt>
         <dd class="flex items-start gap-2 font-mono">
-          <span class="min-w-0 break-all whitespace-pre-wrap">{text(item)}</span>
+          <span class="min-w-0 break-all whitespace-pre-wrap"
+            >{typeof item === 'string' ? valueLabel(key, item) : text(item)}</span
+          >
           {#if typeof item === 'string'}{@render copy(item, label(key))}{/if}
         </dd>
       {/each}

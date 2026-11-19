@@ -83,3 +83,4 @@ export { fromRoman, toRoman } from './roman/roman.ts';
 export { evaluateMath } from './math/math.ts';
 export { checkIban, IBAN_ERRORS, type IbanError } from './iban/iban.ts';
 export { normalizeEmails } from './email/email.ts';
+export { parsePhone, PHONE_TYPES } from './phone/phone.ts';

@@ -283,7 +283,7 @@ Labels come from messages in both catalogues; hyphens in slugs, fields and value
 | `tool_<slug>_field_<field>` | label of an input field | yes: a test fails without it, per locale |
 | `tool_<slug>_out_<field>` | label of an output field (and of a table column) | yes |
 | `tool_<slug>_option_<field>_<value>` | label of a select or checkbox option | no: the raw value is shown |
-| `tool_<slug>_value_<field>_<value>` | label of a string in a list of an output field (an error code, say) | no: the raw value is shown |
+| `tool_<slug>_value_<field>_<value>` | label of a string output field, or of a string in a list of one (a type or an error code, say) | no: the raw value is shown |
 
 The page build passes exactly these messages to the browser, in the page's locale (`formMessages` in `lib/i18n.ts`).
 

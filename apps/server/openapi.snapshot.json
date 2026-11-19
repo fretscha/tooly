@@ -115,6 +115,10 @@
       "description": "Estimate how guessable a password is: a score from 0 to 4, the number of guesses, the time an attacker with a stolen hash database would need, and advice. Passwords are at most 256 characters."
     },
     {
+      "name": "Phone number parser",
+      "description": "Check a phone number and read its country, type and international, national and E.164 forms."
+    },
+    {
       "name": "Random port",
       "description": "Pick one random port number from a range, 1024 to 65535 unless you narrow it."
     },
@@ -7568,6 +7572,201 @@
           }
         },
         "x-secret": true
+      }
+    },
+    "/api/v1/phone/parse": {
+      "post": {
+        "operationId": "phone_parse",
+        "summary": "Parse",
+        "description": "Check a phone number and read its country, type and international, national and E.164 forms.",
+        "tags": [
+          "Phone number parser"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "number": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  },
+                  "defaultCountry": {
+                    "type": "string",
+                    "maxLength": 2,
+                    "default": ""
+                  }
+                },
+                "required": [
+                  "number"
+                ]
+              },
+              "example": {
+                "number": "044 668 18 00",
+                "defaultCountry": "CH"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "valid": {
+                      "type": "boolean"
+                    },
+                    "possible": {
+                      "type": "boolean"
+                    },
+                    "country": {
+                      "type": "string"
+                    },
+                    "callingCode": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "enum": [
+                        "",
+                        "premium-rate",
+                        "toll-free",
+                        "shared-cost",
+                        "voip",
+                        "personal-number",
+                        "pager",
+                        "uan",
+                        "voicemail",
+                        "fixed-line-or-mobile",
+                        "fixed-line",
+                        "mobile"
+                      ],
+                      "type": "string"
+                    },
+                    "international": {
+                      "type": "string"
+                    },
+                    "national": {
+                      "type": "string"
+                    },
+                    "e164": {
+                      "type": "string"
+                    },
+                    "rfc3966": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "valid",
+                    "possible",
+                    "country",
+                    "callingCode",
+                    "type",
+                    "international",
+                    "national",
+                    "e164",
+                    "rfc3966"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/random-port/generate": {
