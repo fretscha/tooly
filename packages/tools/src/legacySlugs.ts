@@ -102,7 +102,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'git-memo',
   'html-wysiwyg-editor',
   'http-status-codes',
-  'iban-validator-and-parser',
   'keycode-info',
   'markdown-to-html',
   'mime-types',

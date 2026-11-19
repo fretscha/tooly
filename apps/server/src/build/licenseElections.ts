@@ -19,4 +19,14 @@ export interface LicenseElection {
   reason: string;
 }
 
-export const LICENSE_ELECTIONS: readonly LicenseElection[] = [];
+export const LICENSE_ELECTIONS: readonly LicenseElection[] = [
+  {
+    name: 'ibantools',
+    version: '4.5.4',
+    declared: 'MIT or MPL-2.0',
+    takenUnder: 'MIT',
+    file: 'LICENSE.MIT',
+    // Its plain LICENSE file is the single line "MIT OR MPL-2.0", so the bundler would carry no licence text at all.
+    reason: 'Dual-licensed; the declaration is not an SPDX expression.',
+  },
+];

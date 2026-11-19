@@ -207,3 +207,72 @@ const TEXT_CASES = [
 test.describe('milestone 2C text tools keep their secrets out of the page state', () => {
   secretModeTests(TEXT_CASES);
 });
+
+// An IBAN and an email address are personal data, not credentials: the modes are not secret, but they declare no
+// urlFields and no persistFields, so what is typed must reach neither the URL nor browser storage. `needles` are the
+// typed spellings (on no surface but the input), `stored` also the normalised spellings, which the result shows on
+// the page but which must not be kept anywhere.
+interface PersonalCase {
+  slug: string;
+  mode: string;
+  fields: Record<string, unknown>;
+  needles: string[];
+  stored: string[];
+}
+
+function personalDataTests(cases: PersonalCase[]): void {
+  for (const { slug, mode: modeId, fields, needles, stored } of cases) {
+    test(`${slug}/${modeId}: typed personal data reaches neither the URL nor browser storage`, async ({
+      page,
+      site,
+    }) => {
+      const tool = registry.getTool(slug);
+      const mode = tool?.modes.find((entry) => entry.id === modeId);
+      expect(mode, `${slug}/${modeId} exists`).toBeDefined();
+      if (!tool || !mode) return;
+      await site.gotoTool(slug, { mode: modeId });
+      const historyLength = await page.evaluate(() => history.length);
+
+      const example = { ...(mode.example as Record<string, unknown>), ...fields };
+      const output = await driverFor(tool)?.({ page, mode, example });
+      expect(output, `driver for ${slug}`).toBeDefined();
+      await expect
+        .poll(async () => (await outputText((output ?? page.locator('body')).first())).trim(), { timeout: 30_000 })
+        .not.toBe('');
+
+      expect(queryKeys(page.url()), 'nothing is written to the URL').toEqual([]);
+      for (const needle of [...needles, ...stored]) {
+        expect(decodeURIComponent(page.url())).not.toContain(needle);
+        const keptInStorage = await page.evaluate((word) => {
+          const dump = [localStorage, sessionStorage].map((store) =>
+            Array.from(
+              { length: store.length },
+              (_, i) => `${store.key(i) ?? ''}=${store.getItem(store.key(i) ?? '') ?? ''}`,
+            ),
+          );
+          return JSON.stringify(dump).includes(word);
+        }, needle);
+        expect(keptInStorage, `browser storage holds ${needle}`).toBe(false);
+      }
+      expect(await findLeaks(page, needles)).toEqual([]);
+      expect(await page.evaluate(() => history.length), 'history entries').toBe(historyLength);
+
+      await page.reload();
+      await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
+      expect(await findLeaks(page, needles)).toEqual([]);
+    });
+  }
+}
+
+test.describe('milestone 2D validate tools keep personal data out of the page state', () => {
+  personalDataTests([
+    {
+      slug: 'iban',
+      mode: 'validate',
+      // Lower case with hyphens: no other surface spells it this way; the result shows the upper-case reading.
+      fields: { iban: 'de89-3704-0044-0532-0130-00' },
+      needles: ['de89-3704-0044-0532-0130-00'],
+      stored: ['DE89370400440532013000', 'DE89 3704 0044 0532 0130 00'],
+    },
+  ]);
+});

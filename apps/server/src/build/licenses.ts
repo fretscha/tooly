@@ -1,6 +1,6 @@
 // Build-time only (imported by tsdown.config.ts, never bundled). Erasable TypeScript, Node built-ins only.
 
-import { LICENSE_ELECTIONS, type LicenseElection } from './licenseElections.ts';
+import { type LicenseElection } from './licenseElections.ts';
 import { LICENSE_FALLBACKS, MIT_TEXT, type LicenseFallback } from './licenseFallbacks.ts';
 import { isAllowedLicense } from './licensePolicy.ts';
 
@@ -82,7 +82,7 @@ export function renderLicenseFile(
   packages: BundledPackage[],
   extras: ExtraSection[],
   fallbacks: readonly LicenseFallback[] = LICENSE_FALLBACKS,
-  elections: readonly LicenseElection[] = LICENSE_ELECTIONS,
+  elections: readonly LicenseElection[] = [],
   readPackageFile: PackageFileReader = () => null,
 ): string {
   if (packages.length === 0)

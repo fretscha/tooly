@@ -18,6 +18,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   'file-base64': () => import('@tooly/tools/specs/file-base64').then((m) => m.fileBase64Spec),
   format: () => import('@tooly/tools/specs/format').then((m) => m.formatSpec),
   hash: () => import('@tooly/tools/specs/hash').then((m) => m.hashSpec),
+  iban: () => import('@tooly/tools/specs/iban').then((m) => m.ibanSpec),
   id: () => import('@tooly/tools/specs/id').then((m) => m.idSpec),
   ip: () => import('@tooly/tools/specs/ip').then((m) => m.ipSpec),
   jwt: () => import('@tooly/tools/specs/jwt').then((m) => m.jwtSpec),

@@ -746,5 +746,18 @@
   "tool_math_description": "Berechnet einen mathematischen Ausdruck mit Zahlen, Einheiten und komplexen Zahlen: Arithmetik, Funktionen, Variablen und eigene Funktionen. Ergebnisse haben vierzehn signifikante Stellen.",
   "tool_math_mode_evaluate": "Berechnen",
   "tool_math_field_expression": "Ausdruck",
-  "tool_math_out_result": "Ergebnis"
+  "tool_math_out_result": "Ergebnis",
+  "tool_iban_name": "IBAN-Prüfer",
+  "tool_iban_description": "Prüft eine IBAN und liest Land, Bank, Filiale und Kontonummer aus. Leerzeichen, Bindestriche und Groß-/Kleinschreibung werden ignoriert.",
+  "tool_iban_mode_validate": "Prüfen",
+  "tool_iban_field_iban": "IBAN",
+  "tool_iban_out_valid": "Gültig",
+  "tool_iban_out_errors": "Fehler",
+  "tool_iban_out_iban": "Gelesene IBAN",
+  "tool_iban_out_formatted": "In Vierergruppen",
+  "tool_iban_out_countryCode": "Ländercode",
+  "tool_iban_out_bban": "Nationale Kontonummer (BBAN)",
+  "tool_iban_out_bankIdentifier": "Bankkennung",
+  "tool_iban_out_branchIdentifier": "Filialkennung",
+  "tool_iban_out_accountNumber": "Kontonummer"
 }

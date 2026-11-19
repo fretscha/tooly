@@ -81,3 +81,4 @@ export { percentage } from './units/percentage.ts';
 export { convertBase } from './base/base.ts';
 export { fromRoman, toRoman } from './roman/roman.ts';
 export { evaluateMath } from './math/math.ts';
+export { checkIban, type IbanError } from './iban/iban.ts';

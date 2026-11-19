@@ -73,5 +73,10 @@
     "name": "argparse",
     "license": "Python-2.0",
     "reason": "Dependency of sql-formatter that only its command-line script (bin/sql-formatter-cli.cjs) uses; the library entry point tooly imports never loads it. Owner-approved for this package alone; apps/web/scripts/check-build.ts fails the web build if argparse code reaches a browser chunk, and the server build fails if it is bundled."
+  },
+  {
+    "name": "ibantools",
+    "license": "MIT or MPL-2.0",
+    "reason": "Dual-licensed; the declaration is not an SPDX expression. tooly takes it under MIT; the package ships LICENSE.MIT."
   }
 ]

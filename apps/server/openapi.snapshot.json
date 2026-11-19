@@ -63,6 +63,10 @@
       "description": "Hash text with MD5, SHA-1, SHA-2, SHA-3 and RIPEMD-160, or compute an HMAC. Text is hashed as UTF-8. MD5 and SHA-1 are broken for security use."
     },
     {
+      "name": "IBAN validator",
+      "description": "Check an IBAN and read its country, bank, branch and account number."
+    },
+    {
       "name": "ID generator",
       "description": "Generate UUIDs (v1, v4, v5, v6, v7), ULIDs and nanoids, and inspect the version and timestamp of an id."
     },
@@ -3797,6 +3801,194 @@
           }
         },
         "x-secret": true
+      }
+    },
+    "/api/v1/iban/validate": {
+      "post": {
+        "operationId": "iban_validate",
+        "summary": "Validate",
+        "description": "Check an IBAN and read its country, bank, branch and account number.",
+        "tags": [
+          "IBAN validator"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "iban": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                },
+                "required": [
+                  "iban"
+                ]
+              },
+              "example": {
+                "iban": "DE89 3704 0044 0532 0130 00"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "valid": {
+                      "type": "boolean"
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "enum": [
+                          "no-iban",
+                          "unknown-country",
+                          "wrong-length",
+                          "wrong-format",
+                          "checksum-not-a-number",
+                          "wrong-checksum",
+                          "wrong-national-checksum",
+                          "qr-iban-not-allowed"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "iban": {
+                      "type": "string"
+                    },
+                    "formatted": {
+                      "type": "string"
+                    },
+                    "countryCode": {
+                      "type": "string"
+                    },
+                    "bban": {
+                      "type": "string"
+                    },
+                    "bankIdentifier": {
+                      "type": "string"
+                    },
+                    "branchIdentifier": {
+                      "type": "string"
+                    },
+                    "accountNumber": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "valid",
+                    "errors",
+                    "iban",
+                    "formatted",
+                    "countryCode",
+                    "bban",
+                    "bankIdentifier",
+                    "branchIdentifier",
+                    "accountNumber"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/id/generate": {

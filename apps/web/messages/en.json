@@ -746,5 +746,18 @@
   "tool_math_description": "Evaluate a math expression with numbers, units and complex numbers: arithmetic, functions, variables and user functions. Results have fourteen significant digits.",
   "tool_math_mode_evaluate": "Evaluate",
   "tool_math_field_expression": "Expression",
-  "tool_math_out_result": "Result"
+  "tool_math_out_result": "Result",
+  "tool_iban_name": "IBAN validator",
+  "tool_iban_description": "Check an IBAN and read its country, bank, branch and account number. Spaces, hyphens and case are ignored.",
+  "tool_iban_mode_validate": "Validate",
+  "tool_iban_field_iban": "IBAN",
+  "tool_iban_out_valid": "Valid",
+  "tool_iban_out_errors": "Errors",
+  "tool_iban_out_iban": "IBAN read",
+  "tool_iban_out_formatted": "In groups of four",
+  "tool_iban_out_countryCode": "Country code",
+  "tool_iban_out_bban": "National account number (BBAN)",
+  "tool_iban_out_bankIdentifier": "Bank identifier",
+  "tool_iban_out_branchIdentifier": "Branch identifier",
+  "tool_iban_out_accountNumber": "Account number"
 }

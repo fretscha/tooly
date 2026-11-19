@@ -141,6 +141,7 @@ const LIBRARIES: Record<string, string> = {
   'lorem-ipsum': 'Minimum number of sentences per paragraph',
   cronstrue: 'Expression contains invalid values',
   mathjs: 'Factory, Object, or Array expected',
+  ibantools: 'QRIBANNotAllowed',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

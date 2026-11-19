@@ -259,4 +259,17 @@ describe('licence elections (a dual-licensed package taken under one of its lice
   ])('rejects an entry with %s', (_n, bad) => {
     expect(() => renderLicenseFile([dual()], [], [], [bad as typeof entry], reader)).toThrow(/election entry/i);
   });
+
+  it('lists exactly ibantools 4.5.4, taken under MIT from LICENSE.MIT', async () => {
+    const { LICENSE_ELECTIONS } = await import('../build/licenseElections.ts');
+    expect(LICENSE_ELECTIONS).toEqual([
+      expect.objectContaining({
+        name: 'ibantools',
+        version: '4.5.4',
+        declared: 'MIT or MPL-2.0',
+        takenUnder: 'MIT',
+        file: 'LICENSE.MIT',
+      }),
+    ]);
+  });
 });

@@ -240,6 +240,10 @@ host they report `webcrypto-unavailable`.
   base 36 or less only.
 - **Roman numerals:** 1 to 3999 only, in the standard spelling (`MCMXCIV`); the reader takes either case and refuses any
   other spelling of a value (`IIII`, `IM`) with `invalid-roman`. The numeral takes at most 15 characters.
+- **IBAN:** at most 64 characters. Only ASCII letters, digits, spaces and hyphens are read; any other character
+  (including look-alike letters such as the Kelvin sign) is refused with `invalid-characters`. An IBAN that is not
+  valid is a result with its error codes, not an error. Country, bank, branch and account are filled only for a valid
+  IBAN of a country that ibantools knows. The result lists the error codes as they are, without a translated label.
 - **Math evaluator:** scalar expressions only, in a part of the expression language of mathjs 15, at most 1,000
   characters, evaluated with a fresh scope each time (variables and functions do not carry over). Every expression is
   checked against an allowlist before it runs, and anything else is refused with `function-disabled`.

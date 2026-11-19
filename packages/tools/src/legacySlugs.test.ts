@@ -16,10 +16,10 @@ test.each(LEGACY_SLUGS)('%s resolves, or is pending and does not resolve', (slug
   expect(resolves(slug)).toBe(!PENDING_LEGACY_SLUGS.includes(slug));
 });
 
-// 86 legacy slugs, 61 of them taken over by milestone 2A, 2B, 2C, 2D and earlier tools. Raise or lower this when a batch lands.
-test('25 legacy slugs are still pending', () => {
-  expect(PENDING_LEGACY_SLUGS).toHaveLength(25);
-  expect(new Set(PENDING_LEGACY_SLUGS).size).toBe(25);
+// 86 legacy slugs, 62 of them taken over by milestone 2A, 2B, 2C, 2D and earlier tools. Raise or lower this when a batch lands.
+test('24 legacy slugs are still pending', () => {
+  expect(PENDING_LEGACY_SLUGS).toHaveLength(24);
+  expect(new Set(PENDING_LEGACY_SLUGS).size).toBe(24);
 });
 
 test('every legacy slug that milestone 2A took over is no longer pending', () => {
@@ -76,6 +76,13 @@ test('every legacy slug that the numbers tools of milestone 2D took over is no l
     'roman-numeral-converter',
     'math-evaluator',
   ]) {
+    expect(PENDING_LEGACY_SLUGS).not.toContain(slug);
+    expect(resolves(slug)).toBe(true);
+  }
+});
+
+test('every legacy slug that the validate tools of milestone 2D took over is no longer pending, and resolves', () => {
+  for (const slug of ['iban-validator-and-parser']) {
     expect(PENDING_LEGACY_SLUGS).not.toContain(slug);
     expect(resolves(slug)).toBe(true);
   }

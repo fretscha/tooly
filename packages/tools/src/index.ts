@@ -13,6 +13,7 @@ import { etaTool } from './tools/eta/tool.ts';
 import { fileBase64Tool } from './tools/file-base64/tool.ts';
 import { formatTool } from './tools/format/tool.ts';
 import { hashTool } from './tools/hash/tool.ts';
+import { ibanTool } from './tools/iban/tool.ts';
 import { idTool } from './tools/id/tool.ts';
 import { ipTool } from './tools/ip/tool.ts';
 import { jwtTool } from './tools/jwt/tool.ts';
@@ -55,6 +56,7 @@ const tools: ToolDef[] = [
   fileBase64Tool,
   formatTool,
   hashTool,
+  ibanTool,
   idTool,
   ipTool,
   jwtTool,
