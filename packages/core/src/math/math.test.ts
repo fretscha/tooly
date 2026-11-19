@@ -4,6 +4,15 @@ import { ALLOWED_FUNCTIONS, assertScalarResult, evaluateMath } from './math.ts';
 
 const refusedAs = (code: string) => expect.objectContaining({ code, field: 'expression' }) as unknown;
 
+/** Statements that leave a unit of 32 factors, the most a unit may have, in `x`. */
+const CAPPED = `x = cm; ${'x = x * x; '.repeat(5)}`;
+const CHAIN_OF_21 =
+  '2 m * 3 kg * 1 s * 2 A * 1 K * 1 mol * 1 m * 1 kg * 1 s * 1 A * 1 K * 1 mol * 1 m * 1 kg * 1 s * 1 A * 1 K * 1 mol' +
+  ' * 1 kg * 1 s * 1 A';
+/** The reviewer's reproduction: 30 parameters, each handed down as a new unit of 32 factors, 3,000 calls deep. */
+const names = Array.from({ length: 30 }, (_, i) => `a${String(i)}`);
+const MANY_PARAMETERS = `${CAPPED}f(n, ${names.join(', ')}) = n > 0 ? f(n - 1, ${names.map((name) => `${name} * 1`).join(', ')}) : 1; f(3000, ${names.map(() => 'x').join(', ')})`;
+
 describe('evaluateMath', () => {
   test.each([
     ['2 + 3 * sqrt(16)', '14'],
@@ -25,11 +34,16 @@ describe('evaluateMath', () => {
     '2 +',
     'foo(1)',
     'undefinedName',
-    'f(x) = f(x); f(1)',
     '1 +* 2',
     // mathjs's grammar has no call of a call's result, so this never parses.
     'cos.constructor("return 1")()',
     'secretName(1)',
+    // The short-circuit functions take two operands; mathjs alone would ignore a third without evaluating it.
+    'and(1, 2, 3)',
+    'g(x) = x; or(1, 2, g)',
+    'bitAnd(1, 2, 3)',
+    'g(x) = x; bitOr(1, 2, g)',
+    'and(1)',
   ])('%j is an invalid expression', async (expression) => {
     await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('invalid-expression'));
   });
@@ -162,6 +176,14 @@ describe('evaluateMath', () => {
     ['element-wise squaring', `x = cm; ${'x = x .* x; '.repeat(6)}1`],
     ['implicit multiplication', `x = cm; ${'x = x x; '.repeat(6)}1`],
     ['a product of 40 units', `prod(${Array.from({ length: 40 }, () => 'cm').join(', ')})`],
+    // A variadic product is refused from the factors of its arguments, before mathjs builds it.
+    ['a variadic product of three capped units', `${CAPPED}prod(x, x, x)`],
+    ['a variadic multiply of three capped units', `${CAPPED}multiply(x, x, x)`],
+    ['a product of as many capped units as fit', `${CAPPED}prod(${Array.from({ length: 460 }, () => 'x').join(',')})`],
+    [
+      'a product of two units of 17 factors',
+      `x = cm^17; y = ${Array.from({ length: 17 }, () => 'cm').join('*')}; x*y*y`,
+    ],
   ])('%s is too large', async (_name, expression) => {
     await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('too-large'));
   });
@@ -171,6 +193,9 @@ describe('evaluateMath', () => {
     ['a long result text', `x = pi cm inch ft yd mi\n${'x\n'.repeat(480)}`],
     // Each call is cheap, but the evaluation may make at most a fixed number of calls.
     ['an exponential recursion', 'f(n) = n > 0 ? f(n - 1) + f(n - 1) : 1; f(40)'],
+    // 2^12 leaves, each making one unit of 32 factors that is dropped at once: 131,072 factors, above the 100,000 an
+    // evaluation may produce, though never more than a few are alive.
+    ['units made and dropped in a recursion', `${CAPPED}g(n) = n > 0 ? g(n - 1) + g(n - 1) : isZero(x * 1); g(12)`],
   ])('%s is too large', async (_name, expression) => {
     await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('too-large'));
   });
@@ -198,8 +223,126 @@ describe('evaluateMath', () => {
     ['a force from mass and acceleration', '2 kg * 9.81 m/s^2 to N', '19.62 N'],
     ['a compound unit, simplified by mathjs', '1 kg m^2 / (s^3 A)', '1 V'],
     ['a unit of 32 factors, the cap', `x = cm; ${'x = x * x; '.repeat(5)}1`, '[1]'],
+    ['a photon energy from two constants', 'planckConstant * speedOfLight / (500 nm) to eV', '2.4796840754551 eV'],
+    ['a current from energy, voltage and time', '1 kWh / (230 V) / (2 h) to A', '2.1739130434783 A'],
+    ['a chain of 21 unit factors', CHAIN_OF_21, '12 kg^4 m^3 s^4 A^4 K^3 mol^3'],
+    ['a variadic product of units within the cap', 'prod(2 m, 3 m, 4 m)', '24 m^3'],
+    // 2^11 leaves of 32 factors each: 65,536 factors, within the budget.
+    [
+      'units made and dropped within the budget',
+      `${CAPPED}g(n) = n > 0 ? g(n - 1) + g(n - 1) : isZero(x * 1); g(11)`,
+      '[2048]',
+    ],
+    ['a user function as the only result', 'f(x) = x^2', 'f(x)'],
+    ['a user function defined inside a call', 'g(h) = h(3); g(f(x) = x^2) + f(1)', '[10]'],
+    ['bitwise operators', '(12 & 10) + (12 | 3)', '23'],
+    ['the named forms of the short-circuit functions', 'and(1, 0) + or(0, 2) + bitAnd(12, 10) + bitOr(12, 3)', '24'],
+    // A short-circuit never evaluates the operand it skips, so that operand has no value to refuse.
+    ['a function in an operand that a short-circuit skips', 'g(x) = x; or(1, g)', '[true]'],
   ])('%s is accepted', async (_name, expression, result) => {
     expect(await evaluateMath(expression)).toBe(result);
+  });
+
+  // The four functions mathjs calls with unevaluated operands are checked like every other allowed function.
+  test.each([
+    'g(x) = x; bitAnd(g)',
+    'g(x) = x; bitAnd(g, 1)',
+    'g(x) = x; bitOr(g, 1)',
+    'g(x) = x; bitOr(2, g)',
+    'g(x) = x; and(g, 1)',
+    'g(x) = x; and(1, g)',
+    'g(x) = x; or(0, g)',
+    'g(x) = x; g & 1',
+    'g(x) = x; 2 | g',
+    'g(x) = x; 1 and g',
+    'g(x) = x; g or 1',
+  ])('%j gives a function to a short-circuit function and is refused as disabled', async (expression) => {
+    await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('function-disabled'));
+  });
+
+  // Levels of nesting open at once, at most 4,000 (MAX_DEPTH in bounds.ts). A leaf weighs 1 and any other node 4
+  // plus 1 per operand (four times that for `and`, `or`, `&`, `|`); a call of a user function opens 14, 1 per
+  // parameter and its body's heaviest path. `f(n) = n > 0 ? f(n - 1) : 0` weighs 7 (?:) + 6 (call) + 6 (-) + 1 (n)
+  // + 1 parameter + 14 = 35, and `…; f(N)` itself 6 (block) + 6 (call) + 1 (N) = 13, so f may be N + 1 = 113 calls
+  // deep: 13 + 35 * 113 = 3,968.
+  describe('nesting', () => {
+    test.each([
+      ['a recursion', 'f(n) = n > 0 ? f(n - 1) : 0; f(N)', 112],
+      // The block has one statement more (14 levels); each of the two functions weighs 35.
+      ['a mutual recursion', 'a(n) = n > 0 ? b(n - 1) : 0; b(n) = n > 0 ? a(n - 1) : 0; a(N)', 112],
+      // 37 a call (a call with two arguments, two parameters) on top of 14.
+      ['a function passed to itself', 'f(h, n) = n > 0 ? h(h, n - 1) : 0; f(f, N)', 106],
+      // The first definition is replaced; the recursion runs through the second only.
+      ['a function defined a second time', 'f(n) = 1; f(n) = n > 0 ? f(n - 1) : 0; f(N)', 112],
+      // The old function, kept in g, calls whatever f is now: the new one. 35 a call on top of 15.
+      [
+        'a function replaced by one that calls it',
+        'f(n) = n > 0 ? f(n - 1) : 0; g = f; f(n) = n > 0 ? g(n - 1) : 0; f(N)',
+        112,
+      ],
+      // 41 a call on top of 19, and f(1) is the last call: 19 + 41 * 97 = 3,996.
+      ['a recursive factorial', 'f(n) = n > 1 ? n * f(n - 1) : 1; f(N) > 0', 97],
+      // The function made inside the call is counted like one made by a statement: 37 a call on top of 14.
+      [
+        'a function defined inside a call',
+        'g(h, n) = n > 0 ? h(h, n - 1) : 0; g(k(h, n) = n > 0 ? h(h, n - 1) : 0, N)',
+        106,
+      ],
+    ])('%s is accepted at the cap and too deep one call further', async (_name, expression, deepest) => {
+      const at = (n: number): Promise<string> => evaluateMath(expression.replace('N', String(n)));
+      await expect(at(deepest)).resolves.toMatch(/^\[(0|true)\]$/);
+      await expect(at(deepest + 1)).rejects.toThrow(refusedAs('too-deep'));
+    });
+
+    test.each([
+      ['a recursion without an end', 'f(x) = f(x); f(1)'],
+      ['a recursion far beyond any stack', 'f(n) = n > 0 ? f(n - 1) : 0; f(1e9)'],
+      ['a mutual recursion without an end', 'a(x) = b(x); b(x) = a(x); a(1)'],
+      // Bodies that nest deeply open many levels a call: without the cap these overflowed the stack after 7 to 28
+      // calls in Node's main thread and after three times as many in a server thread.
+      ['a recursion through 200 factorials', `f(n) = n > 0 ? f(n - 1)${'!'.repeat(200)} : 0; f(4)`],
+      ['a recursion through 200 negations', `f(n) = n > 0 ? ${'not '.repeat(200)}f(n - 1) : 0; f(4)`],
+      ['a recursion through 100 short-circuits', `f(n) = n > 0 ? f(n - 1)${' & 1'.repeat(100)} : 0; f(2)`],
+      ['a recursion with 30 parameters, 3,000 calls deep', MANY_PARAMETERS],
+      // 167 short-circuits weigh 167 * 24 + 1 = 4,009.
+      ['a chain of 167 short-circuits', `1${' & 1'.repeat(167)}`],
+      // Levels of the tree, at most 250 (MAX_TREE_LEVELS in math.ts).
+      ['a tree of 251 levels: negations', `${'-'.repeat(250)}1`],
+      ['a tree of 251 levels: a sum', `1${' + 1'.repeat(250)}`],
+      ['a tree of 251 levels in a function body that is never called', `f(x) = x${'!'.repeat(249)}; 1`],
+      // Open brackets, at most 24 (MAX_OPEN_BRACKETS in math.ts), counted in the text before it is parsed.
+      ['25 open round brackets', `${'('.repeat(25)}1${')'.repeat(25)}`],
+      ['25 open square brackets', `${'['.repeat(25)}1${']'.repeat(25)}`],
+      ['25 open curly brackets', `${'{a:'.repeat(25)}1${'}'.repeat(25)}`],
+      ['499 open brackets', `${'('.repeat(499)}1${')'.repeat(499)}`],
+      ['25 open brackets that are never closed', `${'('.repeat(25)}1`],
+      ['25 nested calls', `${'abs('.repeat(25)}1${')'.repeat(25)}`],
+    ])('%s is too deep', async (_name, expression) => {
+      await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('too-deep'));
+    });
+
+    test.each([
+      ['24 open brackets', `${'('.repeat(24)}1${')'.repeat(24)}`, '1'],
+      ['24 nested calls', `${'abs('.repeat(24)}-1${')'.repeat(24)}`, '1'],
+      ['brackets opened 300 times, never more than one at a time', `0${' + (1)'.repeat(160)}`, '160'],
+      ['a tree of 250 levels: negations', `${'-'.repeat(249)}1`, '-1'],
+      ['a tree of 250 levels: a sum', `1${' + 1'.repeat(249)}`, '250'],
+      // 166 short-circuits weigh 166 * 24 + 1 = 3,985.
+      ['a chain of 166 short-circuits', `1${' & 1'.repeat(166)}`, '1'],
+      ['a sum of 330 arguments', `sum(${Array.from({ length: 330 }, () => '1').join(',')})`, '330'],
+      ['160 statements', `x = 1; ${'x = x + 1; '.repeat(160)}x`, '[161]'],
+    ])('%s is accepted', async (_name, expression, result) => {
+      expect(await evaluateMath(expression)).toBe(result);
+    });
+
+    test('a refused evaluation does not leave its open levels to the next', async () => {
+      await expect(evaluateMath('f(n) = n > 0 ? f(n - 1) : 0; f(113)')).rejects.toThrow(refusedAs('too-deep'));
+      expect(await evaluateMath('f(n) = n > 0 ? f(n - 1) : 0; f(112)')).toBe('[0]');
+    });
+
+    test('levels are closed when a call returns: a wide recursion is not deep', async () => {
+      expect(await evaluateMath('f(n) = n > 0 ? f(n - 1) + f(n - 1) : 1; f(15)')).toBe('[32768]');
+    });
   });
 
   test('messages never quote the expression', async () => {

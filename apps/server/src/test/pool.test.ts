@@ -366,15 +366,55 @@ describe('math on the real registry', () => {
     await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
   }, 30_000);
 
-  // The costliest accepted expression measured within the time limit (see the task report): a recursion 4,000 deep
-  // that hands two new units of the maximum 32 factors to each call, about 94 MB of used heap at its peak (6,000 deep overflows the pool thread's stack under vitest).
-  it('answers the costliest accepted expression with its result and keeps answering', async () => {
-    const expression = `x=cm;${'x=x*x;'.repeat(5)}f(n,u,v)=n>0?f(n-1,u*1,v*1):1;f(4000,x,x)`;
-    const result = await evaluate(expression, AbortSignal.timeout(20_000));
+  // The reproduction that killed a thread (see the task report): 30 parameters, each handed down as a new unit of
+  // the maximum 32 factors, down a recursion. A call opens 95 levels of nesting (7 for `?:`, 36 for the call with
+  // its 31 arguments, 6 for `*`, 1 for a name, 31 parameters, 14 for the call itself) on top of the statements' 49,
+  // so the cap of 4,000 lets 41 calls through: 49 + 95 * 41 = 3,944.
+  const parameters = Array.from({ length: 30 }, (_, i) => `a${String(i)}`);
+  const handedDown = (depth: number): string =>
+    `x=cm;${'x=x*x;'.repeat(5)}f(n,${parameters.join(',')})=n>0?f(n-1,${parameters.map((name) => `${name}*1`).join(',')}):1;` +
+    `f(${String(depth)},${parameters.map(() => 'x').join(',')})`;
+
+  it('answers a recursion at the nesting cap with its result and keeps answering', async () => {
+    // f(40, …) is 41 calls deep: f(40) down to f(0).
+    const result = await evaluate(handedDown(40), AbortSignal.timeout(20_000));
     // A worker killed by its heap limit would surface as a plain Error here, not as a result.
     expect(result).toEqual({ result: '[1]' });
     await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
   }, 30_000);
+
+  it.each([41, 2_500, 3_000])(
+    'refuses the same recursion started at %i as a ToolError and keeps answering',
+    async (depth) => {
+      // Without the cap, depth 2,500 took 247 MB of the thread's 256 MB heap and depth 3,000 killed the thread.
+      const error = await evaluate(handedDown(depth), AbortSignal.timeout(20_000));
+      expect(error).toBeInstanceOf(ToolError);
+      expect(error).toMatchObject({ code: 'too-deep', field: 'expression' });
+      await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
+    },
+    30_000,
+  );
+
+  // The accepted expressions with the highest used heap measured (see the task report): 65,536 units made and
+  // dropped one by one, 109 MB at the peak with garbage, and a recursion that keeps 2,760 new units of 32 factors
+  // alive in the argument lists of 23 calls, 92 MB. Neither is near a cap that depends on the engine.
+  it.each([
+    ['makes and drops as many units as the factor budget allows', 'g(n)=n>0?g(n-1)+g(n-1):isZero(1 cm);g(16)', '[0]'],
+    [
+      'keeps as many capped units alive as the nesting cap allows',
+      `x=cm;${'x=x*x;'.repeat(5)}g(${Array.from({ length: 121 }, (_, i) => `p${i.toString(36)}`).join(',')})=1;` +
+        `f(n)=n>0?g(${'x*1,'.repeat(120)}f(n-1)):1;f(23)`,
+      '[1]',
+    ],
+  ])(
+    'answers an expression that %s and keeps answering',
+    async (_name, expression, result) => {
+      expect(expression.length).toBeLessThanOrEqual(1_000);
+      expect(await evaluate(expression, AbortSignal.timeout(20_000))).toEqual({ result });
+      await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
+    },
+    30_000,
+  );
 
   it('refuses a unit squared past the factor cap as a ToolError and keeps answering', async () => {
     // Without the cap this filled the 256 MB heap: mathjs never merges the factors of a unit product.

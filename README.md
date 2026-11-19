@@ -253,10 +253,21 @@ host they report `webcrypto-unavailable`.
   - **Unit spellings:** `min` and `sec` are function names, so write minutes as `minute` and seconds as `s` or
     `second`.
   - **Results:** shown with fourteen significant digits (plain digits up to 10^15). Refused with `too-large`: a unit
-    of more than 32 factors (`cm * cm` keeps two factors, so repeated products grow), a result of more than 10,000
-    characters, and an evaluation that makes more than 10 million function calls (a runaway recursion).
-  - **Other errors:** every other error, including undefined names and too deep a recursion (whose depth depends on
-    the engine), is `invalid-expression`, with a fixed message that does not quote the expression.
+    of more than 32 factors (`cm * cm` keeps two factors, so repeated products grow), units with more than 100,000
+    factors in total made by one evaluation, a result of more than 10,000 characters, and an evaluation that makes
+    more than 10 million function calls.
+  - **Nesting:** refused with `too-deep`, at the same point in the browser, through the API and in the CLI:
+    - more than 24 brackets open at once;
+    - an expression of more than 250 levels, for example a sum of 251 terms written with `+` (`sum(1, 2, …)` takes a
+      long list in one level);
+    - more than 4,000 levels of nesting open at once while it runs, which is what ends a recursion. A number or a
+      name weighs 1, any other part 4 plus 1 per operand (four times that for `and`, `or`, `&` and `|`), and each
+      call of a user function in progress adds 14, 1 per parameter and the heaviest path through its body.
+      `f(n) = n > 0 ? f(n - 1) : 0` can go 113 calls deep and a recursive factorial 97; a recursion without an end
+      is refused at once.
+  - **Other errors:** every other error, including undefined names, is `invalid-expression`, with a fixed message
+    that does not quote the expression. So is a stack overflow that happens in spite of the nesting limits, in an
+    engine with a much smaller stack than the ones measured (Chrome's worker and Node).
   - **Time:** an expression that runs long, such as a recursion of slow primality tests, is stopped after 5 seconds in
     the browser and through the API. The CLI has no time limit: such an expression runs until it ends or is
     interrupted (Ctrl-C).

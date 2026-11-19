@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { countCall, guard, refuse, withBudget } from './bounds.ts';
+import { ascend, countCall, countFactors, descend, guard, refuse, withBudget } from './bounds.ts';
 
 describe('withBudget', () => {
   test('reports an error of the evaluator code as internal, not as a fault of the expression', () => {
@@ -51,5 +51,44 @@ describe('withBudget', () => {
     };
     expect(withBudget(calls(10_000_000))).toEqual({ kind: 'value', value: 10_000_000 });
     expect(withBudget(calls(10_000_001))).toMatchObject({ kind: 'refused', refusal: { code: 'too-large' } });
+  });
+
+  test('refuses the unit factor after the last one the budget allows, and starts each evaluation afresh', () => {
+    const factors = (units: number) => () => {
+      for (let i = 0; i < units; i++) countFactors(32);
+      return units;
+    };
+    expect(withBudget(factors(3_125))).toEqual({ kind: 'value', value: 3_125 });
+    expect(
+      withBudget(() => {
+        factors(3_125)();
+        countFactors(1);
+      }),
+    ).toMatchObject({ kind: 'refused', refusal: { code: 'too-large' } });
+    expect(withBudget(factors(3_125))).toEqual({ kind: 'value', value: 3_125 });
+  });
+
+  test('refuses the level after the last one that may be open, counts closed levels again, and starts afresh', () => {
+    expect(
+      withBudget(() => {
+        descend(3_000);
+        descend(1_000);
+        ascend(1_000);
+        descend(1_000);
+        return 'at the cap';
+      }),
+    ).toEqual({ kind: 'value', value: 'at the cap' });
+    expect(
+      withBudget(() => {
+        descend(4_000);
+        descend(1);
+      }),
+    ).toMatchObject({ kind: 'refused', refusal: { code: 'too-deep' } });
+    expect(
+      withBudget(() => {
+        descend(4_000);
+        return 'afresh';
+      }),
+    ).toEqual({ kind: 'value', value: 'afresh' });
   });
 });

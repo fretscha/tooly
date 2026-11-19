@@ -279,9 +279,36 @@ to closures, never with `eval` or `new Function` (the built chunk contains neith
   allocate from its arguments, and reviews found expressions under 50 characters that escaped the estimates and
   killed a worker or the whole process. The tool therefore accepts only expressions whose every value is a double, a
   complex number, a unit or a boolean. Numbers, complex numbers and booleans take constant memory. A unit does not:
-  mathjs appends both operands' factors when it multiplies or divides units, so `x = x * x` doubles it. Every result
-  is therefore checked, and a unit of more than 32 factors is refused with `too-large`. That bounds the largest unit
-  ever built at 64 factors, and the largest one written out at 32.
+  mathjs appends both operands' factors when it multiplies or divides units, so `x = x * x` doubles it. A product of
+  units is therefore refused with `too-large` before it is built when its operands have more than 32 factors
+  together, and every other result is checked against the same cap. No value an expression can hold has more than 32
+  factors; inside one call mathjs builds at most twice that (`variance` squares its arguments).
+- **Budgets that do not depend on what mathjs allocates.** Capping single values was not enough: a recursion 3,000
+  calls deep that handed 30 capped units to each call filled a server thread's heap. Three counters bound an
+  evaluation as a whole, whatever its shape.
+  - **Calls:** at most 10 million calls of allowed functions. That turns a runaway recursion into a quick
+    `too-large` on every surface.
+  - **Unit factors:** the factors of every unit that a call returns are added up, at most 100,000 per evaluation
+    (about 6 MB of units, alive or not). Above that: `too-large`.
+  - **Nesting:** at most 4,000 levels open at once, counting the levels of the statement being evaluated and, for every
+    call of a user function in progress, the levels of its body. A leaf weighs 1 and any other node 4 plus 1 per
+    operand, which is a value the level keeps alive (four times that for the short-circuit operators, which mathjs
+    compiles anew on every call); a call adds 14 and 1 per parameter. Above that: `too-deep`. Recursion is the only way
+    an expression multiplies the values it keeps alive, so this bounds them: apart from what one call makes inside
+    itself, every value is held by an open level, by one of the names of the input or by one of its statements' results,
+    a few thousand at most. mathjs creates a user function in one place, which the evaluator wraps, so mutual recursion,
+    a function passed as an argument and a redefined function are all counted.
+- **The same answer on every surface.** The stack an engine has differs: without a cap, the same recursion gave a
+  result in a server thread and a stack overflow in the browser or the CLI. Three limits end an expression with
+  `too-deep` well before the smallest stack measured, a module worker of Chrome, which overflows at about 17,000
+  levels on its first evaluation (Node's main thread at about 34,000):
+  - the 4,000 levels above, less than a quarter of it;
+  - at most 250 levels in the parsed expression, function bodies included (mathjs compiles a tree by recursion;
+    Chrome's worker overflowed above 832 levels);
+  - at most 24 brackets open at once, counted in the text before mathjs parses it (the parser takes more stack for a
+    bracket than for any other nesting; Chrome's worker overflowed above 112).
+
+  A stack overflow that still happens, in an engine with a much smaller stack, is reported as `invalid-expression`.
 - **An allowlist, checked before anything runs.** The expression is parsed by mathjs. Then every node of the tree is
   checked against lists in `packages/core/src/math/math.ts` before the tree is compiled.
   - **Node types:** the allowed ones are named one by one: constants, symbols, operators and comparisons,
@@ -294,23 +321,25 @@ to closures, never with `eval` or `new Function` (the built chunk contains neith
   - **Names:** a name that belongs to mathjs may be called only if it is on the function list, and read only if it is
     a constant whose value is a number, a boolean, a complex number or a unit.
 
-  Each function on the list was read in the mathjs source. It takes and returns scalars only, allocates nothing sized
-  by an argument's magnitude, and keeps no state between calls (units aside, which the factor cap bounds). Every
-  allowed function also refuses a function as an argument, including one that a variadic function such as `sum`
-  collects among its arguments. A user may name a variable or a function after an allowed name: this only shadows it in the evaluation's
-  own scope, and the definition is itself checked.
-- **The second line.** Each call of an allowed function is counted, at most 10 million per evaluation. That turns a
-  runaway recursion into a quick `too-large` on every surface. Each result is checked to be a scalar, and the final
-  result to be scalars or user functions. Anything else is thrown as an internal error, so the tool fails closed if
-  the allowlist ever lets a collection through. The result text is counted as it is written and refused above 10,000
-  characters.
+  Each function on the list was read in the mathjs source. It takes and returns scalars only, allocates nothing sized by
+  an argument's magnitude, and keeps no state between calls (units aside, which the factor cap bounds). Every allowed
+  function is wrapped: the call is counted, a function as an argument is refused (including one that a variadic function
+  such as `sum` collects among its arguments), and the result must be a scalar. The four short-circuit functions (`and`,
+  `or`, `bitAnd`, `bitOr`, also as the operators `and`, `or`, `&`, `|`) receive their operands unevaluated from mathjs
+  and evaluate them themselves; they are wrapped too, take two operands only, and refuse a function as the value of
+  every operand they evaluate. An operand they skip, as in `true or g`, is never evaluated and has no value to refuse. A
+  user may name a variable or a function after an allowed name: this only shadows it in the evaluation's own scope, and
+  the definition is itself checked.
+- **The second line.** The final result must be scalars or user functions, and every call's result a scalar.
+  Anything else is thrown as an internal error, so the tool fails closed if the allowlist ever lets a collection
+  through. The result text is counted as it is written and refused above 10,000 characters.
 - **A fresh scope.** Each evaluation gets a new, empty `Map` as its scope: no variable or function survives into the
   next one, and a `Map` has no prototype chain to reach through.
 - **Time.** Some accepted expressions are only slow (a recursion of primality tests, a binomial coefficient of huge
   numbers). The browser terminates the worker after 5 seconds and the API's worker pool after `CALL_TIMEOUT_MS`, as
   for the regex tester. The CLI has no time limit.
 - **Messages.** mathjs's error messages quote the expression, so none is passed on. Every failure caused by the
-  expression is one of three codes with a fixed message. An error in the evaluator's own code is not disguised as
+  expression is one of four codes with a fixed message. An error in the evaluator's own code is not disguised as
   one: it is thrown as an internal error, which the server logs without the input.
 
 ## Supply chain
