@@ -1,6 +1,14 @@
 import type { Alias, ModeDef, Registry, ToolDef } from '@tooly/tools';
 import { describeFields, type FieldSpec } from './args.ts';
 
+/** One wording for a mode the CLI cannot run, so a reader meets the same note in every listing and help text. */
+const WEB_ONLY_NOTE = 'web app only';
+
+/** The note after a mode's name in every listing; a mode the CLI can run carries none. */
+export function webOnlyNote(mode: ModeDef): string {
+  return mode.api === false ? ` (${WEB_ONLY_NOTE})` : '';
+}
+
 const SECRET_WARNING = 'Prefer @file or - for this value: command-line arguments are visible to other users.';
 
 export function usageText(version: string): string {
@@ -87,7 +95,7 @@ function fieldLine(field: FieldSpec): string {
 export function modeHelp(tool: ToolDef, mode: ModeDef, alias?: Alias): string {
   const fields = describeFields(mode);
   const name = alias ? alias.slug : `${tool.slug} ${mode.id}`;
-  const lines = [`tooly ${name}: ${mode.title}`, tool.description, ''];
+  const lines = [`tooly ${name}: ${mode.title}${webOnlyNote(mode)}`, tool.description, ''];
   if (alias) {
     const params = Object.entries(alias.params ?? {})
       .map(([key, value]) => `${key}=${value}`)
@@ -95,6 +103,9 @@ export function modeHelp(tool: ToolDef, mode: ModeDef, alias?: Alias): string {
     lines.push(`Alias for "tooly ${tool.slug} ${mode.id}"${params ? ` with defaults ${params}` : ''}.`, '');
   }
   lines.push(`Usage: tooly ${name} [--<field> <value>]... [--json '<object>'] [--out <path>] [--json-output]`, '');
+  if (mode.api === false) {
+    lines.push(`The CLI cannot run this mode (${WEB_ONLY_NOTE}); the help is shown for reference.`, '');
+  }
   if (mode.runsOn === 'server') {
     lines.push('This mode makes network requests from your machine.', '');
   }
@@ -107,7 +118,9 @@ export function modeHelp(tool: ToolDef, mode: ModeDef, alias?: Alias): string {
 }
 
 export function toolHelp(tool: ToolDef): string {
-  const modes = tool.modes.map((m) => `  ${m.id}  ${m.title}${m.runsOn === 'server' ? ' (server)' : ''}`);
+  const modes = tool.modes.map(
+    (m) => `  ${m.id}  ${m.title}${m.runsOn === 'server' ? ' (server)' : ''}${webOnlyNote(m)}`,
+  );
   const aliases = tool.aliases.map((a) => `  ${a.slug} -> ${a.mode}`);
   return [
     `tooly ${tool.slug}: ${tool.name}`,
@@ -127,7 +140,7 @@ export function listText(registry: Registry): string {
   return registry.tools
     .flatMap((tool) => [
       `${tool.slug}  ${tool.name} — ${tool.description}`,
-      ...tool.modes.map((m) => `  ${m.id}  ${m.title}${m.runsOn === 'server' ? ' (server)' : ''}`),
+      ...tool.modes.map((m) => `  ${m.id}  ${m.title}${m.runsOn === 'server' ? ' (server)' : ''}${webOnlyNote(m)}`),
     ])
     .join('\n');
 }

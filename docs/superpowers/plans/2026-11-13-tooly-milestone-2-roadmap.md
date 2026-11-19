@@ -15,8 +15,9 @@ own plan file, written when the batch before it is merged.
 | 2A | `2026-11-13-tooly-milestone-2a-foundations-data-encode.md` | Milestone 1 carry-overs, the generic form UI, Data formats, Encode | done |
 | 2B | `2026-11-14-tooly-milestone-2b-crypto.md` | Crypto | done |
 | 2C | `2026-11-16-tooly-milestone-2c-network-text.md` | Network, Text, two items parked in 2B | done |
-| 2D | `2026-11-18-tooly-milestone-2d-time-numbers-validate.md` | Time, Numbers, Validate, clean-up parked in 2C (the PDF signature checker gets its own plan) | planned |
+| 2D | `2026-11-18-tooly-milestone-2d-time-numbers-validate.md` | Time, Numbers, Validate, clean-up parked in 2C (the PDF signature checker gets its own plan, 2F) | done |
 | 2E | (to write) | Web, DevOps, parity close-out | — |
+| 2F | (to write) | PDF signature checker (own plan: pkijs and an own /ByteRange reader) | — |
 
 ## Rules for the whole milestone
 
@@ -25,7 +26,7 @@ own plan file, written when the batch before it is merged.
 - **Clean room.** Behaviour comes from the tool's name, public standards and the public site's visible behaviour.
   Nobody opens it-tools source, tests or translations. Cheat-sheet content (regex, git) is written from scratch.
 - **Old slugs:** `packages/tools/src/legacySlugs.ts` (created in 2A) is the single list. A test fails when a listed slug
-  neither resolves nor is marked pending. The pending list must be empty at the end of 2E.
+  neither resolves nor is marked pending. After 2D, 22 slugs are pending: the 21 of 2E and `pdf-signature-checker` (2F). The pending list must be empty at the end of 2F.
 - **UI:** a tool uses the generic form UI (2A, Task 6) unless its plan task says it needs a custom one.
 - **Dependencies:** each batch plan names its libraries. Every one is checked at the time it is added: licence on the
   allowlist, maintained, exact pin, no network use in the browser. Candidates below are proposals, not approvals.
@@ -79,18 +80,17 @@ Rabbit ciphers are dropped as insecure.
 
 | Tool | Modes | Old slugs | Library candidates |
 |---|---|---|---|
-| `date-time` | convert | date-converter | Temporal if Node 24 and target browsers have it, else date-fns (MIT) |
-| `cron` | explain, build | crontab-generator | cronstrue (MIT), cron-parser (MIT) |
+| `date-time` | convert | date-converter | no library (platform Date, UTC only) |
+| `cron` | explain | crontab-generator | cronstrue (MIT) |
 | `stopwatch` | run (`api: false`) | chronometer | — |
 | `eta` | calculate | eta-calculator | — |
 | `units` | temperature, percentage | temperature-converter, percentage-calculator | — |
 | `base` | convert | base-converter | — (BigInt) |
 | `roman` | to-roman, from-roman | roman-numeral-converter | — |
-| `math` | evaluate | math-evaluator | mathjs (Apache-2.0), with the unsafe functions disabled |
-| `iban` | validate | iban-validator-and-parser | ibantools (licence to confirm) |
+| `math` | evaluate | math-evaluator | mathjs (Apache-2.0), scalar expressions only, allowlist |
+| `iban` | validate | iban-validator-and-parser | ibantools (MIT or MPL-2.0, taken under MIT) |
 | `phone` | parse | phone-parser-and-formatter | libphonenumber-js (MIT) |
-| `email-normalize` | normalize | email-normalizer | — |
-| `pdf-signature` | check | pdf-signature-checker | to research; the riskiest tool of the milestone |
+| `email-normalize` | normalize | email-normalizer | email-normalizer (MIT) |
 
 ### 2E: Web, DevOps, close-out
 
@@ -117,7 +117,7 @@ Rabbit ciphers are dropped as insecure.
 | `git-cheat-sheet` | list | git-memo | — |
 | `benchmark` | build (`api: false`) | benchmark-builder | — |
 
-2E ends with the parity close-out: the pending list is empty, the e2e alias spec covers every old slug in both
+2E and 2F end with the parity close-out (2F brings the last slug, `pdf-signature-checker`): the pending list is empty, the e2e alias spec covers every old slug in both
 locales, and the README lists the mapping from old to new.
 
 ## Carried from Milestone 1 (all in 2A)

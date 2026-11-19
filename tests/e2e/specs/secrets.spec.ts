@@ -4,6 +4,7 @@ import { outputText } from '../drivers.ts';
 import { expect, test, type Page } from '../fixtures.ts';
 import { driverFor } from '../formDriver.ts';
 import { findLeaks } from '../support/leaks.ts';
+import { waitForSettingsWrite } from '../support/settingsWrite.ts';
 
 const KEY = 'SENTINEL-KEY-e2e';
 const PAYLOAD = 'SENTINEL-PAYLOAD-e2e';
@@ -31,6 +32,7 @@ async function walkTabs(page: Page, tabs: string[], needles: string[], historyLe
   for (const tab of tabs) {
     await page.getByRole('tab', { name: tab, exact: true }).click();
     await expect(page.getByRole('tab', { name: tab, exact: true })).toHaveAttribute('aria-selected', 'true');
+    await waitForSettingsWrite(page);
     expect(queryKeys(page.url()), `query keys on ${tab}`).toEqual(EXPECTED_QUERY_KEYS[tab]);
     expect(await findLeaks(page, needles), `leaks on ${tab}`).toEqual([]);
     expect(await page.evaluate(() => history.length), `history entries on ${tab}`).toBe(historyLength);
@@ -47,6 +49,7 @@ test.describe('secrets never leave the page', () => {
     const output = page.getByLabel('Signed token', { exact: true });
     await expect(output).toHaveValue(/^eyJ/);
 
+    await waitForSettingsWrite(page);
     expect(new URL(page.url()).search, 'no query string while signing').toBe('');
     expect(page.url()).not.toContain(KEY);
     expect(page.url()).not.toContain(PAYLOAD);
@@ -66,6 +69,7 @@ test.describe('secrets never leave the page', () => {
     await page.getByRole('tab', { name: 'Sign', exact: true }).click();
     await expect(page.getByLabel('Key or secret', { exact: true })).toHaveValue('');
     await expect(page.getByLabel('Signed token', { exact: true })).toHaveValue('');
+    await waitForSettingsWrite(page);
     expect(await findLeaks(page, [KEY, PAYLOAD])).toEqual([]);
   });
 
@@ -78,9 +82,12 @@ test.describe('secrets never leave the page', () => {
     await page.getByLabel('Key or secret', { exact: true }).fill(KEY);
     await expect(page.getByRole('listitem').filter({ hasText: 'Signature valid' })).toBeVisible();
 
+    await waitForSettingsWrite(page);
     expect(queryKeys(page.url()), 'a secret mode writes nothing to the URL').toEqual([]);
     expect(await findLeaks(page, [KEY, PAYLOAD, token])).toEqual([]);
-    await walkTabs(page, ['Sign', 'Decode', 'Verify'], [KEY, PAYLOAD, token], historyLength);
+    // The Decode tab shows the payload of the token it is handed, as it is meant to (see the decode test), so only the
+    // key and the token itself are looked for on the tabs; a stored payload would still show as the token or a key.
+    await walkTabs(page, ['Sign', 'Decode', 'Verify'], [KEY, token], historyLength);
 
     await page.reload();
     await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
@@ -99,6 +106,7 @@ test.describe('secrets never leave the page', () => {
     // The decoded payload is meant to be on screen; only the token itself must not leave the field.
     await expect(page.getByText(PAYLOAD)).toBeVisible();
 
+    await waitForSettingsWrite(page);
     expect(queryKeys(page.url()), 'a secret mode writes nothing to the URL').toEqual([]);
     expect(await findLeaks(page, [token])).toEqual([]);
     // Not even the mode id is stored for a secret mode.
@@ -113,6 +121,7 @@ test.describe('secrets never leave the page', () => {
     await page.reload();
     await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
     await expect(page.getByLabel('Token', { exact: true })).toHaveValue('');
+    await waitForSettingsWrite(page);
     expect(await findLeaks(page, [token]), 'leaks after a reload').toEqual([]);
     expect(await page.evaluate(() => localStorage.getItem('tooly:tool:jwt'))).toBeNull();
   });
@@ -181,6 +190,7 @@ function secretModeTests(cases: SecretCase[]): void {
         .poll(async () => (await outputText((output ?? page.locator('body')).first())).trim(), { timeout: 30_000 })
         .not.toBe('');
 
+      await waitForSettingsWrite(page);
       for (const needle of needles) expect(page.url()).not.toContain(encodeURIComponent(needle));
       expect(queryKeys(page.url()), 'a secret mode writes nothing to the URL').toEqual([]);
       expect(await findLeaks(page, needles)).toEqual([]);
@@ -188,6 +198,7 @@ function secretModeTests(cases: SecretCase[]): void {
 
       await page.reload();
       await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
+      await waitForSettingsWrite(page);
       expect(await findLeaks(page, needles), 'leaks after a reload').toEqual([]);
     });
   }
@@ -240,9 +251,8 @@ function personalDataTests(cases: PersonalCase[]): void {
         .poll(async () => (await outputText((output ?? page.locator('body')).first())).trim(), { timeout: 30_000 })
         .not.toBe('');
 
-      // Remembered settings are written 300 ms after the last change (SETTINGS_DELAY_MS); look after that, or a
-      // field wrongly declared in persistFields would not have been stored yet.
-      await page.waitForTimeout(800);
+      // A field wrongly declared in persistFields is stored only after the debounce, so look after it.
+      await waitForSettingsWrite(page);
       expect(queryKeys(page.url()), 'nothing is written to the URL').toEqual([]);
       for (const needle of [...needles, ...stored]) {
         expect(decodeURIComponent(page.url())).not.toContain(needle);
@@ -262,6 +272,7 @@ function personalDataTests(cases: PersonalCase[]): void {
 
       await page.reload();
       await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
+      await waitForSettingsWrite(page);
       expect(await findLeaks(page, needles)).toEqual([]);
     });
   }

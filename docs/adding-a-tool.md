@@ -212,7 +212,9 @@ planned keyboard-event, camera and device-information tools read the user's hard
 - What an `api: false` mode gets everywhere, without further work: no route under `/api/v1` (404), no entry in the
   OpenAPI document (and none in its tag list when it is the tool's only mode), no "Use via API" panel, no row in the
   inline-budget test, and a CLI refusal: `tooly <tool> <mode>` prints `error [browser-only]: This mode only works in
-  the web app.` and exits 2. `tooly list` still lists the mode with `"api": false`.
+  the web app.` and exits 2. The CLI marks the mode with `(web app only)` in `tooly list`, in `tooly <tool> --help`, in
+  the message for a missing mode and in the help of the mode itself; `tooly list --json` keeps listing it with
+  `"api": false`.
 - Nothing is stored and nothing goes to the URL: declare no `urlFields` or `persistFields`.
 - The e2e driver in `tests/e2e/drivers.ts` operates the controls and returns the element that shows the result.
 

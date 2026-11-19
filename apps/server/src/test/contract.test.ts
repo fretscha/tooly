@@ -123,6 +123,34 @@ describe('contract: coverage', () => {
     expect(Object.keys(FUNCTIONAL_CHECKS).sort()).toEqual(EXPECTED_RELAXED);
   });
 
+  it('runs every mode of milestone 2D through the contract, and relaxes none of them', () => {
+    const names = targets.map(({ tool, mode }) => `${tool.slug}/${mode.id}`);
+    for (const slug of [
+      'date-time',
+      'cron',
+      'eta',
+      'units',
+      'base',
+      'roman',
+      'math',
+      'iban',
+      'email-normalize',
+      'phone',
+    ]) {
+      const modes = registry.getTool(slug)?.modes.filter((mode) => mode.api !== false) ?? [];
+      expect(modes.length, `${slug} has API modes`).toBeGreaterThan(0);
+      for (const mode of modes) {
+        expect(names, `${slug}/${mode.id}`).toContain(`${slug}/${mode.id}`);
+        expect(EXPECTED_RELAXED, `${slug}/${mode.id}`).not.toContain(`${slug}/${mode.id}`);
+      }
+    }
+  });
+
+  it('leaves out the stopwatch, which has no API', () => {
+    expect(registry.getMode('stopwatch', 'run')?.mode.api).toBe(false);
+    expect(targets.map(({ tool }) => tool.slug)).not.toContain('stopwatch');
+  });
+
   it('exercises at least one binary mode and one heavy mode', () => {
     expect(targets.some(({ mode }) => mode.binary?.input)).toBe(true);
     expect(targets.some(({ mode }) => mode.binary?.output)).toBe(true);

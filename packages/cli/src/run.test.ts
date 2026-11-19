@@ -220,6 +220,44 @@ describe('brief examples', () => {
     expect(await run(['fx', 'web-only', '--help'])).toMatchObject({ code: 0, err: '' });
   });
 
+  describe('a mode that only works in the web app is marked, with one wording everywhere', () => {
+    const NOTE = '(web app only)';
+
+    it('marks it in the tool help, the missing-mode message and the list, and leaves other modes unmarked', async () => {
+      const help = await run(['fx', '--help']);
+      expect(help.out).toContain(`  web-only  Exists only in the web app ${NOTE}`);
+      expect(help.out).not.toMatch(/ {2}echo .*web app only/);
+
+      const missing = await run(['fx']);
+      expect(missing.err).toContain(`web-only ${NOTE}`);
+      expect(missing.err).not.toMatch(/echo \(web app only\)/);
+
+      const listed = await run(['list'], { registry: fixtureRegistry });
+      expect(listed.out).toContain(`  web-only  Exists only in the web app ${NOTE}`);
+    });
+
+    it('marks it in the help of the mode itself', async () => {
+      const r = await run(['fx', 'web-only', '--help']);
+      expect(r.code).toBe(0);
+      expect(r.out).toContain(`tooly fx web-only: Exists only in the web app ${NOTE}`);
+      expect(r.out).toContain('The CLI cannot run this mode');
+      expect((await run(['fx', 'echo', '--help'])).out).not.toContain('web app only');
+    });
+
+    it('marks the real stopwatch and keeps `list --json` unchanged apart from its api field', async () => {
+      const real = await run(['stopwatch', 'run', '--help'], { registry: realRegistry });
+      expect(real.out).toContain(`tooly stopwatch run: `);
+      expect(real.out).toContain(NOTE);
+      expect((await run(['chronometer', '--help'], { registry: realRegistry })).out).toContain(NOTE);
+      const json = JSON.parse((await run(['list', '--json'], { registry: realRegistry })).out) as Array<{
+        slug: string;
+        modes: Array<Record<string, unknown>>;
+      }>;
+      expect(json.find((t) => t.slug === 'stopwatch')?.modes[0]).toMatchObject({ id: 'run', api: false });
+      expect(JSON.stringify(json)).not.toContain('web app only');
+    });
+  });
+
   it('exits 2 for a value the schema rejects', async () => {
     expect((await run(['codec', 'encode', '--codec', 'rot13', '--text', 'x'])).code).toBe(2);
   });
@@ -279,6 +317,28 @@ describe('contract: --json <example> --json-output equals mode.run(example)', ()
   // (`EXPECTED_RELAXED` in apps/server/src/test/contract.test.ts) relaxes more modes: its heavy modes run in the
   // worker pool with real randomness, while this test injects fixed deps in-process.
   const RANDOM_OUTPUT = new Set(['key-pair generate']);
+
+  it('covers every mode of milestone 2D exactly, and leaves out the stopwatch', () => {
+    const names = realRegistry.apiModes().map(({ tool, mode }) => `${tool.slug} ${mode.id}`);
+    expect(names).not.toContain('stopwatch run');
+    expect(RANDOM_OUTPUT).toEqual(new Set(['key-pair generate']));
+    for (const slug of [
+      'date-time',
+      'cron',
+      'eta',
+      'units',
+      'base',
+      'roman',
+      'math',
+      'iban',
+      'email-normalize',
+      'phone',
+    ]) {
+      const modes = realRegistry.getTool(slug)?.modes ?? [];
+      expect(modes.length, slug).toBeGreaterThan(0);
+      for (const mode of modes) expect(names).toContain(`${slug} ${mode.id}`);
+    }
+  });
 
   for (const { tool, mode } of realRegistry.apiModes()) {
     it(`${tool.slug} ${mode.id}`, async () => {

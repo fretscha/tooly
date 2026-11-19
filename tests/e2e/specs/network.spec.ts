@@ -26,6 +26,34 @@ test.describe('browser-side tools stay on this origin', () => {
   }
 });
 
+// The loop above only tests what the registry holds; this names the batch, so a tool that leaves the registry or whose
+// modes stop running in the browser fails here instead of silently dropping out of the network check.
+const TOOLS_2D = [
+  'date-time',
+  'cron',
+  'eta',
+  'stopwatch',
+  'units',
+  'base',
+  'roman',
+  'math',
+  'iban',
+  'email-normalize',
+  'phone',
+];
+
+test.describe('every Milestone 2D mode is in the network check', () => {
+  test('each of the eleven tools has browser modes, and a driver that runs the example', () => {
+    for (const slug of TOOLS_2D) {
+      const tool = registry.getTool(slug);
+      expect(tool, `${slug} is registered`).toBeDefined();
+      const modes = (tool?.modes ?? []).filter((mode) => mode.runsOn === 'browser');
+      expect(modes.length, `${slug} has modes that run in the browser`).toBe(tool?.modes.length);
+      expect(driverFor({ slug }), `driver for ${slug}`).toBeDefined();
+    }
+  });
+});
+
 test.describe('MAC vendor table', () => {
   test('a lookup loads the table from this origin and nothing else', async ({ page, site, requests }) => {
     const mode = registry.getTool('mac')?.modes.find((entry) => entry.id === 'lookup');

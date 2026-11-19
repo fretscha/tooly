@@ -23,30 +23,41 @@ pnpm build
 | Tool                         | Slug                | Modes                                                                                            | Runs                                  |
 | ---------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------- |
 | ASCII art text               | `ascii-art`         | draw (20 FIGlet fonts, printable ASCII)                                                          | browser                               |
+| Base converter               | `base`              | convert (integers in base 2 to 64)                                                               | browser                               |
 | BIP39 mnemonics              | `bip39`             | generate, from-entropy, to-entropy (ten word lists, 12 to 24 words)                              | browser                               |
 | Codec                        | `codec`             | encode, decode (Base64, Base64URL, URL, HTML entities, binary, Unicode escapes, NATO alphabet)   | browser                               |
+| Cron expression explainer    | `cron`              | explain (English description of a cron expression)                                               | browser                               |
+| Date and time converter      | `date-time`         | convert (Unix units, ISO 8601, RFC 7231, MongoDB ObjectId, Excel serial; UTC only)               | browser                               |
 | Diff                         | `diff`              | text, json                                                                                       | browser                               |
 | DNS lookup                   | `dns-lookup`        | lookup                                                                                           | server, only with `SERVER_TOOLS=true` |
+| Email normaliser             | `email-normalize`   | normalize (Gmail, Googlemail, Live, Outlook and Hotmail rules; one address per line)             | browser                               |
 | Encrypt and decrypt (AES)    | `encrypt`           | encrypt, decrypt (AES-256-GCM with a passphrase; decrypt also reads OpenSSL `Salted__`)          | browser                               |
+| ETA calculator               | `eta`               | calculate                                                                                        | browser                               |
 | File to Base64               | `file-base64`       | encode, decode                                                                                   | browser                               |
 | Format Studio                | `format`            | convert (JSON, YAML, TOML, XML; CSV as output), validate                                         | browser                               |
 | Hash and HMAC                | `hash`              | digest, hmac (MD5, SHA-1, SHA-2, SHA-3, RIPEMD-160)                                              | browser                               |
+| IBAN validator               | `iban`              | validate (country, bank, branch and account number)                                              | browser                               |
 | ID generator                 | `id`                | generate (UUID v1/v4/v5/v6/v7, ULID, nanoid), inspect                                            | browser                               |
 | IP addresses                 | `ip`                | subnet, range, convert (IPv4), ula (IPv6 unique local prefix)                                    | browser                               |
 | JWT                          | `jwt`               | decode, verify, sign                                                                             | browser                               |
 | List converter               | `lines`             | convert (one item per line to a separated list: trim, de-duplicate, sort, prefixes and suffixes) | browser                               |
 | Lorem ipsum generator        | `lorem`             | generate                                                                                         | browser                               |
 | MAC addresses                | `mac`               | generate, lookup (vendor from the IEEE registries)                                               | browser                               |
+| Math evaluator               | `math`              | evaluate (scalar expressions: numbers, units, complex numbers; allowlisted functions)            | browser                               |
 | One-time passwords           | `otp`               | generate, verify, new-secret (TOTP, RFC 6238)                                                    | browser                               |
 | Password hashing (bcrypt)    | `password-hash`     | hash, verify                                                                                     | browser                               |
 | Password strength            | `password-strength` | analyse                                                                                          | browser                               |
+| Phone number parser          | `phone`             | parse (validity, country, type, international, national, E.164 and RFC 3966 forms)               | browser                               |
 | Random port                  | `random-port`       | generate                                                                                         | browser                               |
 | Regex tester and cheat sheet | `regex`             | test, cheat-sheet (JavaScript flavour)                                                           | browser                               |
+| Roman numerals               | `roman`             | to-roman, from-roman (1 to 3999)                                                                 | browser                               |
 | RSA key pair generator       | `key-pair`          | generate (RSA 2048, 3072, 4096; PEM)                                                             | browser                               |
 | SQL formatter                | `sql-format`        | format                                                                                           | browser                               |
+| Stopwatch                    | `stopwatch`         | run (start, stop, lap, reset)                                                                    | browser only, no API                  |
 | Text statistics              | `text-stats`        | count                                                                                            | browser                               |
 | Text transform               | `text-transform`    | case, slug, numeronym, obfuscate                                                                 | browser                               |
 | Token generator              | `token`             | generate                                                                                         | browser                               |
+| Units                        | `units`             | temperature (eight scales), percentage                                                           | browser                               |
 
 The URLs of the old it-tools slugs that these tools replace (`json-prettify`, `text-diff`, `sql-prettify`, ...) redirect
 to the right tool and mode. Tools that are still to come are listed in `PENDING_LEGACY_SLUGS`
@@ -92,6 +103,33 @@ to the right tool and mode. Tools that are still to come are listed in `PENDING_
 | `/ascii-text-drawer`     | `/ascii-art`, draw           |
 | `/regex-tester`          | `/regex`, test               |
 | `/regex-memo`            | `/regex`, cheat-sheet        |
+
+### Old URLs of the time tools
+
+| Old URL              | Opens                 |
+| -------------------- | --------------------- |
+| `/date-converter`    | `/date-time`, convert |
+| `/crontab-generator` | `/cron`, explain      |
+| `/eta-calculator`    | `/eta`, calculate     |
+| `/chronometer`       | `/stopwatch`, run     |
+
+### Old URLs of the numbers tools
+
+| Old URL                    | Opens                 |
+| -------------------------- | --------------------- |
+| `/temperature-converter`   | `/units`, temperature |
+| `/percentage-calculator`   | `/units`, percentage  |
+| `/base-converter`          | `/base`, convert      |
+| `/roman-numeral-converter` | `/roman`, to-roman    |
+| `/math-evaluator`          | `/math`, evaluate     |
+
+### Old URLs of the validate tools
+
+| Old URL                       | Opens                         |
+| ----------------------------- | ----------------------------- |
+| `/iban-validator-and-parser`  | `/iban`, validate             |
+| `/email-normalizer`           | `/email-normalize`, normalize |
+| `/phone-parser-and-formatter` | `/phone`, parse               |
 
 ### Browser support
 
@@ -229,6 +267,10 @@ host they report `webcrypto-unavailable`.
   zero; fractions are allowed. The duration is rounded up to a whole millisecond and written in English (`2d 3h 4m 5s`).
   An end after the year 9999 is refused with `out-of-range` on `total`. The start is read as UTC unless it has an
   offset, takes at most 64 characters, and is the current time when empty.
+- **Stopwatch:** runs on the page only and has no HTTP API route or CLI command (`tooly stopwatch run` refuses with
+  `browser-only`, and the CLI marks the mode "web app only" wherever it lists it). It reads the browser's monotonic
+  clock, so a change of the system time does not move a lap. Nothing is stored or put in the URL: a reload or leaving
+  the page starts again from zero. At most 1,000 laps; the Lap button is off after that. Times show whole milliseconds.
 - **Units:** a temperature is at most 1e12 in either direction, a percentage number at most 1e15. Every result is rounded
   to six decimals, a half away from zero, and calculated on the decimals as typed, not on binary floats. A temperature
   below absolute zero is refused with `below-absolute-zero`, a `ratio` with a second number of zero and a `change` with
@@ -337,6 +379,20 @@ More packages (CLI, server, web app) are added as the project grows.
 - The numbering data of the phone number parser (countries, number types, formats) comes with `libphonenumber-js`
   (MIT) and derives from Google's libphonenumber, which is under the Apache License 2.0. The Apache text, from the
   package's own `LICENSE.Apache`, is a section of the server's `THIRD_PARTY_LICENSES.txt`.
+
+- Licence entries of this milestone's libraries, each in the server's `THIRD_PARTY_LICENSES.txt`:
+  - `javascript-natural-sort` 0.7.1 and `seedrandom` 3.0.5 (both dependencies of mathjs) and `email-normalizer` 1.0.0
+    declare MIT in their `package.json` but ship no licence file. Each has a fallback entry in
+    `apps/server/src/build/licenseFallbacks.ts` that supplies the MIT text with the copyright line from the package's
+    author field (for `seedrandom`, from its README and source, which state it).
+  - `ibantools` 4.5.4 declares `MIT or MPL-2.0`, which is not an SPDX expression, and its `LICENSE` file is the single
+    line "MIT OR MPL-2.0". The owner approved taking it under MIT: an exception in `scripts/license-exceptions.json`
+    and one exact election in the server's notice build (`apps/server/src/build/licenseElections.ts`, for this package,
+    this version and this declared string only), which carries the text of the package's `LICENSE.MIT`.
+  - mathjs is Apache-2.0: its `NOTICE` file is carried in the notice with its licence text, as section 4(d) requires.
+  - `email-normalizer` declares the TypeScript compiler as a dependency and never imports it. It is installed (about
+    23 MB) but is in no bundle: the web build check and the server's built test fail when a diagnostic of the
+    compiler's parser is found in any chunk or in the server bundle.
 
 ## Licence
 

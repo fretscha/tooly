@@ -3,7 +3,7 @@ import type { Deps, ModeDef, Registry, ToolDef } from '@tooly/tools';
 import { parseArgs } from 'node:util';
 import pkg from '../package.json' with { type: 'json' };
 import { UsageError, describeFields, parseModeArgs } from './args.ts';
-import { listJson, listText, modeHelp, toolHelp, usageText } from './help.ts';
+import { listJson, listText, modeHelp, webOnlyNote, toolHelp, usageText } from './help.ts';
 import { buildInput, validate } from './input.ts';
 import { MAX_INPUT_BYTES, type CliIo } from './io.ts';
 import { emit, toJson } from './output.ts';
@@ -55,7 +55,10 @@ function resolveTarget(argv: string[], { registry, io }: CliContext): Target | n
     const second = argv[1];
     if (second === undefined || isHelp(second)) {
       if (second === undefined) {
-        throw new UsageError('missing-mode', `"${tool.slug}" needs a mode: ${tool.modes.map((m) => m.id).join(', ')}`);
+        throw new UsageError(
+          'missing-mode',
+          `"${tool.slug}" needs a mode: ${tool.modes.map((m) => `${m.id}${webOnlyNote(m)}`).join(', ')}`,
+        );
       }
       io.stdout(`${toolHelp(tool)}\n`);
       return EXIT_OK;
@@ -64,7 +67,7 @@ function resolveTarget(argv: string[], { registry, io }: CliContext): Target | n
     if (!found) {
       throw new UsageError(
         'unknown-mode',
-        `"${tool.slug}" has no mode "${second}"; modes: ${tool.modes.map((m) => m.id).join(', ')}`,
+        `"${tool.slug}" has no mode "${second}"; modes: ${tool.modes.map((m) => `${m.id}${webOnlyNote(m)}`).join(', ')}`,
       );
     }
     return { tool, mode: found.mode, aliasParams: {}, rest: argv.slice(2) };

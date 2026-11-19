@@ -83,12 +83,54 @@ const GERMAN_ALIASES_2C = TOOLS_2C.flatMap((slug) =>
   })),
 );
 
+// Every old slug of Milestone 2D (the units tool has two); none has a parameter.
+const TOOLS_2D = [
+  'date-time',
+  'cron',
+  'eta',
+  'stopwatch',
+  'units',
+  'base',
+  'roman',
+  'math',
+  'iban',
+  'email-normalize',
+  'phone',
+];
+const GERMAN_ALIASES_2D = TOOLS_2D.flatMap((slug) =>
+  (registry.getTool(slug)?.aliases ?? []).map((entry) => ({
+    alias: entry.slug,
+    tool: slug,
+    mode: entry.mode,
+    controls: [],
+  })),
+);
+
 test.describe('German legacy alias URLs', () => {
   test('the Milestone 2C tools bring seventeen old slugs', () => {
     expect(GERMAN_ALIASES_2C).toHaveLength(17);
   });
 
-  for (const { alias, tool, mode, controls } of [...GERMAN_ALIASES, ...GERMAN_ALIASES_2C]) {
+  test('the Milestone 2D tools bring twelve old slugs', () => {
+    expect(GERMAN_ALIASES_2D.map((entry) => entry.alias).sort()).toEqual(
+      [
+        'base-converter',
+        'chronometer',
+        'crontab-generator',
+        'date-converter',
+        'email-normalizer',
+        'eta-calculator',
+        'iban-validator-and-parser',
+        'math-evaluator',
+        'percentage-calculator',
+        'phone-parser-and-formatter',
+        'roman-numeral-converter',
+        'temperature-converter',
+      ].sort(),
+    );
+  });
+
+  for (const { alias, tool, mode, controls } of [...GERMAN_ALIASES, ...GERMAN_ALIASES_2C, ...GERMAN_ALIASES_2D]) {
     test(`/de/${alias} lands on the German ${tool} page in ${mode} mode`, async ({ page, site, request }) => {
       // Static hosts have unprefixed alias pages only (legacy URLs never had a locale prefix); the server redirects
       // /de/<alias> itself, so the German alias URLs exist on the server hosts only.
