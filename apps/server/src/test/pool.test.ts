@@ -366,12 +366,21 @@ describe('math on the real registry', () => {
     await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
   }, 30_000);
 
-  // Every value is a scalar, so no expression holds much memory. The highest peak measured (see the task report) was
-  // about 12 MB, for a binomial coefficient that multiplies 50 million factors.
+  // The costliest accepted expression measured within the time limit (see the task report): a recursion 4,000 deep
+  // that hands two new units of the maximum 32 factors to each call, about 94 MB of used heap at its peak (6,000 deep overflows the pool thread's stack under vitest).
   it('answers the costliest accepted expression with its result and keeps answering', async () => {
-    const result = await evaluate('combinations(1e8, 5e7)', AbortSignal.timeout(20_000));
+    const expression = `x=cm;${'x=x*x;'.repeat(5)}f(n,u,v)=n>0?f(n-1,u*1,v*1):1;f(4000,x,x)`;
+    const result = await evaluate(expression, AbortSignal.timeout(20_000));
     // A worker killed by its heap limit would surface as a plain Error here, not as a result.
-    expect(result).toEqual({ result: 'NaN' });
+    expect(result).toEqual({ result: '[1]' });
+    await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
+  }, 30_000);
+
+  it('refuses a unit squared past the factor cap as a ToolError and keeps answering', async () => {
+    // Without the cap this filled the 256 MB heap: mathjs never merges the factors of a unit product.
+    const error = await evaluate('f(n, u) = n > 0 ? f(n - 1, u * u) : 1; f(21, cm)', AbortSignal.timeout(20_000));
+    expect(error).toBeInstanceOf(ToolError);
+    expect(error).toMatchObject({ code: 'too-large', field: 'expression' });
     await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
   }, 30_000);
 

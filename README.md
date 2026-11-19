@@ -252,9 +252,9 @@ host they report `webcrypto-unavailable`.
     symbolic algebra.
   - **Unit spellings:** `min` and `sec` are function names, so write minutes as `minute` and seconds as `s` or
     `second`.
-  - **Results:** shown with fourteen significant digits (plain digits up to 10^15). A result of more than 10,000
-    characters, or an evaluation that makes more than 10 million function calls (a runaway recursion), is refused
-    with `too-large`.
+  - **Results:** shown with fourteen significant digits (plain digits up to 10^15). Refused with `too-large`: a unit
+    of more than 32 factors (`cm * cm` keeps two factors, so repeated products grow), a result of more than 10,000
+    characters, and an evaluation that makes more than 10 million function calls (a runaway recursion).
   - **Other errors:** every other error, including undefined names and too deep a recursion (whose depth depends on
     the engine), is `invalid-expression`, with a fixed message that does not quote the expression.
   - **Time:** an expression that runs long, such as a recursion of slow primality tests, is stopped after 5 seconds in

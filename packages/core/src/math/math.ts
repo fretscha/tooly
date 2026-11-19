@@ -5,13 +5,14 @@ import { MAX_TEXT_LENGTH, countCall, guard, refuse, withBudget, type RefusalCode
 const MESSAGES: Record<'invalid-expression' | RefusalCode, string> = {
   'invalid-expression': 'The expression is not valid or cannot be evaluated.',
   'function-disabled': 'The expression uses a function, a name or a syntax that is not available here.',
-  'too-large': 'The calculation is too large: at most 10,000 characters of result and a fixed number of steps.',
+  'too-large':
+    'The calculation is too large: units of at most 32 factors, at most 10,000 characters of result and a fixed number of steps.',
 };
 
 /**
  * The only functions an expression may call, operators included (`a + b` calls `add`). The tool is scalar-only: every
- * value is a double, a complex number, a unit or a boolean, so every value takes constant memory and nothing needs a
- * size estimate. Each function here was read in the mathjs 15.2.0 source and takes and returns scalars only (a
+ * value is a double, a complex number, a unit or a boolean. Numbers, complex numbers and booleans are constant-size;
+ * a unit is bounded by MAX_UNIT_FACTORS. Each function here was read in the mathjs 15.2.0 source and takes and returns scalars only (a
  * variadic one such as `max(1, 2, 3)` collects its arguments, whose number the 1,000-character input bounds),
  * allocates nothing sized by an argument's magnitude, and keeps no state between calls. Some loop as long as an
  * argument says (`isPrime`, `combinations`, `permutations`): that costs time only, which the 5 s limit covers in the
@@ -168,6 +169,22 @@ let instance: Promise<Instance> | undefined;
 const isScalar = (math: MathJsInstance, value: unknown): boolean =>
   typeof value === 'number' || typeof value === 'boolean' || math.isComplex(value) || math.isUnit(value);
 
+/**
+ * Factors a unit may have. mathjs appends both operands' factors when it multiplies or divides units and never merges
+ * them (`cm * cm` keeps two `cm` entries), so `x = x * x` doubles a unit's size each time: 26 squarings fill a 256 MB
+ * heap. Every other unit operation keeps or replaces the factor list (`^` scales the powers, `to` takes the target's
+ * list, formatting simplifies to the base dimensions), and a unit's value is a number or a complex number. Honest
+ * units need a handful of factors (`kg m^2 / (s^3 A)` has four, `2 kg * 9.81 m/s^2 to N` three before `to`); 32
+ * leaves room for long chains of them. Each result is checked, so the largest unit ever built is one product of two
+ * capped units, 64 factors, and the largest one formatted has 32 (a few thousand characters at most).
+ */
+const MAX_UNIT_FACTORS = 32;
+
+/** Refuses a unit above the factor cap. */
+function capUnit(math: MathJsInstance, value: unknown): void {
+  if (math.isUnit(value) && value.units.length > MAX_UNIT_FACTORS) refuse('too-large');
+}
+
 /** A function the user defined in the expression; mathjs gives it its signature as `syntax`. */
 const isUserFunction = (value: unknown): boolean =>
   typeof value === 'function' && typeof (value as { syntax?: unknown }).syntax === 'string';
@@ -185,19 +202,28 @@ class OutsideAllowedKinds extends Error {
  */
 export function assertScalarResult(math: MathJsInstance, value: unknown): void {
   const entries = math.isResultSet(value) ? value.entries : [value];
-  for (const entry of entries) if (!isScalar(math, entry) && !isUserFunction(entry)) throw new OutsideAllowedKinds();
+  for (const entry of entries) {
+    if (!isScalar(math, entry) && !isUserFunction(entry)) throw new OutsideAllowedKinds();
+    capUnit(math, entry);
+  }
 }
 
-/** Wraps one implementation of an allowed function: counts the call, refuses callbacks, checks the result's kind. */
+/**
+ * Wraps one implementation of an allowed function: counts the call, refuses callbacks (also among the arguments a
+ * variadic signature collects into one array), and checks the result's kind and size.
+ */
 function guarded(math: MathJsInstance, fn: AnyFunction): AnyFunction {
+  const isFunction = (arg: unknown): boolean =>
+    typeof arg === 'function' || (Array.isArray(arg) && arg.some((item) => typeof item === 'function'));
   return function (this: unknown, ...args: unknown[]) {
     guard(() => {
       countCall();
-      if (args.some((arg) => typeof arg === 'function')) refuse('function-disabled');
+      if (args.some(isFunction)) refuse('function-disabled');
     });
     const result = fn.apply(this, args);
     guard(() => {
       if (!isScalar(math, result)) throw new OutsideAllowedKinds();
+      capUnit(math, result);
     });
     return result;
   };

@@ -1,12 +1,12 @@
 // The evaluation state of the math evaluator: refusals, the call budget, and the line between faults of the
-// expression and bugs of the evaluator. Every value an allowed expression can make is a scalar of constant size
-// (math.ts), so nothing here estimates sizes.
+// expression and bugs of the evaluator. The sizes of values are bounded in math.ts (scalars only, units capped).
 
 /** Longest result text. Several statements, each a long unit, can still write more. */
 export const MAX_TEXT_LENGTH = 10_000;
 /**
- * Calls of allowed functions (operators included) one evaluation may make. Each call takes constant memory, so this
- * only turns runaway recursion (`f(n) = f(n-1) + f(n-1)`) into a quick, deterministic refusal on every surface.
+ * Calls of allowed functions (operators included) one evaluation may make. Each call's result is a capped scalar, so
+ * this bounds the garbage an evaluation makes, and turns runaway recursion (`f(n) = f(n-1) + f(n-1)`) into a quick,
+ * deterministic refusal on every surface.
  */
 const MAX_CALLS = 10_000_000;
 

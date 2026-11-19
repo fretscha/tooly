@@ -278,7 +278,10 @@ to closures, never with `eval` or `new Function` (the built chunk contains neith
 - **Scalar-only, by construction.** Two earlier designs tried to compute how much memory each mathjs function would
   allocate from its arguments, and reviews found expressions under 50 characters that escaped the estimates and
   killed a worker or the whole process. The tool therefore accepts only expressions whose every value is a double, a
-  complex number, a unit or a boolean. Each such value takes constant memory, so no size needs estimating.
+  complex number, a unit or a boolean. Numbers, complex numbers and booleans take constant memory. A unit does not:
+  mathjs appends both operands' factors when it multiplies or divides units, so `x = x * x` doubles it. Every result
+  is therefore checked, and a unit of more than 32 factors is refused with `too-large`. That bounds the largest unit
+  ever built at 64 factors, and the largest one written out at 32.
 - **An allowlist, checked before anything runs.** The expression is parsed by mathjs. Then every node of the tree is
   checked against lists in `packages/core/src/math/math.ts` before the tree is compiled.
   - **Node types:** the allowed ones are named one by one: constants, symbols, operators and comparisons,
@@ -292,8 +295,9 @@ to closures, never with `eval` or `new Function` (the built chunk contains neith
     a constant whose value is a number, a boolean, a complex number or a unit.
 
   Each function on the list was read in the mathjs source. It takes and returns scalars only, allocates nothing sized
-  by an argument's magnitude, and keeps no state between calls. Every allowed function also refuses a function as an
-  argument. A user may name a variable or a function after an allowed name: this only shadows it in the evaluation's
+  by an argument's magnitude, and keeps no state between calls (units aside, which the factor cap bounds). Every
+  allowed function also refuses a function as an argument, including one that a variadic function such as `sum`
+  collects among its arguments. A user may name a variable or a function after an allowed name: this only shadows it in the evaluation's
   own scope, and the definition is itself checked.
 - **The second line.** Each call of an allowed function is counted, at most 10 million per evaluation. That turns a
   runaway recursion into a quick `too-large` on every surface. Each result is checked to be a scalar, and the final

@@ -139,6 +139,34 @@ describe('evaluateMath', () => {
   });
 
   test.each([
+    'g(x) = x; sum(g)',
+    'g(x) = x; prod(g)',
+    'g(x) = x; max(g)',
+    'g(x) = x; sum(1, g)',
+    'g(x) = x; clone(g)',
+    'g(x) = x; h = sum(g); 1',
+  ])('%j passes a function to an allowed function and is refused as disabled', async (expression) => {
+    await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('function-disabled'));
+  });
+
+  // mathjs appends the factors of both operands when it multiplies or divides units, without merging them, so each
+  // doubling doubles the unit's size. Every form of multiplication goes through the same cap.
+  test.each([
+    ['a unit squared again and again in a recursion', 'f(n, u) = n > 0 ? f(n - 1, u * u) : 1; f(20, cm)'],
+    ['two units squared again and again', 'f(n, u) = n > 0 ? f(n - 1, u * u) : 1; f(19, cm inch)'],
+    ['a unit divided by itself again and again', 'f(n, u) = n > 0 ? f(n - 1, u / u) : 1; f(21, cm)'],
+    ['a unit cubed again and again', 'f(n, u) = n > 0 ? f(n - 1, u * u * u) : 1; f(13, cm)'],
+    ['a grown unit as the result', 'f(n, u) = n > 0 ? f(n - 1, u * u) : u; f(19, cm)'],
+    ['a unit squared in statements, without a user function', `x = cm; ${'x = x * x; '.repeat(26)}1`],
+    ['six squarings: 64 factors', `x = cm; ${'x = x * x; '.repeat(6)}1`],
+    ['element-wise squaring', `x = cm; ${'x = x .* x; '.repeat(6)}1`],
+    ['implicit multiplication', `x = cm; ${'x = x x; '.repeat(6)}1`],
+    ['a product of 40 units', `prod(${Array.from({ length: 40 }, () => 'cm').join(', ')})`],
+  ])('%s is too large', async (_name, expression) => {
+    await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('too-large'));
+  });
+
+  test.each([
     // A unit with many factors, named again and again: each mention is written out in the result.
     ['a long result text', `x = pi cm inch ft yd mi\n${'x\n'.repeat(480)}`],
     // Each call is cheap, but the evaluation may make at most a fixed number of calls.
@@ -167,6 +195,9 @@ describe('evaluateMath', () => {
     ['a primality test', 'isPrime(97)', 'true'],
     ['several results with fourteen digits each', 'a = 4; a / 3', '[1.3333333333333]'],
     ['a user function as a result, by its signature', 'f(x) = x^2; f', '[f(x)]'],
+    ['a force from mass and acceleration', '2 kg * 9.81 m/s^2 to N', '19.62 N'],
+    ['a compound unit, simplified by mathjs', '1 kg m^2 / (s^3 A)', '1 V'],
+    ['a unit of 32 factors, the cap', `x = cm; ${'x = x * x; '.repeat(5)}1`, '[1]'],
   ])('%s is accepted', async (_name, expression, result) => {
     expect(await evaluateMath(expression)).toBe(result);
   });
