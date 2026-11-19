@@ -366,28 +366,17 @@ describe('math on the real registry', () => {
     await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
   }, 30_000);
 
-  // The highest peaks measured (see the task report): copies of a 100 x 100 complex matrix kept in variables, as many
-  // as the evaluation budget allows (about 71 MB), and one copy more, which the budget refuses.
-  const kept = (head: string, copies: number): string =>
-    `${head}${Array.from({ length: copies }, (_, k) => `v${String(k)}=A+0;`).join('')}size(A)`;
-
+  // Every value is a scalar, so no expression holds much memory. The highest peak measured (see the task report) was
+  // about 12 MB, for a binomial coefficient that multiplies 50 million factors.
   it('answers the costliest accepted expression with its result and keeps answering', async () => {
-    const result = await evaluate(kept('A=ones(100,100)*i;', 82), AbortSignal.timeout(20_000));
+    const result = await evaluate('combinations(1e8, 5e7)', AbortSignal.timeout(20_000));
     // A worker killed by its heap limit would surface as a plain Error here, not as a result.
-    expect(result).toEqual({ result: '[[100, 100]]' });
+    expect(result).toEqual({ result: 'NaN' });
     await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
   }, 30_000);
 
-  it('refuses the same shape one copy further as a ToolError and keeps answering', async () => {
-    const error = await evaluate(kept('A=ones(100,100)*i;', 83), AbortSignal.timeout(20_000));
-    expect(error).toBeInstanceOf(ToolError);
-    expect(error).toMatchObject({ code: 'too-large', field: 'expression' });
-    await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
-  }, 30_000);
-
-  it('refuses a matrix named in hundreds of statements before writing the result, and keeps answering', async () => {
-    // 490 mentions of 10,000 thirds would be some 90 million characters of text; the old code died writing them.
-    const error = await evaluate(`S=ones(1,10000)/3\n${'S\n'.repeat(490)}`, AbortSignal.timeout(20_000));
+  it('refuses a recursion past the call budget as a ToolError and keeps answering', async () => {
+    const error = await evaluate('f(n) = n > 0 ? f(n - 1) + f(n - 1) : 1; f(40)', AbortSignal.timeout(20_000));
     expect(error).toBeInstanceOf(ToolError);
     expect(error).toMatchObject({ code: 'too-large', field: 'expression' });
     await expect(validate()).resolves.toEqual({ valid: true, errors: [] });

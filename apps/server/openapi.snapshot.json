@@ -92,7 +92,7 @@
     },
     {
       "name": "Math evaluator",
-      "description": "Evaluate a math expression: arithmetic, functions, units, matrices and variables."
+      "description": "Evaluate a math expression with numbers, units and complex numbers: arithmetic, functions and variables."
     },
     {
       "name": "One-time passwords",
@@ -6126,7 +6126,7 @@
       "post": {
         "operationId": "math_evaluate",
         "summary": "Evaluate",
-        "description": "Evaluate a math expression: arithmetic, functions, units, matrices and variables.",
+        "description": "Evaluate a math expression with numbers, units and complex numbers: arithmetic, functions and variables.",
         "tags": [
           "Math evaluator"
         ],

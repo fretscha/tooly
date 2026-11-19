@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
-import { guard, refuse, withBudget } from './bounds.ts';
+import { countCall, guard, refuse, withBudget } from './bounds.ts';
 
 describe('withBudget', () => {
-  test('reports an error of the guard code as internal, not as a fault of the expression', () => {
+  test('reports an error of the evaluator code as internal, not as a fault of the expression', () => {
     const bug = new TypeError('guard bug');
     const outcome = withBudget(() => {
       try {
@@ -42,5 +42,14 @@ describe('withBudget', () => {
         }),
       ),
     ).toEqual({ kind: 'failed' });
+  });
+
+  test('refuses the call after the last one the budget allows, and starts each evaluation afresh', () => {
+    const calls = (n: number) => () => {
+      for (let i = 0; i < n; i++) countCall();
+      return n;
+    };
+    expect(withBudget(calls(10_000_000))).toEqual({ kind: 'value', value: 10_000_000 });
+    expect(withBudget(calls(10_000_001))).toMatchObject({ kind: 'refused', refusal: { code: 'too-large' } });
   });
 });

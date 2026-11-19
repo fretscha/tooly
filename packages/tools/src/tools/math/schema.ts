@@ -7,7 +7,7 @@ export const evaluateModeSpec = defineModeSpec({
   input: v.object({ expression: v.pipe(v.string(), v.minLength(1), v.maxLength(1_000)) }),
   output: v.object({ result: v.string() }),
   runsOn: 'browser',
-  // An expression can run for a long time or build large values until its limits stop it.
+  // An expression can run for a long time (the 5 s limit stops it); every value it makes is a scalar.
   heavy: true,
   urlFields: ['expression'],
   ui: { run: 'live' },
@@ -17,9 +17,10 @@ export const evaluateModeSpec = defineModeSpec({
 export const mathSpec = defineToolSpec({
   slug: 'math',
   name: 'Math evaluator',
-  description: 'Evaluate a math expression: arithmetic, functions, units, matrices and variables.',
+  description:
+    'Evaluate a math expression with numbers, units and complex numbers: arithmetic, functions and variables.',
   category: 'numbers',
-  keywords: ['math', 'calculator', 'expression', 'evaluate', 'formula', 'mathjs', 'units', 'matrix'],
+  keywords: ['math', 'calculator', 'expression', 'evaluate', 'formula', 'mathjs', 'units'],
   aliases: [{ slug: 'math-evaluator', mode: 'evaluate' }],
   modes: [evaluateModeSpec],
 });

@@ -240,22 +240,26 @@ host they report `webcrypto-unavailable`.
   base 36 or less only.
 - **Roman numerals:** 1 to 3999 only, in the standard spelling (`MCMXCIV`); the reader takes either case and refuses any
   other spelling of a value (`IIII`, `IM`) with `invalid-roman`. The numeral takes at most 15 characters.
-- **Math evaluator:** a part of the expression language of mathjs 15, at most 1,000 characters, evaluated with a fresh
-  scope each time (variables and functions do not carry over). Every expression is checked against an allowlist
-  before it runs, and anything else is refused with `function-disabled`. Accepted: numbers and booleans, units
-  (`5 cm to inch`), complex numbers, matrices and ranges, operators, variables, user functions such as
-  `f(x) = x^2`, conditionals, reads such as `A[2, 3]`, and a fixed list of about 160 functions. The list covers
-  arithmetic, trigonometry, statistics, matrices, comparisons and number tests (`ALLOWED_FUNCTIONS` in
-  `packages/core/src/math/math.ts`). Refused: text, objects, property access and method calls, assignment into a
-  matrix (`A[1] = 2`), arbitrary precision (`bignumber`, `bigint`, `fraction`), randomness, functions that take a
-  function, formatting, the parser and symbolic algebra, set functions, and functions whose result is an object.
-  Results are shown with fourteen significant digits (plain digits up to 10^15). Refused with `too-large`: a matrix
-  or range of more than 10,000 elements (checked from the arguments before mathjs builds it), a result of more than
-  10,000 characters (counted before it is written), and an evaluation that produces more than a fixed budget of
-  values in total. Every other error, including undefined names and too deep a recursion (whose depth depends on
-  the engine), is `invalid-expression`, with a fixed message that does not quote the expression. An expression that
-  runs long, such as a recursion of slow primality tests, is stopped after 5 seconds in the browser and through the
-  API. The CLI has no time limit: such an expression runs until it ends or is interrupted (Ctrl-C).
+- **Math evaluator:** scalar expressions only, in a part of the expression language of mathjs 15, at most 1,000
+  characters, evaluated with a fresh scope each time (variables and functions do not carry over). Every expression is
+  checked against an allowlist before it runs, and anything else is refused with `function-disabled`.
+  - **Accepted:** numbers, booleans, complex numbers and units (`5 cm to inch`); operators, variables, user functions
+    such as `f(x) = x^2`, and conditionals; a fixed list of 112 functions (arithmetic, trigonometry, comparison,
+    statistics over their arguments such as `max(1, 5, 3)`, special functions and number tests;
+    `ALLOWED_FUNCTIONS` in `packages/core/src/math/math.ts`).
+  - **Refused:** matrices, arrays, ranges and index reads (`[1, 2]`, `1:3`, `A[1]`); text; objects; property access
+    and method calls; arbitrary precision (`bignumber`, `bigint`, `fraction`); randomness; formatting; the parser and
+    symbolic algebra.
+  - **Unit spellings:** `min` and `sec` are function names, so write minutes as `minute` and seconds as `s` or
+    `second`.
+  - **Results:** shown with fourteen significant digits (plain digits up to 10^15). A result of more than 10,000
+    characters, or an evaluation that makes more than 10 million function calls (a runaway recursion), is refused
+    with `too-large`.
+  - **Other errors:** every other error, including undefined names and too deep a recursion (whose depth depends on
+    the engine), is `invalid-expression`, with a fixed message that does not quote the expression.
+  - **Time:** an expression that runs long, such as a recursion of slow primality tests, is stopped after 5 seconds in
+    the browser and through the API. The CLI has no time limit: such an expression runs until it ends or is
+    interrupted (Ctrl-C).
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

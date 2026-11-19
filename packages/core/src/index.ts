@@ -80,4 +80,4 @@ export { TEMPERATURE_SCALES, convertTemperature, type TemperatureScale } from '.
 export { percentage } from './units/percentage.ts';
 export { convertBase } from './base/base.ts';
 export { fromRoman, toRoman } from './roman/roman.ts';
-export { MAX_MATH_ELEMENTS, evaluateMath } from './math/math.ts';
+export { evaluateMath } from './math/math.ts';
