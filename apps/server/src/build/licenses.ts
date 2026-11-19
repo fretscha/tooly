@@ -1,5 +1,7 @@
 // Build-time only (imported by tsdown.config.ts, never bundled). Erasable TypeScript, Node built-ins only.
 
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { type LicenseElection } from './licenseElections.ts';
 import { LICENSE_FALLBACKS, MIT_TEXT, type LicenseFallback } from './licenseFallbacks.ts';
 import { isAllowedLicense } from './licensePolicy.ts';
@@ -119,4 +121,21 @@ export function renderLicenseFile(
   }
   for (const extra of extras) sections.push(`${RULE}\n${extra.title}\n${RULE}\n\n${extra.text.trim()}`);
   return `Third-party software contained in this image.\n\n${sections.join('\n\n')}\n`;
+}
+
+/**
+ * libphonenumber-js is MIT, but its numbering metadata is derived from Google's libphonenumber (Apache-2.0), and the
+ * metadata is redistributed in the web build and the server bundle: the Apache text (section 4(a)) is given with it.
+ * The package ships that text as LICENSE.Apache and no NOTICE file, so nothing else is added; the build fails when
+ * the file is missing or empty rather than ship the data without its licence.
+ */
+export function libphonenumberMetadataSection(packageDir: string): ExtraSection {
+  const { version } = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8')) as { version: string };
+  const file = join(packageDir, 'LICENSE.Apache');
+  const text = existsSync(file) ? readFileSync(file, 'utf8').trim() : '';
+  if (text === '') throw new Error(`libphonenumber-js ${version}: LICENSE.Apache is missing or empty.`);
+  return {
+    title: `libphonenumber-js (${version}) - numbering metadata derived from Google libphonenumber (Apache-2.0)`,
+    text: `The numbering metadata of libphonenumber-js derives from Google's libphonenumber and is distributed under the Apache License 2.0:\n\n${text}`,
+  };
 }

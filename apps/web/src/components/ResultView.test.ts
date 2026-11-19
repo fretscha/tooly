@@ -175,6 +175,12 @@ describe('ResultView copy buttons', () => {
       });
     });
 
+    it('renders markup in a string field that has no label as text', () => {
+      const { container } = showWithValues({ other: '<img src=x onerror=alert(1)>' });
+      expect(container.querySelector('img')).toBeNull();
+      expect(container.querySelector('dd span')?.textContent).toBe('<img src=x onerror=alert(1)>');
+    });
+
     it('renders markup in a raw value as text', () => {
       const { container } = showWithValues({ errors: ['<img src=x onerror=alert(1)>'] });
       expect(container.querySelector('img')).toBeNull();

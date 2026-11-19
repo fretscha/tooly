@@ -69,24 +69,28 @@ function readCountry(text: string): CountryCode | undefined {
 
 export function parsePhone(input: { number: string; defaultCountry: string }): PhoneResult {
   const defaultCountry = readCountry(input.defaultCountry);
-  let parsed;
   try {
-    parsed = parsePhoneNumberFromString(input.number, defaultCountry === undefined ? undefined : { defaultCountry });
+    const parsed = parsePhoneNumberFromString(
+      input.number,
+      defaultCountry === undefined ? undefined : { defaultCountry },
+    );
+    if (parsed === undefined) throw new ToolError('invalid-phone', INVALID_PHONE, { field: 'number' });
+    const type = parsed.getType();
+    return {
+      valid: parsed.isValid(),
+      possible: parsed.isPossible(),
+      country: parsed.country ?? '',
+      callingCode: parsed.countryCallingCode,
+      type: type === undefined ? '' : TYPE_NAMES[type],
+      international: parsed.formatInternational(),
+      national: parsed.formatNational(),
+      e164: parsed.number,
+      rfc3966: parsed.getURI(),
+    };
   } catch (cause) {
-    // No input is known to make the library throw; if one does, its text (which may quote the input) is not passed on.
+    if (cause instanceof ToolError) throw cause;
+    // No input is known to make the library throw; if one does, in the parse or in any read of the number, its text
+    // (which may quote the input) is not passed on.
     throw new ToolError('invalid-phone', INVALID_PHONE, { field: 'number', cause });
   }
-  if (parsed === undefined) throw new ToolError('invalid-phone', INVALID_PHONE, { field: 'number' });
-  const type = parsed.getType();
-  return {
-    valid: parsed.isValid(),
-    possible: parsed.isPossible(),
-    country: parsed.country ?? '',
-    callingCode: parsed.countryCallingCode,
-    type: type === undefined ? '' : TYPE_NAMES[type],
-    international: parsed.formatInternational(),
-    national: parsed.formatNational(),
-    e164: parsed.number,
-    rfc3966: parsed.getURI(),
-  };
 }

@@ -1,5 +1,15 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isAllowedLicense, renderLicenseFile, type BundledPackage } from '../build/licenses.ts';
+import {
+  isAllowedLicense,
+  libphonenumberMetadataSection,
+  renderLicenseFile,
+  type BundledPackage,
+} from '../build/licenses.ts';
 
 const pkg = (name: string, license: string | null, text: string | null = 'text'): BundledPackage => ({
   name,
@@ -283,5 +293,58 @@ describe('licence elections (a dual-licensed package taken under one of its lice
         file: 'LICENSE.MIT',
       }),
     ]);
+  });
+});
+
+describe('the numbering metadata section', () => {
+  const withPackage = (files: Record<string, string>, check: (dir: string) => void) => {
+    const dir = mkdtempSync(join(tmpdir(), 'tooly-phone-'));
+    try {
+      for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+      check(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const manifest = JSON.stringify({ name: 'libphonenumber-js', version: '9.9.9' });
+
+  it('names the installed version, says where the data comes from and carries the Apache text unchanged', () => {
+    withPackage(
+      { 'package.json': manifest, 'LICENSE.Apache': '\n  Apache License\n  Version 2.0, January 2004\n' },
+      (dir) => {
+        const section = libphonenumberMetadataSection(dir);
+        expect(section.title).toBe(
+          'libphonenumber-js (9.9.9) - numbering metadata derived from Google libphonenumber (Apache-2.0)',
+        );
+        expect(section.text).toMatch(/derives from Google's libphonenumber/);
+        expect(section.text).toContain('Apache License 2.0');
+        expect(section.text).toContain('Apache License\n  Version 2.0, January 2004');
+      },
+    );
+  });
+
+  it.each([
+    ['is missing', {}],
+    ['is empty', { 'LICENSE.Apache': '  \n' }],
+  ])('fails the build when LICENSE.Apache %s', (_name, files) => {
+    withPackage({ 'package.json': manifest, ...files }, (dir) => {
+      expect(() => libphonenumberMetadataSection(dir)).toThrow(/LICENSE\.Apache/);
+    });
+  });
+
+  it('reads the real installed package, whose licence is the Apache License 2.0', () => {
+    const core = createRequire(new URL('../../../../packages/core/package.json', import.meta.url));
+    const dir = dirname(core.resolve('libphonenumber-js/package.json'));
+    const section = libphonenumberMetadataSection(dir);
+    expect(section.text).toContain('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION');
+    expect(section.title).toMatch(/^libphonenumber-js \(\d+\.\d+\.\d+\) - /);
+  });
+
+  it('renders as a section of the notice', () => {
+    withPackage({ 'package.json': manifest, 'LICENSE.Apache': 'APACHE TEXT' }, (dir) => {
+      expect(renderLicenseFile([pkg('a', 'MIT')], [libphonenumberMetadataSection(dir)], [])).toContain(
+        'libphonenumber-js (9.9.9) - numbering metadata',
+      );
+    });
   });
 });

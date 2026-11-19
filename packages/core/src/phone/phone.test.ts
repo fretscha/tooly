@@ -96,6 +96,28 @@ describe('what a number gives', () => {
     expect(run('12', 'CH')).toMatchObject({ valid: false, possible: false, type: '', country: 'CH' });
   });
 
+  it('tells a number that is possible but not valid from one that is neither', () => {
+    // One digit short: the length fits some British number, no British numbering plan entry matches.
+    expect(run('+44 20 7946 095')).toMatchObject({
+      valid: false,
+      possible: true,
+      type: '',
+      country: '',
+      callingCode: '44',
+    });
+    expect(run('+44 20 7946 0958')).toMatchObject({ valid: true, possible: true, type: 'fixed-line' });
+    // One digit too many.
+    expect(run('+44 20 7946 09581')).toMatchObject({ valid: false, possible: false, type: '' });
+  });
+
+  it('drops an isub parameter of a tel: URI, and refuses a phone-context that is a domain', () => {
+    expect(run('tel:+41446681800;isub=x').rfc3966).toBe('tel:+41446681800');
+    expect(() => run('tel:044-668-18-00;phone-context=example.com', 'CH')).toThrow(
+      expect.objectContaining({ code: 'invalid-phone' }),
+    );
+    expect(run('tel:044-668-18-00', 'CH').e164).toBe('+41446681800');
+  });
+
   it('only ever names a type of the PHONE_TYPES list', () => {
     for (const number of [
       '+41 44 668 18 00',

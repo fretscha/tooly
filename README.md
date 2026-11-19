@@ -260,6 +260,8 @@ host they report `webcrypto-unavailable`.
   not valid is a result with `valid: false`, not an error; its type is empty when the library cannot tell, and its
   country is empty for a number that belongs to no single country (`+800`). The type is the library's code (`mobile`,
   `fixed-line-or-mobile`, ...) in the API and the command line, and a translated label on the page.
+  A `tel:` URI is read, with its `ext` parameter; `isub` is dropped, and a `phone-context` that is a domain is refused
+  with `invalid-phone`. A `phone-context` starting with `+` is read only when no default country is given.
 - **Math evaluator:** scalar expressions only, in a part of the expression language of mathjs 15, at most 1,000
   characters, evaluated with a fresh scope each time (variables and functions do not carry over). Every expression is
   checked against an allowlist before it runs, and anything else is refused with `function-disabled`.
@@ -332,6 +334,9 @@ More packages (CLI, server, web app) are added as the project grows.
 - The MAC address vendor table is an extract (prefix and organisation name) of the registries of the IEEE Registration
   Authority, taken from the `oui-data` package (BSD-2-Clause, by silverwind). Its licence is part of the server's
   `THIRD_PARTY_LICENSES.txt`.
+- The numbering data of the phone number parser (countries, number types, formats) comes with `libphonenumber-js`
+  (MIT) and derives from Google's libphonenumber, which is under the Apache License 2.0. The Apache text, from the
+  package's own `LICENSE.Apache`, is a section of the server's `THIRD_PARTY_LICENSES.txt`.
 
 ## Licence
 

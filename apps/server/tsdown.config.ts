@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { defineConfig } from 'tsdown';
 import { LICENSE_ELECTIONS } from './src/build/licenseElections.ts';
 import { LICENSE_FALLBACKS } from './src/build/licenseFallbacks.ts';
-import { renderLicenseFile } from './src/build/licenses.ts';
+import { libphonenumberMetadataSection, renderLicenseFile } from './src/build/licenses.ts';
 
 // piscina cannot be inlined: it starts its own bootstrap file (node_modules/piscina/dist/worker.js) in each thread,
 // and that bootstrap must share one module instance with the worker script for `workerData` to be populated.
@@ -19,6 +19,12 @@ const piscinaVersion = (JSON.parse(readFileSync('node_modules/piscina/package.js
 // lists only its JSON file, so the licence is read from beside it.
 const ouiDir = dirname(createRequire(new URL('../../packages/core/package.json', import.meta.url)).resolve('oui-data'));
 const ouiVersion = (JSON.parse(readFileSync(join(ouiDir, 'package.json'), 'utf8')) as { version: string }).version;
+
+// The phone tool's numbering metadata is bundled with libphonenumber-js, whose package licence is MIT; the Apache text
+// that the metadata falls under is a section of its own (`exports` lists package.json, so the directory is found there).
+const phoneDir = dirname(
+  createRequire(new URL('../../packages/core/package.json', import.meta.url)).resolve('libphonenumber-js/package.json'),
+);
 
 // For a licence election (licenseElections.ts): a file of the installed package, found from the core package that
 // depends on it. The package's own `exports` may hide its files, so the directory is found from its entry point.
@@ -85,6 +91,7 @@ export default defineConfig({
                   title: `oui-data (${ouiVersion}) - the IEEE registry extract behind the MAC address lookup`,
                   text: readFileSync(join(ouiDir, 'LICENSE'), 'utf8'),
                 },
+                libphonenumberMetadataSection(phoneDir),
                 {
                   title: 'Scalar API Reference (vendor/scalar/standalone.js)',
                   text: 'Shipped unmodified under vendor/scalar/. Its licence and notices are in vendor/scalar/LICENSE and vendor/scalar/THIRD_PARTY_NOTICES.md.',
