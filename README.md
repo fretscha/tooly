@@ -240,21 +240,22 @@ host they report `webcrypto-unavailable`.
   base 36 or less only.
 - **Roman numerals:** 1 to 3999 only, in the standard spelling (`MCMXCIV`); the reader takes either case and refuses any
   other spelling of a value (`IIII`, `IM`) with `invalid-roman`. The numeral takes at most 15 characters.
-- **Math evaluator:** the expression language of mathjs 15, at most 1,000 characters, evaluated with a fresh scope each
-  time (variables and functions do not carry over). Results are shown with fourteen significant digits (plain digits
-  up to 10^15). Disabled, with `function-disabled`: `import`, `createUnit`, `reviver`, `evaluate`, `parse`, `compile`,
-  `parser`, `chain`, `simplify`, `simplifyCore`, `simplifyConstant`, `rationalize`, `derivative`, `resolve`,
-  `symbolicEqual`, `leafCount` and `config`. Refused with `too-large`: a matrix, range or text of more than 10,000
-  elements (also an assignment or an index past that size, an outer product or broadcast, `kron`, `diag` and the like,
-  checked before anything is built), an integer of more than 10,000 digits (bigint, fraction or the exponent of a
-  BigNumber), a result of more than 10,000 characters, and an evaluation that produces more than a fixed budget of
-  values in total (about 80 MB, garbage included), which stops loops through `map` or recursion. Bernoulli numbers
-  are limited to n = 300 as fractions and n = 1,000 as BigNumbers. Every other error, including undefined names and
-  too deep a recursion (whose depth depends on the engine), is `invalid-expression`, with a fixed message that does not
-  quote the expression. An expression that still runs too long (`isPrime` of a 127-bit bigint, `eigs` or `schur` of a
-  100 x 100 matrix) is stopped after 5 seconds in the browser and through the API; the CLI has no time limit, so such an
-  expression runs until it ends or is interrupted (Ctrl-C). `random` and its relatives use mathjs's own generator, so
-  their results differ from call to call.
+- **Math evaluator:** a part of the expression language of mathjs 15, at most 1,000 characters, evaluated with a fresh
+  scope each time (variables and functions do not carry over). Every expression is checked against an allowlist
+  before it runs, and anything else is refused with `function-disabled`. Accepted: numbers and booleans, units
+  (`5 cm to inch`), complex numbers, matrices and ranges, operators, variables, user functions such as
+  `f(x) = x^2`, conditionals, reads such as `A[2, 3]`, and a fixed list of about 160 functions. The list covers
+  arithmetic, trigonometry, statistics, matrices, comparisons and number tests (`ALLOWED_FUNCTIONS` in
+  `packages/core/src/math/math.ts`). Refused: text, objects, property access and method calls, assignment into a
+  matrix (`A[1] = 2`), arbitrary precision (`bignumber`, `bigint`, `fraction`), randomness, functions that take a
+  function, formatting, the parser and symbolic algebra, set functions, and functions whose result is an object.
+  Results are shown with fourteen significant digits (plain digits up to 10^15). Refused with `too-large`: a matrix
+  or range of more than 10,000 elements (checked from the arguments before mathjs builds it), a result of more than
+  10,000 characters (counted before it is written), and an evaluation that produces more than a fixed budget of
+  values in total. Every other error, including undefined names and too deep a recursion (whose depth depends on
+  the engine), is `invalid-expression`, with a fixed message that does not quote the expression. An expression that
+  runs long, such as a recursion of slow primality tests, is stopped after 5 seconds in the browser and through the
+  API. The CLI has no time limit: such an expression runs until it ends or is interrupted (Ctrl-C).
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

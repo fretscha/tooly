@@ -1,5 +1,8 @@
+import { all, create } from 'mathjs';
 import { describe, expect, test } from 'vitest';
-import { evaluateMath, MAX_MATH_ELEMENTS } from './math.ts';
+import { ALLOWED_FUNCTIONS, evaluateMath, MAX_MATH_ELEMENTS } from './math.ts';
+
+const refusedAs = (code: string) => expect.objectContaining({ code, field: 'expression' }) as unknown;
 
 describe('evaluateMath', () => {
   test.each([
@@ -19,21 +22,16 @@ describe('evaluateMath', () => {
     expect(await evaluateMath(expression)).toBe(result);
   });
 
-  test.each([
-    '2 +',
-    'foo(1)',
-    'undefinedName',
-    'f(x) = f(x); f(1)',
-    '1 +* 2',
-    'cos.constructor("return 1")()',
-    '"a".constructor',
-  ])('%j is an invalid expression', async (expression) => {
-    await expect(evaluateMath(expression)).rejects.toThrow(
-      expect.objectContaining({ code: 'invalid-expression', field: 'expression' }),
-    );
-  });
+  test.each(['2 +', 'foo(1)', 'undefinedName', 'f(x) = f(x); f(1)', '1 +* 2', 'ones(secretName)'])(
+    '%j is an invalid expression',
+    async (expression) => {
+      await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('invalid-expression'));
+    },
+  );
 
+  // Parsed by mathjs, then refused by the allowlist before anything runs.
   test.each([
+    // The functions mathjs's security page names, and the other parser entry points.
     'import({ a: 1 })',
     'createUnit("foo")',
     'evaluate("1+1")',
@@ -45,27 +43,69 @@ describe('evaluateMath', () => {
     'chain(1)',
     'resolve("x", {})',
     'reviver("", 1)',
-    // Beyond the security page: config changes the shared instance for every later evaluation, and these parse a
-    // string into an expression tree like simplify does.
     'config({ number: "BigNumber" })',
-    'simplifyCore("x + 0")',
-    'simplifyConstant("1 + 1")',
-    'rationalize("x + x")',
-    'symbolicEqual("x", "x")',
-    'leafCount("x + 1")',
-  ])('%j is disabled', async (expression) => {
-    await expect(evaluateMath(expression)).rejects.toThrow(
-      expect.objectContaining({ code: 'function-disabled', field: 'expression' }),
-    );
+    // Arbitrary precision, text, callbacks and randomness are not on the list.
+    'bignumber(1)',
+    'bigint(2)',
+    'fraction(1, 3)',
+    'format(1)',
+    'string(1)',
+    'map([1, 2], f(x) = x)',
+    'random()',
+    'randomInt(10)',
+    'pickRandom([1, 2])',
+    'setPowerset([1, 2])',
+    'typed("f", {})',
+    'help("sqrt")',
+    // Syntax outside the allowlist: text, objects, property access and method calls, assignment into a value.
+    '"a"',
+    '"a".constructor',
+    'cos.constructor("return 1")',
+    '{ a: 1 }',
+    'A = [1]; A[1] = 2',
+    'speedOfLight.value',
+    'x ?? 1',
+    'null',
+    // A name of the namespace that is not on the list, as a value or as the name of a user's function.
+    'g = evaluate; 1',
+    'format(x) = x; 1',
+    'toString',
+    // Reproductions from the review: each reached a native method that no bound saw.
+    'A=[1]; A.resize([1e4, 1e4]); 1',
+    'bignumber(1).toFixed(3e8); 1',
+    '"abc".repeat(3)',
+    '[1,2].valueOf().fill(5)',
+    'fraction(2).pow(20).toString()',
+    'b = bigint(3)^bigint(20900); A = bigint(ones(10000,1)) * b; multiply(A, b, b); 1',
+    'format(ones(100,100), {notation: "fixed", precision: 9999}); 1',
+  ])('%j is refused as disabled', async (expression) => {
+    await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('function-disabled'));
   });
 
-  test('a disabled function cannot be reached as a value either', async () => {
-    await expect(evaluateMath('g = evaluate; g("1 + 1")')).rejects.toThrow(
-      expect.objectContaining({ code: 'function-disabled' }),
-    );
-    await expect(evaluateMath('map([1], parse)')).rejects.toThrow(
-      expect.objectContaining({ code: 'function-disabled' }),
-    );
+  test('an allowed function given a function as an argument is refused: no callbacks', async () => {
+    await expect(evaluateMath('f(a, b) = b - a; sort([3, 1, 2], f)')).rejects.toThrow(refusedAs('function-disabled'));
+  });
+
+  test('every name of the mathjs namespace is either on the list or refused', async () => {
+    if (!all) throw new Error('mathjs was loaded without its factory functions.');
+    const math = create(all);
+    const namespace = (math as unknown as { expression: { mathWithTransform: Record<string, unknown> } }).expression
+      .mathWithTransform;
+    const names = new Set([...Object.keys(math), ...Object.keys(namespace)]);
+    const constant = (value: unknown): boolean =>
+      typeof value === 'number' || typeof value === 'boolean' || math.isComplex(value) || math.isUnit(value);
+    const unexpected: string[] = [];
+    for (const name of [...names].sort()) {
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || ALLOWED_FUNCTIONS.has(name)) continue;
+      if (constant(namespace[name] ?? (math as unknown as Record<string, unknown>)[name])) continue;
+      const error = await evaluateMath(`${name}(1)`).then(
+        () => undefined,
+        (e: unknown) => e,
+      );
+      if ((error as { code?: string } | undefined)?.code !== 'function-disabled') unexpected.push(name);
+    }
+    expect(unexpected).toEqual([]);
+    for (const name of ALLOWED_FUNCTIONS) expect(typeof namespace[name], name).toBe('function');
   });
 
   test.each([
@@ -75,85 +115,42 @@ describe('evaluateMath', () => {
     'ones(3000, 3000)',
     'zeros(1e5, 1e5)',
     'identity(1e4)',
-    'random([200, 200])',
     'resize([1], [1e4, 1e4])',
     'diag(ones(200))',
     'kron(ones(100, 100), ones(100, 100))',
     'ones(100, 100, 100)',
     'concat(ones(100, 90), ones(100, 90))',
   ])('%j is too large', async (expression) => {
-    await expect(evaluateMath(expression)).rejects.toThrow(
-      expect.objectContaining({ code: 'too-large', field: 'expression' }),
-    );
+    await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('too-large'));
   });
 
-  // Every other way found to build something large from a short expression, each refused before it allocates.
   test.each([
-    ['a range given as text', 'range("1:100000000")'],
+    ['a range with includeEnd', 'range(0, 1e8, false)'],
     ['a size given as a matrix', 'zeros([1e5, 1e5])'],
-    ['random integers', 'randomInt([200, 200], 10)'],
-    ['a matrix built by a function', 'matrixFromFunction([1e4, 1e4], f(i) = 1)'],
     ['an outer product', 'ones(10000, 1) * ones(1, 10000)'],
     ['a broadcast sum', 'ones(10000, 1) + ones(1, 10000)'],
     ['a broadcast comparison', 'ones(10000, 1) == ones(1, 10000)'],
-    ['an assignment far outside a matrix', 'A = [1]; A[10000, 10000] = 1'],
-    ['a subset replacement far outside a matrix', 'subset([1], index(10000, 10000), 1)'],
-    ['a power set', 'setPowerset(1:30)'],
-    ['a Cartesian product', 'setCartesian(1:1000, 1:1000)'],
-    ['many random picks', 'pickRandom([1, 2], 1e8)'],
-    ['a frequency response with many points', 'freqz([1], [1], 1e8)'],
-    ['a huge bigint power', 'bigint(2)^bigint(100000000)'],
-    ['a huge bigint shift', 'bigint(1) << bigint(1000000000)'],
-    ['a bigint power just past the digit cap', 'bigint(3)^bigint(21000)'],
-    ['a huge fraction power', 'fraction(2)^1e9'],
-    ['a huge Stirling number table', 'stirlingS2(5000, 2500)'],
-    ['a huge Bell number table', 'bellNumbers(bignumber(1000))'],
-    ['a huge Bernoulli number table', 'bernoulli(1e7)'],
-    ['a BigNumber written with a billion digits', 'format(bignumber(1), 1e9)'],
-    ['a BigNumber written in fixed notation', 'format(bignumber("1e1000000000"), { notation: "fixed" })'],
-    ['a text doubled again and again', `s = "abcdefgh"; ${'s = concat(s, s); '.repeat(20)}size(s)`],
-    ['a result text above 10,000 characters', 'ones(1, 5000)'],
-    ['a range with includeEnd', 'range(0, 1e8, false)'],
-    ['a sparse matrix of ones', 'ones(1e5, 1e5, "sparse")'],
-    ['random picks given as options', 'pickRandom([1, 2], { number: 1e8 })'],
-    ['a broadcast map', 'map(ones(10000, 1), ones(1, 10000), f(a, b) = a)'],
     ['a broadcast short-circuit operator', 'ones(10000, 1) and ones(1, 10000)'],
-    ['a BigNumber with more than 10,000 digits', 'bignumber(9)^bignumber(9)^bignumber(9)'],
-    ['an integer algorithm on a huge BigNumber', 'xgcd(bignumber("1e100000000"), bignumber(7))'],
-    ['a huge BigNumber factorial', 'factorial(bignumber(1e6))'],
-    ['a huge BigNumber gamma', 'gamma(bignumber(1e10))'],
-    ['a huge binomial coefficient', 'combinations(bignumber(1e8), bignumber(5e7))'],
+    ['an index far outside a matrix', 'A = [1]; A[10000, 10000]'],
+    ['a matrix literal of two full ranges', '[1:10000, 1:10000]'],
+    ['a huge binomial coefficient', 'combinations(1e15, 1e7)'],
     ['a huge number of permutations', 'permutations(1e15)'],
-    ['a Bernoulli number as a huge fraction', 'bernoulli(bigint(1000))'],
-    ['a Bernoulli number as a huge BigNumber', 'bernoulli(bignumber(5000))'],
-    ['an ODE whose steps would not fit the budget', 'solveODE(f(t, y) = y, [0, 1], ones(2000))'],
-    ['an ODE allowed too many steps', 'solveODE(f(t, y) = y, [0, 1], 1, { maxIter: 1e9 })'],
-    ['a print with many placeholders', `print("${'$a'.repeat(100)}", { a: 1:30 })`],
-    ['a format callback writing too much', 'format(ones(100, 100), f(x) = "y")'],
-    ['a format precision above the text limit', 'format(pi, 1e9)'],
-    [
-      'many long BigNumbers in fixed notation',
-      'A = bignumber(ones(100, 100)) * bignumber("1e9999"); format(A, { notation: "fixed" })',
-    ],
-    ['a BigNumber in binary with more than 10,000 digits', 'bin(bignumber("1e9999"))'],
+    ['a result text above 10,000 characters', 'ones(1, 5000)'],
+    // The same matrix named again and again: each mention is written out in the result.
+    ['a matrix repeated in the result', `S = ones(1, 1000)\n${'S\n'.repeat(30)}`],
   ])('%s is too large', async (_name, expression) => {
-    await expect(evaluateMath(expression)).rejects.toThrow(
-      expect.objectContaining({ code: 'too-large', field: 'expression' }),
-    );
+    await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('too-large'));
   });
 
   // Each step stays under the per-matrix cap, so only the budget for the whole evaluation stops these.
   test.each([
     [
-      'ten thousand texts of ten thousand characters',
-      `s = "${'x'.repeat(100)}"; ${'s = concat(s, s); '.repeat(6)}t = concat(s, "x"); map(1:10000, f(i) = concat(t, "y"))`,
+      'a thousand full-size matrices built by recursion',
+      'f(n) = n > 0 ? sum(ones(100, 100) + n) + f(n - 1) : 0; f(1000)',
     ],
     ['recursion that keeps a full matrix per call', 'f(n) = n > 0 ? ones(100, 100) + f(n - 1) : 0; size(f(5000))'],
-    ['a thousand full-size matrices built in a loop', 'size(map(1:1000, f(i) = sum(ones(100, 100) + i)))'],
   ])('%s exceed the evaluation budget', async (_name, expression) => {
-    await expect(evaluateMath(expression)).rejects.toThrow(
-      expect.objectContaining({ code: 'too-large', field: 'expression' }),
-    );
+    await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('too-large'));
   });
 
   test.each([
@@ -161,21 +158,24 @@ describe('evaluateMath', () => {
     ['a matrix at the cap', 'size(ones(100, 100))', '[100, 100]'],
     ['an inner product of vectors at the cap', 'ones(1, 10000) * ones(10000, 1)', '[[10000]]'],
     ['the last element of a matrix at the cap', 'A = ones(1, 10000); A[1, 10000]', '[1]'],
-    ['an assignment inside a matrix at the cap', 'A = zeros(100, 100); A[100, 100] = 7; sum(A)', '[7]'],
-    ['a power set of ten elements', 'size(setPowerset(1:10))[1]', '1024'],
-    ['a big but bounded integer', 'mod(bigint(2)^bigint(1000), bigint(7))', '2'],
-    ['a bigint power at the digit cap', 'bigint(2)^bigint(33000) > bigint(0)', 'true'],
-    ['a bigint shift at the digit cap', 'bigint(1) << bigint(33000) > bigint(0)', 'true'],
-    ['a big binomial coefficient', 'combinations(bignumber(100), bignumber(50))', '1.0089134454556e+29'],
-    ['a Bernoulli number as a fraction', 'bernoulli(bigint(10))', '5/66'],
-    ['a BigNumber factorial', 'factorial(bignumber(100))', '9.3326215443944e+157'],
-    ['an ODE with the default number of steps', 'size(solveODE(f(t, y) = -y, [0, 1], 1).t)[1] > 1', 'true'],
-    ['a short print', 'print("x = $x", { x: 2 })', '"x = 2"'],
-    ['a map over two matrices of one shape', 'map([1, 2], [3, 4], f(a, b) = a + b)', '[4, 6]'],
-    ['an element-wise and', '[1, 2] and [1, 0]', '[true, false]'],
+    ['a range of an index', 'A = 1:10; A[2:4]', '[[2, 3, 4]]'],
+    ['the end of a matrix', 'A = [1, 2, 3]; A[end]', '[3]'],
+    ['a user function shadowing an allowed name', 'sqrt(x) = x + 1; sqrt(4)', '[5]'],
+    ['a variable shadowing a constant', 'pi = 3; pi * 2', '[6]'],
+    ['an allowed function as a value', 'g = sqrt; g(16)', '[4]'],
     ['a short-circuit and that never evaluates its right side', 'false and undefinedName', 'false'],
     ['a short-circuit or that never evaluates its right side', 'true or undefinedName', 'true'],
-    ['a nullish default', 'null ?? 3', '3'],
+    ['an element-wise and', '[1, 2] and [1, 0]', '[true, false]'],
+    ['a conditional', 'x = 3; x > 2 ? 1 : 0', '[1]'],
+    ['a chained comparison', '1 < 2 < 3', 'true'],
+    ['a binomial coefficient', 'combinations(10, 3)', '120'],
+    ['a determinant', 'det([1, 2; 3, 4])', '-2'],
+    ['a sort without a callback', 'sort([3, 1, 2])', '[1, 2, 3]'],
+    ['a complex power', '(1 + 2i)^2', '-3 + 4i'],
+    ['a unit calculation', '2 m * 3 m', '6 m^2'],
+    ['a physical constant', 'speedOfLight to km/s', '299792.458 km / s'],
+    ['several results with fourteen digits each', 'a = 4; a / 3', '[1.3333333333333]'],
+    ['a user function as a result, by its signature', 'f(x) = x^2; f', '[f(x)]'],
   ])('%s is accepted', async (_name, expression, result) => {
     expect(await evaluateMath(expression)).toBe(result);
   });
@@ -189,7 +189,7 @@ describe('evaluateMath', () => {
       'secretName + 1',
       'import("secretName")',
       'ones(secretName)',
-      'concat("secretName", 1:1e8)',
+      'secretName:1e8',
       '"secretName" +',
     ])
       await expect(evaluateMath(expression)).rejects.toThrow(
@@ -199,12 +199,12 @@ describe('evaluateMath', () => {
 
   test('one evaluation does not leak into the next', async () => {
     await evaluateMath('a = 41');
-    await expect(evaluateMath('a + 1')).rejects.toThrow(expect.objectContaining({ code: 'invalid-expression' }));
+    await expect(evaluateMath('a + 1')).rejects.toThrow(refusedAs('invalid-expression'));
   });
 
   test('a refused evaluation does not leave its budget to the next', async () => {
-    await expect(evaluateMath('size(map(1:1000, f(i) = sum(ones(100, 100) + i)))')).rejects.toThrow(
-      expect.objectContaining({ code: 'too-large' }),
+    await expect(evaluateMath('f(n) = n > 0 ? sum(ones(100, 100) + n) + f(n - 1) : 0; f(1000)')).rejects.toThrow(
+      refusedAs('too-large'),
     );
     expect(await evaluateMath('size(ones(100, 100) + 1)')).toBe('[100, 100]');
   });

@@ -273,34 +273,46 @@ run in the server's worker pool: `lines` convert, `text-stats` count, `text-tran
 
 The math evaluator runs a program written by the user in the expression language of mathjs, in the page's Web Worker,
 in the server's worker pool (the `evaluate` mode is `heavy`) and in the CLI. mathjs compiles expressions to closures,
-never with `eval` or `new Function` (the built worker chunk contains neither), so the page's CSP holds unchanged.
+never with `eval` or `new Function` (the built chunk contains neither), so the page's CSP holds unchanged.
 
-- **Removed functions.** mathjs's own security page ("Less vulnerable expression parser") names `import`,
-  `createUnit` and `reviver`, which change or extend the shared instance, and `evaluate`, `parse`, `simplify`,
-  `derivative` and `resolve`, which turn text into expression trees. Those, the other parser entry points (`compile`,
-  `parser`, `chain`), `config` (which would change the instance for every later evaluation) and the functions that
-  parse a text like `simplify` does (`simplifyCore`, `simplifyConstant`, `rationalize`, `symbolicEqual`, `leafCount`)
-  are replaced by a function that refuses with `function-disabled`, whether called directly or passed as a value.
+- **An allowlist, checked before anything runs.** The expression is parsed by mathjs. Then every node of the tree is
+  checked against lists in `packages/core/src/math/math.ts` before the tree is compiled.
+  - **Node types:** the allowed ones are named one by one, so a type a later mathjs adds is refused by default.
+  - **Constants:** numbers and booleans only, so no text and no `null`.
+  - **Calls:** only of a function named by a plain symbol. Every method call (`A.resize(...)`,
+    `"a".constructor`) and every property read is refused.
+  - **Assignments:** only to a plain name. Assignment into a matrix or a property is refused.
+  - **Index reads** (`A[2, 3]`) are allowed.
+  - **Names:** every name of the mathjs instance must be on the function list (about 160 functions) or be a
+    constant whose value is a number, a boolean, a complex number or a unit.
+
+  The list keeps every value a double, a complex number, a unit, a boolean or a matrix of those. It contains no
+  function that makes or reads text, no arbitrary-precision type, no function that takes a function, no randomness,
+  nothing of the parser or symbolic algebra, and none of the instance's machinery (`import`, `config`, `typed`,
+  `help`, `chain`). An allowed function also refuses a function as an argument. A user may name a variable or a
+  function after an allowed name (`sqrt(x) = x + 1`). This only shadows it in the evaluation's own scope, and the
+  definition is itself checked. A refused node or name is `function-disabled`.
 - **A fresh scope.** Each evaluation gets a new, empty `Map` as its scope: no variable or function survives into the
-  next one, and a `Map` has no prototype chain to reach through. mathjs itself refuses property access on functions
-  and on built-in prototypes (`cos.constructor`, `"a".constructor`).
-- **Memory, bounded where it is created.** A short expression can ask for gigabytes (`1:1e8`, an outer product of two
-  vectors, `bigint(2)^bigint(1e9)`), and a worker that runs out of heap takes every call queued on it down, so the
-  time limit cannot be the defence. Every function an expression can reach is wrapped: before the call, the size of
-  the output is computed from the arguments wherever it can exceed the input (ranges, `ones`, `zeros`, `identity`,
-  `random`, `resize`, `matrixFromFunction`, `diag`, `kron`, matrix products, element-wise broadcasting including
-  `map` and the short-circuit operators, indexes, which is how an assignment grows a matrix, set products, powers and
-  shifts of exact integers, factorials and binomials, the tables behind `stirlingS2`, `bellNumbers` and `bernoulli`,
-  `solveODE`, and the precision of `format`). After the call, the result is weighed: a matrix, range or text of more
-  than 10,000 elements, or an integer of more than 10,000 digits, is refused with `too-large`, and the weight is
-  charged to a budget for the whole evaluation (10 million words of about 8 bytes), which stops loops through `map`
-  or recursion that never build one large value. The worst accepted expressions measured stay below 100 MB of the
-  worker's 256 MB heap.
-- **Time.** Some accepted expressions are only slow (`isPrime` of a 127-bit bigint, eigenvalues of a 100 x 100
-  matrix). The browser terminates the worker after 5 seconds and the API's worker pool after `CALL_TIMEOUT_MS`, as for
-  the regex tester; the CLI has no time limit.
-- **Messages.** mathjs's error messages quote the expression, so none is passed on: every failure is one of three
-  codes with a fixed message.
+  next one, and a `Map` has no prototype chain to reach through.
+- **Memory, bounded where it is created.** Inside the allowlist a short expression can still ask for gigabytes of
+  numbers (`1:1e8`, an outer product of two vectors). A worker that runs out of heap takes every call queued on it
+  down, so the time limit cannot be the defence.
+  - **Before a call:** each allowed function is wrapped. The size of its output is computed from its arguments
+    where it can exceed the input: ranges, `ones`, `zeros`, `identity`, `resize`, `diag`, `kron`, matrix products,
+    element-wise broadcasting including the short-circuit operators, and indexes. The loop length of the
+    combinatorial functions is checked too.
+  - **After a call:** a matrix of more than 10,000 elements is refused with `too-large`. The result's weight is
+    charged to a budget for the whole evaluation (10 million words of about 8 bytes), which stops recursion that
+    never builds one large value.
+  - **The result text** is counted before it is written, every mention of a value again, and refused above
+    10,000 characters.
+  - **Measured:** the costliest accepted expressions peaked at about 71 MB of the worker's 256 MB heap.
+- **Time.** Some accepted expressions are only slow (a recursion of primality tests of large numbers). The browser
+  terminates the worker after 5 seconds and the API's worker pool after `CALL_TIMEOUT_MS`, as for the regex tester.
+  The CLI has no time limit.
+- **Messages.** mathjs's error messages quote the expression, so none is passed on. Every failure caused by the
+  expression is one of three codes with a fixed message. An error in the evaluator's own guard code is not
+  disguised as one: it is thrown as an internal error, which the server logs without the input.
 
 ## Supply chain
 

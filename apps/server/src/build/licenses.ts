@@ -11,7 +11,7 @@ export interface BundledPackage {
   version: string;
   license: string | null;
   licenseText: string | null;
-  /** An Apache-2.0 package's NOTICE file, which section 4(d) of that licence requires us to pass on. */
+  /** The package's NOTICE file, passed on whatever the licence (Apache-2.0 section 4(d) requires it for those). */
   noticeText?: string | null;
 }
 

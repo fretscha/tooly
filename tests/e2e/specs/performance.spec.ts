@@ -108,8 +108,8 @@ test.describe('performance guards', () => {
   }) => {
     await site.gotoTool('math', { mode: 'evaluate' });
     const expression = page.getByLabel('Expression', { exact: true });
-    // Trial division up to the square root of a 127-bit prime: no machine finishes it, so only the limit ends it.
-    await expression.fill('isPrime(bigint(2)^bigint(127) - bigint(1))');
+    // A hundred primality tests of the largest exact number, each over a second: only the limit ends it.
+    await expression.fill('f(n) = n > 0 ? isPrime(9007199254740881) + f(n - 1) : 0; f(100)');
     const error = page.getByText('This took too long and was stopped. Try a smaller input.');
     let slowest = 0;
     await expect
