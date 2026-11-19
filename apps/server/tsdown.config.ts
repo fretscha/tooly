@@ -1,8 +1,10 @@
 import license from 'rollup-plugin-license';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { defineConfig } from 'tsdown';
+import { LICENSE_ELECTIONS } from './src/build/licenseElections.ts';
+import { LICENSE_FALLBACKS } from './src/build/licenseFallbacks.ts';
 import { renderLicenseFile } from './src/build/licenses.ts';
 
 // piscina cannot be inlined: it starts its own bootstrap file (node_modules/piscina/dist/worker.js) in each thread,
@@ -17,6 +19,24 @@ const piscinaVersion = (JSON.parse(readFileSync('node_modules/piscina/package.js
 // lists only its JSON file, so the licence is read from beside it.
 const ouiDir = dirname(createRequire(new URL('../../packages/core/package.json', import.meta.url)).resolve('oui-data'));
 const ouiVersion = (JSON.parse(readFileSync(join(ouiDir, 'package.json'), 'utf8')) as { version: string }).version;
+
+// For a licence election (licenseElections.ts): a file of the installed package, found from the core package that
+// depends on it. The package's own `exports` may hide its files, so the directory is found from its entry point.
+const coreRequire = createRequire(new URL('../../packages/core/package.json', import.meta.url));
+function readPackageFile(name: string, version: string, file: string): string | null {
+  let dir = dirname(coreRequire.resolve(name));
+  while (
+    !existsSync(join(dir, 'package.json')) ||
+    (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { name?: string }).name !== name
+  ) {
+    const parent = dirname(dir);
+    if (parent === dir) throw new Error(`Cannot find the installed package ${name}.`);
+    dir = parent;
+  }
+  const installed = (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { version: string }).version;
+  if (installed !== version) throw new Error(`${name}: the installed version is ${installed}, not ${version}.`);
+  return existsSync(join(dir, file)) ? readFileSync(join(dir, file), 'utf8') : null;
+}
 
 export default defineConfig({
   // The worker is a separate entry because piscina starts it by file name in a new thread.
@@ -70,6 +90,9 @@ export default defineConfig({
                   text: 'Shipped unmodified under vendor/scalar/. Its licence and notices are in vendor/scalar/LICENSE and vendor/scalar/THIRD_PARTY_NOTICES.md.',
                 },
               ],
+              LICENSE_FALLBACKS,
+              LICENSE_ELECTIONS,
+              readPackageFile,
             ),
         },
       },

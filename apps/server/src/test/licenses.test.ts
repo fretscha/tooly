@@ -186,3 +186,77 @@ describe('licence text fallbacks', () => {
     },
   );
 });
+
+describe('licence elections (a dual-licensed package taken under one of its licences)', () => {
+  const entry = {
+    name: 'dual',
+    version: '4.5.4',
+    declared: 'MIT or MPL-2.0',
+    takenUnder: 'MIT',
+    file: 'LICENSE.MIT',
+    reason: 'Dual-licensed; the declaration is not an SPDX expression.',
+  } as const;
+  const MIT_FILE = 'MIT License\n\nPermission is hereby granted, free of charge, to any person obtaining a copy';
+  const dual = (over: Partial<BundledPackage> = {}): BundledPackage => ({
+    name: 'dual',
+    version: '4.5.4',
+    license: 'MIT or MPL-2.0',
+    // What the bundler picks up from the package's plain LICENSE file: one line that is not a licence text.
+    licenseText: 'MIT OR MPL-2.0',
+    ...over,
+  });
+  const reader = (name: string, version: string, file: string): string | null =>
+    name === 'dual' && version === '4.5.4' && file === 'LICENSE.MIT' ? MIT_FILE : null;
+
+  it('accepts the exact package, version and declared string, and renders the text of the named file', () => {
+    const text = renderLicenseFile([dual(), pkg('other', 'MIT', 'OTHER TEXT')], [], [], [entry], reader);
+    const section = text.slice(text.indexOf('dual@4.5.4'), text.indexOf('other@1.0.0'));
+    expect(section).toContain('dual@4.5.4 (MIT or MPL-2.0, taken under MIT)');
+    expect(section).toContain('Permission is hereby granted, free of charge');
+    expect(section).not.toContain('Mozilla');
+    expect(section).not.toContain('MIT OR MPL-2.0');
+    expect(section).toMatch(/tooly takes it under MIT/i);
+  });
+
+  it('still fails by name for another version', () => {
+    expect(() => renderLicenseFile([dual({ version: '4.5.5' })], [], [], [entry], reader)).toThrow(/dual/);
+  });
+
+  it('still fails by name for another declared string', () => {
+    expect(() => renderLicenseFile([dual({ license: 'MIT or GPL-3.0-only' })], [], [], [entry], reader)).toThrow(
+      /dual@4\.5\.4.*not allowed/,
+    );
+  });
+
+  it('still fails by name for another package with the same string', () => {
+    expect(() => renderLicenseFile([dual(), { ...dual(), name: 'impostor' }], [], [], [entry], reader)).toThrow(
+      /impostor@4\.5\.4.*not allowed/,
+    );
+  });
+
+  it('fails the build when the named file is missing or empty', () => {
+    expect(() => renderLicenseFile([dual()], [], [], [entry], () => null)).toThrow(/dual.*LICENSE\.MIT/);
+    expect(() => renderLicenseFile([dual()], [], [], [entry], () => '  \n')).toThrow(/dual.*LICENSE\.MIT/);
+  });
+
+  it('leaves the SPDX parser alone: lower-case "or" stays malformed for everyone', () => {
+    expect(isAllowedLicense('MIT or MPL-2.0')).toBe(false);
+  });
+
+  it('fails by name when an entry is stale: package not bundled, or a different version', () => {
+    expect(() => renderLicenseFile([pkg('a', 'MIT')], [], [], [entry], reader)).toThrow(/stale.*dual|dual.*stale/i);
+    expect(() => renderLicenseFile([dual({ version: '5.0.0' })], [], [], [entry], reader)).toThrow(/dual/);
+  });
+
+  it.each([
+    ['a wildcard name', { ...entry, name: 'du*' }],
+    ['a version range', { ...entry, version: '^4.5.4' }],
+    ['no declared string', { ...entry, declared: '' }],
+    ['a licence that is not allowed', { ...entry, takenUnder: 'MPL-2.0' }],
+    ['no file', { ...entry, file: '' }],
+    ['a file path that leaves the package', { ...entry, file: '../LICENSE' }],
+    ['no reason', { ...entry, reason: '' }],
+  ])('rejects an entry with %s', (_n, bad) => {
+    expect(() => renderLicenseFile([dual()], [], [], [bad as typeof entry], reader)).toThrow(/election entry/i);
+  });
+});

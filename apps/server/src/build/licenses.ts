@@ -1,5 +1,6 @@
 // Build-time only (imported by tsdown.config.ts, never bundled). Erasable TypeScript, Node built-ins only.
 
+import { LICENSE_ELECTIONS, type LicenseElection } from './licenseElections.ts';
 import { LICENSE_FALLBACKS, MIT_TEXT, type LicenseFallback } from './licenseFallbacks.ts';
 import { isAllowedLicense } from './licensePolicy.ts';
 
@@ -33,6 +34,32 @@ function checkEntry(e: LicenseFallback): void {
   if (!e.copyright.trim() || !e.reason.trim()) throw new Error(`${label} needs a copyright line and a reason.`);
 }
 
+function checkElection(e: LicenseElection): void {
+  const label = `Licence election entry "${e.name}@${e.version}"`;
+  if (!e.name || e.name.includes('*')) throw new Error(`${label} must name one package, without wildcards.`);
+  if (!EXACT_VERSION.test(e.version)) throw new Error(`${label} must give one exact version, not a range.`);
+  if (!e.declared.trim()) throw new Error(`${label} must give the exact declared licence string.`);
+  if (!isAllowedLicense(e.takenUnder) || /\s/.test(e.takenUnder))
+    throw new Error(`${label} must be taken under one allowed licence, not "${e.takenUnder}".`);
+  // The file is read from inside the package: a path that leaves it could read anything on the build machine.
+  if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(e.file) || e.file.includes('..'))
+    throw new Error(`${label} must name a file directly inside the package.`);
+  if (!e.reason.trim()) throw new Error(`${label} needs a reason.`);
+}
+
+/** Reads a file of an installed package; null when it is missing. Supplied by the build, so this module stays pure. */
+export type PackageFileReader = (name: string, version: string, file: string) => string | null;
+
+function checkStaleElections(packages: BundledPackage[], elections: readonly LicenseElection[]): void {
+  for (const e of elections) {
+    const same = packages.filter((p) => p.name === e.name);
+    const label = `Stale licence election entry "${e.name}@${e.version}"`;
+    if (same.length === 0) throw new Error(`${label}: the package is not bundled any more.`);
+    if (!same.some((p) => p.version === e.version))
+      throw new Error(`${label}: the bundled version is ${same.map((p) => p.version).join(', ')}.`);
+  }
+}
+
 /** An entry that no longer describes what is bundled must be reviewed, so it fails the build by name. */
 function checkStale(packages: BundledPackage[], fallbacks: readonly LicenseFallback[]): void {
   for (const e of fallbacks) {
@@ -55,18 +82,32 @@ export function renderLicenseFile(
   packages: BundledPackage[],
   extras: ExtraSection[],
   fallbacks: readonly LicenseFallback[] = LICENSE_FALLBACKS,
+  elections: readonly LicenseElection[] = LICENSE_ELECTIONS,
+  readPackageFile: PackageFileReader = () => null,
 ): string {
   if (packages.length === 0)
     throw new Error('The bundler reported no third-party packages; the licence file would be empty.');
   fallbacks.forEach(checkEntry);
   checkStale(packages, fallbacks);
+  elections.forEach(checkElection);
+  checkStaleElections(packages, elections);
   const sections: string[] = [];
   for (const p of [...packages].sort((a, b) => a.name.localeCompare(b.name))) {
     const label = `${p.name}@${p.version}`;
     if (!p.license) throw new Error(`${label} declares no licence.`);
-    if (!isAllowedLicense(p.license)) throw new Error(`${label} has the licence "${p.license}", which is not allowed.`);
+    const election = elections.find((e) => e.name === p.name && e.version === p.version && e.declared === p.license);
+    if (!election && !isAllowedLicense(p.license))
+      throw new Error(`${label} has the licence "${p.license}", which is not allowed.`);
     let text = p.licenseText?.trim();
     let note = '';
+    let heading = p.license;
+    if (election) {
+      // The text of the licence the project takes it under, not whatever file the bundler happened to pick up.
+      text = readPackageFile(p.name, p.version, election.file)?.trim();
+      if (!text) throw new Error(`${label}: ${election.file} is missing or empty, so the licence cannot be carried.`);
+      heading = `${p.license}, taken under ${election.takenUnder}`;
+      note = `Note: the package declares "${p.license}"; tooly takes it under ${election.takenUnder} (the text of ${election.file}). ${election.reason}\n\n`;
+    }
     if (!text) {
       const fallback = fallbacks.find((e) => e.name === p.name && e.version === p.version && e.license === p.license);
       if (!fallback) throw new Error(`${label} ships no licence text.`);
@@ -74,7 +115,7 @@ export function renderLicenseFile(
       note = `Note: this licence text was supplied by tooly because the package ships no licence text. ${fallback.reason}\n\n`;
     }
     const notice = p.noticeText?.trim() ? `\n\nNOTICE file:\n\n${p.noticeText.trim()}` : '';
-    sections.push(`${RULE}\n${label} (${p.license})\n${RULE}\n\n${note}${text}${notice}`);
+    sections.push(`${RULE}\n${label} (${heading})\n${RULE}\n\n${note}${text}${notice}`);
   }
   for (const extra of extras) sections.push(`${RULE}\n${extra.title}\n${RULE}\n\n${extra.text.trim()}`);
   return `Third-party software contained in this image.\n\n${sections.join('\n\n')}\n`;

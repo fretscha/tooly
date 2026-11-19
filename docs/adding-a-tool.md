@@ -342,6 +342,11 @@ the project owner: never add to either to make a check pass; stop and ask.
   ships no licence file, so the third-party licence notice can still be generated. Each entry names an exact version
   and the copyright line from the package's own author field.
 
+- `apps/server/src/build/licenseElections.ts` lets the server build's notice accept one package whose declared
+  licence is not an SPDX expression the policy reads (`MIT or MPL-2.0`), taken under one allowed licence. An entry
+  names the package, one exact version, the exact declared string, the licence and the file of the package that holds
+  its text; the SPDX parser stays strict for everything else.
+
 `pnpm pins:check` requires exact versions in every `package.json`; see [ci.md](ci.md).
 
 ## 7. Before you open the pull request
