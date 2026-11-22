@@ -340,7 +340,7 @@ describe('regex on the real registry', () => {
 });
 
 describe('markdown on the real registry', () => {
-  // One thread, so the call after the slow one can only succeed on a thread that is free or was replaced.
+  // One thread, so the call after a refused or stopped one can only succeed on a thread that is free or was replaced.
   let real: WorkerPool;
   beforeAll(() => {
     real = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: 1 });
@@ -349,20 +349,46 @@ describe('markdown on the real registry', () => {
     await real.close();
   });
 
+  const CAP = 20_000;
+  const fill = (unit: string, length: number) => unit.repeat(Math.ceil(length / unit.length)).slice(0, length);
   const run = (markdown: string, signal: AbortSignal) => real.run('markdown', 'to-html', { markdown }, signal);
+  const next = () => expect(run('*a*', AbortSignal.timeout(10_000))).resolves.toEqual({ text: '<p><em>a</em></p>' });
 
-  // The slowest shape measured at the cap (scratchpad/2e/measure-markdown.ts): 20,000 characters of nested quotes
-  // that each hold a list took about 1.5 s. It ends in a result, or in the time-limit error on a slow machine.
-  const SLOWEST = '>- '.repeat(6_666);
+  // 20,000 characters that GFM pads to 125 million characters: before the bound, the worker died of its 256 MB heap
+  // ("Reached heap limit") and took the server process with it (exit code 134).
+  const header = `|${'a|'.repeat(2_500)}\n|${'-|'.repeat(2_500)}\n`;
+  const PADDED_TABLE = header + fill('a\n', CAP - header.length);
+  // A 10,000-character destination of é (6 output characters each) used 5,000 times: 150 million characters.
+  const definition = `[a]: <${'é'.repeat(10_000)}>\n\n`;
+  const RE_ENCODED = definition + fill('[a] ', CAP - definition.length);
 
-  it('answers the slowest accepted text with a result or the time-limit error, then serves the next call', async () => {
-    const outcome = await run(SLOWEST, AbortSignal.timeout(10_000)).catch((e: unknown) => e);
-    if (outcome instanceof Error) {
-      expect(outcome.name).toBe('AbortError');
-    } else {
-      expect((outcome as { text: string }).text).toContain('<blockquote>');
-    }
-    await expect(run('*a*', AbortSignal.timeout(10_000))).resolves.toEqual({ text: '<p><em>a</em></p>' });
+  it('refuses the padded table with a 422 and keeps answering', async () => {
+    const { post, request } = buildApp(real, {}, realRegistry);
+    const res = await post('/api/v1/markdown/to-html', { markdown: PADDED_TABLE });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: 'table-too-large', field: 'markdown' });
+    expect((await request('/healthz')).status).toBe(200);
+    await next();
+  }, 30_000);
+
+  it('refuses the re-encoded definition with a 422 and keeps answering', async () => {
+    const { post } = buildApp(real, {}, realRegistry);
+    const res = await post('/api/v1/markdown/to-html', { markdown: RE_ENCODED });
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ code: 'too-many-references', field: 'markdown' });
+    await next();
+  }, 30_000);
+
+  // Empty list items stay cheap, but each item that holds a text is re-read by every container around it: this is
+  // the slowest accepted input found (about 10 s with no time limit, scratchpad/2e/review8-*.ts). The limit of the
+  // pool is what bounds it, as it does for math/evaluate.
+  const SLOWEST = `${'- '.repeat(9_999)}a\n`;
+
+  it('stops the slowest accepted text at the time limit and serves the next call', async () => {
+    const error = await run(SLOWEST, AbortSignal.timeout(3_000)).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect((error as Error).name).toBe('AbortError');
+    await next();
   }, 30_000);
 });
 

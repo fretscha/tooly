@@ -23,6 +23,13 @@ function escapeValue(value: string): string {
   return escapeMarkup(value.replace(LINE_BREAKS, ' '));
 }
 
+// The URL class reads `https:e.org`, `https:/e.org` and `https:\\e.org` as http://e.org/ and drops whitespace around
+// and inside a value, so what it accepts is not always what is written. The value is written as typed, so it must
+// itself be an absolute URL with the two slashes, and carry nothing the class would silently remove.
+const ABSOLUTE_HTTP = /^https?:\/\//i;
+// eslint-disable-next-line no-control-regex -- the control characters are what the pattern is for
+const WHITESPACE_OR_CONTROL = /[\x00-\x20\x7f]/;
+
 function checkUrl(field: 'url' | 'image', value: string): void {
   if (value === '') return;
   const invalid = new ToolError('invalid-url', 'The address must be an absolute http or https URL.', { field });
@@ -34,6 +41,7 @@ function checkUrl(field: 'url' | 'image', value: string): void {
     throw invalid;
   }
   if (protocol !== 'http:' && protocol !== 'https:') throw invalid;
+  if (!ABSOLUTE_HTTP.test(value) || WHITESPACE_OR_CONTROL.test(value)) throw invalid;
 }
 
 /** Open Graph and Twitter meta tags, one per line; a tag is left out when its value is empty. */

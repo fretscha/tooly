@@ -350,15 +350,24 @@ host they report `webcrypto-unavailable`.
   - **Time:** an expression that runs long, such as a recursion of slow primality tests, is stopped after 5 seconds in
     the browser and through the API. The CLI has no time limit: such an expression runs until it ends or is
     interrupted (Ctrl-C).
-- **Markdown to HTML:** at most 20,000 characters. The parser (micromark) takes time that grows with the square of the
-  input for some shapes, mostly deeply nested quotes and lists, so the cap is the size at which the slowest shape
-  measured (`>->` repeated) stays under 2 seconds. A text that still runs past the 5-second limit is stopped, in the
-  browser and through the API. Raw HTML in the Markdown is written as escaped text, never as markup, and a link or
-  image with a protocol other than http, https, irc, ircs, mailto or xmpp gets an empty address. The result is HTML
-  source shown as text; there is no preview.
-- **Meta tags:** the address and the image must be absolute `http:` or `https:` URLs (checked by the platform URL
-  parser, written as typed); anything else is refused with `invalid-url`. A line break inside a value becomes a space,
-  so that a tag stays on one line, and control characters other than a tab are dropped.
+- **Markdown to HTML:** at most 20,000 characters, and two bounds counted in the text before it is parsed, because
+  the parser (micromark) pads and repeats: a table is padded to the width of its header, and a definition's address and
+  title are written again at every use. A text is refused with `table-too-large` when its number of lines times
+  (the most `|` characters in one line plus 1) is above 50,000 (a table of 12 columns and 300 rows is about 4,000), and
+  with `too-many-references` when the number of `[` characters times the length of the longest run of lines without a
+  blank line that holds `]:` is above 1,000,000 (150 links and 40 definitions of 60 characters is about 450,000). Both
+  count lines and characters, not tables or links, so a long text with one very wide line is refused too. A result
+  above 16 Mi characters is refused with `output-too-large`; the largest result measured at the bounds was about
+  5.9 million characters. The time is not bounded by the cap: the parser takes time that grows with the square of the
+  input or worse for deeply nested quotes and lists, and the slowest accepted text found (`- ` repeated 9,999 times and
+  one line of text) took 7.5 to 10 seconds. The web app and the server stop a call after 5 seconds (the server runs it
+  in its worker pool, so other requests are not held up); the command line has no time limit. Raw HTML in the Markdown
+  is written as escaped text, never as markup, and a link or image with a protocol other than http, https, irc, ircs,
+  mailto or xmpp gets an empty address. The result is HTML source shown as text; there is no preview.
+- **Meta tags:** the address and the image must start with `http://` or `https://` (any case), parse as a URL and hold
+  no space or control character; anything else is refused with `invalid-url`. They are written as typed. A line break
+  inside any value becomes a space, so that a tag stays on one line, and control characters other than a tab are
+  dropped.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

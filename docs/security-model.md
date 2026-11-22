@@ -172,6 +172,20 @@ so the web UI never writes them to the page URL or to browser storage; the phone
 A comment in each schema states the rule, and an e2e test (`tests/e2e/specs/secrets.spec.ts`) types such values into
 each page and checks the URL and browser storage after the settings are written.
 
+## Markdown to HTML
+
+The `markdown` tool turns Markdown into HTML source that the page shows as text; nothing renders it. micromark is
+called without `allowDangerousHtml` and without `allowDangerousProtocol`: raw HTML in the input comes out as escaped
+text, and a link or image whose protocol is not http, https, irc, ircs, mailto or xmpp gets an empty address. Tests
+fail if either option is switched on. Two things are refused before the parser runs, because the parser's work cannot
+be seen afterwards: GFM pads each table row to the width of its header, and a reference definition's destination and
+title are written again at every use, so 20,000 characters could write over 100 million characters and end a worker
+with its heap, and with it the server process. `table-too-large` bounds lines times the most pipes in a line (50,000);
+`too-many-references` bounds `[` characters times the longest run of lines without a blank line that holds `]:`
+(1,000,000). Both count input units, so the same input gives the same answer everywhere. The result is checked against
+`MAX_WRITTEN_LENGTH` after parsing. Time is bounded only by the 5 second limit of the browser worker and of the
+server's worker pool (a call that nests quotes and lists can take over 7 seconds); the command line has no limit.
+
 ## Crypto tools
 
 The eight crypto tools (`hash`, `token`, `password-hash`, `key-pair`, `encrypt`, `bip39`, `otp`, `password-strength`)

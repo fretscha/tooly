@@ -20,4 +20,14 @@ test.describe('Markdown to HTML', () => {
     await expect(page.locator('script', { hasText: '__ran' })).toHaveCount(0);
     await expect(page.locator('#tool-root a[href=""]')).toHaveCount(0);
   });
+
+  test('refuses text that could make a table of millions of cells, at the field', async ({ page, site }) => {
+    await site.gotoTool('markdown', { mode: 'to-html' });
+    const header = `|${'a|'.repeat(2_500)}\n|${'-|'.repeat(2_500)}\n`;
+    await page.getByLabel('Markdown', { exact: true }).fill(header + 'a\n'.repeat((20_000 - header.length) / 2));
+    await expect(page.locator('#markdown-field-markdown-error')).toContainText('too many cells');
+    // The page still answers: the same field takes ordinary text again.
+    await page.getByLabel('Markdown', { exact: true }).fill('*ok*');
+    await expect(page.getByLabel('HTML', { exact: true })).toHaveValue('<p><em>ok</em></p>');
+  });
 });

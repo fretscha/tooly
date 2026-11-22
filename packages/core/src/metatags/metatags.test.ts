@@ -123,11 +123,33 @@ describe('generateMetaTags', () => {
       ['image', 'data:image/png;base64,AAAA'],
       ['url', 'https://'],
       ['url', 'http://exa mple.org'],
+      // The URL class is lenient: it reads these as http://e.org/, but they are not what was typed.
+      ['url', 'https:e.org'],
+      ['url', 'https:/e.org'],
+      ['url', 'https:\\\\e.org'],
+      ['url', 'HTTPS:e.org'],
+      ['image', 'http:e.org/a.png'],
+      // What is written must be what was validated: no whitespace or control character anywhere.
+      ['url', 'https://e.org/a b'],
+      ['url', ' https://e.org/'],
+      ['url', 'https://e.org/ '],
+      ['url', 'https://e.org/a\tb'],
+      ['url', 'https://e.org/a\nb'],
+      ['image', 'https://e.org/a\rb.png'],
+      ['image', 'https://e.org/a\x00b.png'],
+      ['image', 'https://e.org/a\x7fb.png'],
     ] as const)('refuses %s %j', (field, value) => {
       expect(() => generateMetaTags({ ...tags, [field]: value })).toThrow(
         expect.objectContaining({ code: 'invalid-url', field }),
       );
     });
+
+    test.each(['http://e.org', 'HTTP://E.ORG/a?b=c#d', 'https://e.org:8080/a%20b', 'https://[::1]/'])(
+      'accepts %s',
+      (url) => {
+        expect(generateMetaTags({ ...tags, url })).toContain(`content="${url}"`);
+      },
+    );
 
     test('does not echo the value and keeps no cause', () => {
       let error: unknown;
