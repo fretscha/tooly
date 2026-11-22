@@ -409,9 +409,10 @@ host they report `webcrypto-unavailable`.
   with `browser-only`). Tiptap 3.35.0 (on ProseMirror) with the starter kit minus links and underline: paragraphs,
   headings 1 to 3, bullet and numbered lists, quotes, code blocks, rules, and bold, italic, strike and inline code.
   The HTML below the editor is what `getHTML()` returns, shown as text with copy and download (`rich-text.html`); it
-  stops updating above 200,000 characters. Pasting keeps the text and drops the formatting: a paste inserts only the
-  clipboard's plain text, a drop from outside inserts only its plain text, a dropped file or a clipboard with only HTML
-  inserts nothing, and HTML is never read. Text above 200,000 characters is refused. Moving a selection by dragging
+  stops updating above 200,000 characters. Pasting keeps the text and drops all formatting: a paste inserts only the
+  clipboard's plain text, exactly as it is (Markdown-looking text such as `**a**` stays literal; the Markdown-like
+  shortcuts still format while typing), a drop from outside inserts only its plain text, a dropped file or a
+  clipboard with only HTML inserts nothing, and HTML is never read. Text above 100,000 characters is refused. Moving a selection by dragging
   inside the editor works. Tab is not bound to indentation outside lists; inside a list it nests an item, and Escape
   moves focus from the text to the toolbar. Nothing is stored or put in the URL. The editor is a chunk of its own that
   only this page loads.

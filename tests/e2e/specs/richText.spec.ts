@@ -4,6 +4,7 @@ import { expect, test } from '../fixtures.ts';
 import { drop, dropFile, editorReady, paste, richText } from '../support/editor.ts';
 import { FREEZE_PASTES } from '../support/freezePayloads.ts';
 import { HOSTILE_PASTES } from '../support/hostilePastes.ts';
+import { RULE_PASTES } from '../support/plainPastes.ts';
 
 test.describe('the rich-text editor', () => {
   test('is a browser-only tool with no API', () => {
@@ -116,7 +117,8 @@ test.describe('the rich-text editor', () => {
     await button('Bold').click();
     await button('Italic').click();
     await button('Heading 1').click();
-    await expect(page.locator('#tool-root').getByRole('status')).toHaveText('');
+    // Both polite regions of the page (the tool frame's and the editor's own) stay empty.
+    await expect(page.locator('#tool-root [role="status"]')).toHaveText(['', '']);
     expect(new URL(page.url()).search).toBe(before);
     expect(new URL(page.url()).hash).toBe('');
     expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
@@ -133,7 +135,7 @@ test.describe('the rich-text editor', () => {
     await expect(source).toHaveValue('<p>keep</p>');
     await page.keyboard.type('!');
     await expect(source).toHaveValue('<p>keep!</p>');
-    await expect(status).toBeHidden();
+    await expect(status).toHaveText('');
   });
 
   // Every payload of the two adversarial reviews, as the HTML flavour of a paste and of a drop (with and without a
@@ -167,6 +169,71 @@ test.describe('the rich-text editor', () => {
       const origin = new URL(page.url()).origin;
       expect(requests().filter((request) => request.origin !== origin)).toEqual([]);
       expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+    });
+  }
+
+  for (const [name, text] of Object.entries(RULE_PASTES)) {
+    test(`plain text that looks like formatting is inserted as it is, and the page answers: ${name}`, async ({
+      page,
+      site,
+    }) => {
+      await site.gotoTool('rich-text');
+      await editorReady(page);
+      const { editor, button } = richText(page);
+      await editor.click();
+      expect(text.length).toBeLessThanOrEqual(100_000);
+      await paste(page, { text });
+      // The click is answered within the normal timeout; before paste rules were switched off the first shapes took
+      // 6 to 24 seconds, and the largest crashed the renderer.
+      await button('Bold').click();
+      await expect(button('Bold')).toHaveAttribute('aria-pressed', 'true');
+      const found = await editor.evaluate((root) => {
+        const tiptap = (root as HTMLElement & { editor: { getText(options: object): string } }).editor;
+        return {
+          marks: root.querySelectorAll('strong, em, s, code, h1, ul, ol').length,
+          text: tiptap.getText({ blockSeparator: '\n' }).replaceAll(/\s+/g, ' ').trim(),
+        };
+      });
+      expect(found.marks).toBe(0);
+      expect(found.text).toBe(text.replaceAll(/\s+/g, ' ').trim());
+    });
+  }
+
+  for (const [locale, refused, region] of [
+    [undefined, 'The limit is 100,000 characters.', 'status'],
+    ['de' as const, 'Die Grenze liegt bei 100.000 Zeichen.', 'status'],
+  ] as const) {
+    test(`a refused paste reaches assistive technology through a polite live region (${locale ?? 'en'})`, async ({
+      page,
+      site,
+    }) => {
+      await site.gotoTool('rich-text', {}, locale ? { locale } : {});
+      // The labels differ by language; the editor and its buttons are found by what they are, not by name.
+      await expect(page.locator('[data-command="bold"]')).toBeEnabled();
+      const status = page.getByTestId('rich-text-status');
+      // The region is in the page, polite and empty before anything is refused: that is what lets a screen reader
+      // announce what appears in it. (The tool frame's own region is out of reach of this tool.)
+      await expect(status).toHaveAttribute('role', region);
+      await expect(status).toHaveAttribute('aria-live', 'polite');
+      await expect(status).toHaveText('');
+      await page.evaluate(() => {
+        const watched = document.querySelector('[data-testid="rich-text-status"]') as HTMLElement;
+        (window as unknown as { __live: string[] }).__live = [];
+        new MutationObserver(() => {
+          (window as unknown as { __live: string[] }).__live.push(watched.textContent);
+        }).observe(watched, { childList: true, subtree: true, characterData: true });
+      });
+      await page.locator('.ProseMirror').click();
+      await page.locator('.ProseMirror').evaluate((element) => {
+        const transfer = new DataTransfer();
+        transfer.setData('text/plain', 'x'.repeat(100_001));
+        element.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }),
+        );
+      });
+      await expect(status).toContainText(refused);
+      const seen = await page.evaluate(() => (window as unknown as { __live: string[] }).__live);
+      expect(seen.some((text) => text.includes(refused))).toBe(true);
     });
   }
 
@@ -228,11 +295,11 @@ test.describe('the rich-text editor', () => {
     const { editor, source, status, button } = richText(page);
     await editor.click();
     await page.keyboard.type('keep');
-    await drop(page, { text: 'x'.repeat(200_001) });
-    await expect(status).toContainText('The limit is 200,000 characters.');
+    await drop(page, { text: 'x'.repeat(100_001) });
+    await expect(status).toContainText('The limit is 100,000 characters.');
     await expect(source).toHaveValue('<p>keep</p>');
     await page.keyboard.type('!');
-    await expect(status).toBeHidden();
+    await expect(status).toHaveText('');
     await page.keyboard.press('ControlOrMeta+A');
     await button('Bold').click();
     await expect(button('Bold')).toHaveAttribute('aria-pressed', 'true');
@@ -266,15 +333,16 @@ test.describe('the rich-text editor', () => {
     await page.keyboard.type('start');
     await expect(source).toHaveValue('<p>start</p>');
     // Two pastes under the paste limit that together exceed the source limit.
-    await paste(page, { text: 'a'.repeat(150_000) });
-    await paste(page, { text: 'b'.repeat(150_000) });
+    await paste(page, { text: 'a'.repeat(90_000) });
+    await paste(page, { text: 'b'.repeat(90_000) });
+    await paste(page, { text: 'c'.repeat(90_000) });
     await expect(status).toContainText('200,000 characters');
     expect((await source.inputValue()).length).toBeLessThanOrEqual(200_000);
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.press('Delete');
     await page.keyboard.type('short');
     await expect(source).toHaveValue('<p>short</p>');
-    await expect(status).toBeHidden();
+    await expect(status).toHaveText('');
     await expect(button('Bold')).toBeEnabled();
   });
 

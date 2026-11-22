@@ -48,14 +48,10 @@ function fakeEditor() {
   };
 }
 
-const mount = (
-  create: ReturnType<typeof fakeEditor>['create'],
-  locale: 'en' | 'de' = 'en',
-  announce?: (t: string) => void,
-) =>
+const mount = (create: ReturnType<typeof fakeEditor>['create'], locale: 'en' | 'de' = 'en') =>
   render(UI, {
     props: { ...uiProps('rich-text', '', locale), create },
-    context: toolContextEntries({ locale }, announce),
+    context: toolContextEntries({ locale }),
   });
 const source = () => screen.getByLabelText<HTMLTextAreaElement>('HTML source');
 const button = (name: string) => screen.getByRole('button', { name });
@@ -164,43 +160,66 @@ describe('Rich text UI', () => {
     });
     editor.html(`<p>${'a'.repeat(200_000)}</p>`);
     await waitFor(() => {
-      expect(screen.getByTestId('rich-text-status').hidden).toBe(false);
+      expect(screen.getByTestId('rich-text-status').textContent.trim()).not.toBe('');
     });
     expect(screen.getByTestId('rich-text-status').textContent).toContain('200,000 characters');
     expect(source().value).toBe('<p>small</p>');
     editor.html(`<p>${'a'.repeat(199_990)}</p>`);
     await waitFor(() => {
-      expect(screen.getByTestId('rich-text-status').hidden).toBe(true);
+      expect(screen.getByTestId('rich-text-status').textContent.trim()).toBe('');
     });
     expect(source().value.length).toBe(199_997);
   });
 
-  it('announces the stop once, not for every keystroke', async () => {
+  // The page's live region, found the way assistive technology finds it: a polite status region inside the UI. No
+  // announcer is injected, so this renders as the page does, where the tool frame's own announcer is out of reach.
+  const liveRegion = (): HTMLElement => {
+    const region = screen.getByTestId('rich-text-status');
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.getAttribute('aria-live')).toBe('polite');
+    return region;
+  };
+
+  it('puts the stop of the source in the live region once, and does not touch it for every keystroke', async () => {
     const editor = fakeEditor();
-    const announce = vi.fn();
-    mount(editor.create, 'en', announce);
-    editor.html(`<p>${'a'.repeat(200_000)}</p>`);
+    mount(editor.create);
+    const region = liveRegion();
+    expect(region.textContent.trim()).toBe('');
+    let mutations = 0;
+    new MutationObserver((records) => {
+      mutations += records.length;
+    }).observe(region, { childList: true, subtree: true, characterData: true });
     editor.html(`<p>${'a'.repeat(200_001)}</p>`);
-    editor.html(`<p>${'a'.repeat(200_002)}</p>`);
     await waitFor(() => {
-      expect(announce).toHaveBeenCalledTimes(1);
+      expect(region.textContent).toContain('200,000');
     });
-    expect(announce.mock.calls[0]?.[0]).toContain('200,000');
+    await Promise.resolve();
+    const afterStop = mutations;
+    expect(afterStop).toBeGreaterThan(0);
+    editor.html(`<p>${'a'.repeat(200_002)}</p>`);
+    editor.html(`<p>${'a'.repeat(200_003)}</p>`);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(mutations).toBe(afterStop);
   });
 
-  it('says so when the editor refuses a paste for its size, and announces it', async () => {
+  it('says so in the live region when the editor refuses a paste for its size, again for a second refusal', async () => {
     const editor = fakeEditor();
-    const announce = vi.fn();
-    mount(editor.create, 'en', announce);
+    mount(editor.create);
+    const region = liveRegion();
     editor.options().onPasteRefused?.();
     await waitFor(() => {
-      expect(screen.getByTestId('rich-text-status').textContent).toContain('too large');
+      expect(region.textContent).toContain('too large');
     });
-    expect(screen.getByTestId('rich-text-status').textContent).toContain('The limit is 200,000 characters.');
-    expect(announce).toHaveBeenCalledTimes(1);
+    expect(region.textContent).toContain('The limit is 100,000 characters.');
+    const first = region.querySelector('span');
+    editor.options().onPasteRefused?.();
+    await waitFor(() => {
+      expect(region.querySelector('span')).not.toBe(first);
+    });
     editor.html('<p>next</p>');
     await waitFor(() => {
-      expect(screen.getByTestId('rich-text-status').hidden).toBe(true);
+      expect(region.textContent.trim()).toBe('');
     });
   });
 
@@ -211,13 +230,12 @@ describe('Rich text UI', () => {
     expect(document.activeElement).toBe(button('Bold'));
   });
 
-  it('does not announce the state of the toolbar', () => {
+  it('does not put the state of the toolbar in the live region', () => {
     const editor = fakeEditor();
-    const announce = vi.fn();
-    mount(editor.create, 'en', announce);
+    mount(editor.create);
     editor.set('bold', true);
     editor.set('bold', false);
-    expect(announce).not.toHaveBeenCalled();
+    expect(liveRegion().textContent.trim()).toBe('');
   });
 
   it('destroys the editor when the page unmounts', () => {

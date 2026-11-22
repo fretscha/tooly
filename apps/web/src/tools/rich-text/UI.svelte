@@ -4,7 +4,7 @@
   import OutputPane from '../../components/OutputPane.svelte';
   import ToolFrame from '../../components/ToolFrame.svelte';
   import { logWarning } from '../../lib/log.ts';
-  import { getAnnouncer, getToolEnv } from '../../lib/toolContext.ts';
+  import { getToolEnv } from '../../lib/toolContext.ts';
   import type { ToolUiProps } from '../types.ts';
   import { MAX_PASTE_TEXT, createEditor, type EditorCommand, type EditorHandle } from './editor.ts';
   import './editor.css';
@@ -12,7 +12,6 @@
   /** The editor is a prop so tests hand in their own; the default is the real one. */
   let { tool, create = createEditor }: ToolUiProps & { create?: typeof createEditor } = $props();
   const { locale } = getToolEnv();
-  const announce = getAnnouncer();
 
   // Above this the source pane stops updating: a copy of a megabyte of HTML per keystroke is what slows the page.
   const SOURCE_LIMIT = 200_000;
@@ -67,6 +66,8 @@
   let source = $state('');
   let frozen = $state(false);
   let refused = $state('');
+  // A refusal repeated word for word is not announced again by a live region unless its node is new.
+  let notices = $state(0);
   // Replaced only when something changed, so typing does not touch the toolbar's DOM.
   let states = $state.raw<Record<EditorCommand, boolean>>(
     Object.fromEntries(ALL.map((command) => [command, false])) as Record<EditorCommand, boolean>,
@@ -84,7 +85,6 @@
   function changed(html: string): void {
     refused = '';
     if (html.length > SOURCE_LIMIT) {
-      if (!frozen) announce(m.tool_rich_text_frozen({ limit: SOURCE_LIMIT.toLocaleString(locale) }, { locale }));
       frozen = true;
       return;
     }
@@ -94,7 +94,7 @@
 
   function pasteRefused(): void {
     refused = m.tool_rich_text_paste_refused({ text: MAX_PASTE_TEXT.toLocaleString(locale) }, { locale });
-    announce(refused);
+    notices += 1;
   }
 
   function run(command: EditorCommand): void {
@@ -167,8 +167,13 @@
     </div>
     <div class="rich-text-editor" data-testid="rich-text-editor" bind:this={host}></div>
     <p id="rich-text-hint" class="text-base-content/70 text-xs">{m.tool_rich_text_hint({}, { locale })}</p>
-    <p class="text-warning text-sm" data-testid="rich-text-status" hidden={refused === '' && !frozen}>
-      {refused || (frozen ? m.tool_rich_text_frozen({ limit: SOURCE_LIMIT.toLocaleString(locale) }, { locale }) : '')}
+    <!-- A live region of its own, present from the start so that what appears in it is announced; the tool frame's
+         region is not reachable from here (the frame provides it to its children only). -->
+    <p class="text-warning min-h-5 text-sm" role="status" aria-live="polite" data-testid="rich-text-status">
+      {#key notices}<span
+          >{refused ||
+            (frozen ? m.tool_rich_text_frozen({ limit: SOURCE_LIMIT.toLocaleString(locale) }, { locale }) : '')}</span
+        >{/key}
     </p>
   </div>
 

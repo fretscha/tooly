@@ -211,7 +211,11 @@ How the text goes in: the editor's `paste` and `drop` handlers run before ProseM
 `handlePaste` and `handleDrop` props run only after the clipboard has been parsed), prevent the browser's default, read
 `text/plain`, and call `view.pasteText`, ProseMirror's own plain-text path. It builds one paragraph per line from DOM
 nodes it creates (a run of line breaks counts as one), one text node in a code block, and goes through undo like typed
-text. Text that looks like markup (`<b>x</b>`) is inserted as that text, and the HTML source below the editor shows it
+text. Text that looks like markup (`<b>x</b>`) is inserted as that text, and so is text that looks like Markdown
+(`**a**`, `` `a` ``): the editor is created with `enablePasteRules: false`, because Tiptap's mark paste rules ran on
+every match of a paste and cost time and memory with the square of the matches (4,000 `` `a` `` runs, 16 KB, took 6 s
+and 435 MB; 50,000 crashed the renderer). The input rules that format while typing (`**a**`, `# `, `- `) stay: they run
+on one typed character at a time. Pasted text is inserted as the text it is, and the HTML source below the editor shows it
 escaped. A drag that starts inside the editor (a selection moved by the mouse) is left to ProseMirror: it carries a
 slice of the document and no HTML. Copying out of the editor still writes HTML to the clipboard; pasting it back keeps
 the text only.
@@ -221,8 +225,9 @@ bold, italic, strike and code marks), and the page uses neither `{@html}` nor `i
 `editor.getHTML()` in a read-only text field. The link and underline extensions of the starter kit are switched off and
 no image extension is installed. `editor.css` is a stylesheet of the page, and the editor is created with
 `injectCSS: false`, so Tiptap writes no `<style>` element; ProseMirror's own inline styles are set through the CSSOM
-(`element.style.x = ...`), which the policy allows. One paste or drop may carry at most 200,000 characters of text;
-above that it is refused with a message (100,000 two-character lines take about 0.8 s). The HTML source stops updating
+(`element.style.x = ...`), which the policy allows. One paste or drop may carry at most 100,000 characters of text;
+above that it is refused with a message. The limit is the largest round number whose worst shape answers a click within
+about a second (100,000 two-character lines into a paragraph: 0.9 s; 150,000: 1.3 s). The HTML source stops updating
 above 200,000 characters and says so. Nothing is stored and nothing goes to the URL.
 
 End-to-end tests (`tests/e2e/specs/richText.spec.ts`, payloads in `tests/e2e/support/hostilePastes.ts` and

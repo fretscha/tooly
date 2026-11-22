@@ -231,6 +231,13 @@ describe('pasting takes the plain text and nothing else', () => {
     expect(tiptap.getHTML()).toBe('<p>&lt;b&gt;x&lt;/b&gt; &amp; &lt;img src=x onerror=alert(1)&gt;</p>');
   });
 
+  it('inserts text that looks like Markdown literally: no paste rule turns it into marks', () => {
+    const { host, tiptap } = mount('<p></p>');
+    tiptap.commands.focus();
+    paste(host, { text: '**a** *b* ~~c~~ `d`' });
+    expect(tiptap.getHTML()).toBe('<p>**a** *b* ~~c~~ `d`</p>');
+  });
+
   it('turns lines into paragraphs, and keeps them as lines in a code block', () => {
     const { host, handle, tiptap } = mount('<p></p>');
     tiptap.commands.focus();

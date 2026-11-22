@@ -32,9 +32,10 @@ export interface EditorHandle {
 
 /**
  * The most plain text one paste or drop may carry. A megabyte in two-character lines is 500,000 paragraphs and froze
- * the page for over three seconds; 200,000 characters of it take about 0.8 s.
+ * the page for over three seconds. The limit is set by measuring to an answered click: 100,000 characters of the worst
+ * shape (two-character lines into a paragraph) answer in 0.9 s, 150,000 in 1.3 s.
  */
-export const MAX_PASTE_TEXT = 200_000;
+export const MAX_PASTE_TEXT = 100_000;
 
 export interface EditorOptions {
   /** The accessible name of the editing area. */
@@ -168,6 +169,10 @@ export function createEditor(
     extensions: [KIT, ...(options.onEscape ? [leaveWithEscape(options.onEscape)] : [])],
     // The stylesheet is editor.css, bundled with the page: an injected <style> element would need a CSP hash.
     injectCSS: false,
+    // Paste rules (the kit's Markdown-like rules for bold, italic, strike and code) run on every match of the text a
+    // paste inserts, and their cost and memory grow with the square of the matches: 4,000 `a` runs (16 KB) took 6 s.
+    // Pasted text is inserted as the text it is. Input rules, which run on one typed character at a time, stay.
+    enablePasteRules: false,
     editorProps: {
       handleDOMEvents: {
         paste: (view, event) => handlePaste(view, event, options.onPasteRefused),

@@ -1216,7 +1216,7 @@
   "tool_rich_text_cmd_redo": "Redo",
   "tool_rich_text_hint": "Press Escape in the text to move to the formatting buttons. Tab moves on to the next control.",
   "tool_rich_text_source": "HTML source",
-  "tool_rich_text_note": "The source is what the editor writes. Pasting keeps the text and drops the formatting.",
+  "tool_rich_text_note": "The source is what the editor writes. Pasting inserts the text exactly as it is, without any formatting; Markdown-like shortcuts such as # or ** still work while you type.",
   "tool_rich_text_frozen": "The HTML is longer than {limit} characters, so the source below is no longer updated. Shorten the text to see it again.",
   "tool_rich_text_paste_refused": "That paste is too large and was not inserted. The limit is {text} characters.",
   "tool_rich_text_failed": "The editor could not be started."
