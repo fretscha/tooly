@@ -325,3 +325,18 @@ test.describe('milestone 2D validate tools keep personal data out of the page st
     },
   ]);
 });
+
+// The Basic-auth header is a credential (a secret mode); a URL to parse and a safelink can carry credentials and
+// tokens in their userinfo and query, so their modes are not secret but declare no urlFields and no persistFields.
+test.describe('milestone 2E web tools keep credentials out of the page state', () => {
+  personalDataTests([
+    {
+      slug: 'url',
+      mode: 'parse',
+      // The result shows the host in lower case and the parts separately, never in the typed spelling.
+      fields: { url: 'https://SENTINEL-2E-user:SENTINEL-2E-pw@Example.org/?token=SENTINEL-2E-token' },
+      needles: ['https://SENTINEL-2E-user:SENTINEL-2E-pw@Example.org/?token=SENTINEL-2E-token'],
+      stored: ['SENTINEL-2E-pw', 'SENTINEL-2E-token', 'https://sentinel-2e-user:SENTINEL-2E-pw@example.org'],
+    },
+  ]);
+});

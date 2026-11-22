@@ -809,5 +809,21 @@
   "tool_phone_value_type_voicemail": "Sprachbox",
   "tool_phone_value_type_fixed_line_or_mobile": "Festnetz oder Mobilfunk",
   "tool_phone_value_type_fixed_line": "Festnetz",
-  "tool_phone_value_type_mobile": "Mobilfunk"
+  "tool_phone_value_type_mobile": "Mobilfunk",
+  "tool_url_name": "URL-Parser",
+  "tool_url_description": "Zerlegt eine URL in Protokoll, Zugangsdaten, Host, Port, Pfad, Query und Fragment und listet die Query-Parameter dekodiert und in der Reihenfolge auf. Zugangsdaten bleiben prozentkodiert, und ein internationaler Hostname wird in Punycode angezeigt.",
+  "tool_url_mode_parse": "Zerlegen",
+  "tool_url_field_url": "URL",
+  "tool_url_out_protocol": "Protokoll",
+  "tool_url_out_username": "Benutzername (prozentkodiert)",
+  "tool_url_out_password": "Passwort (prozentkodiert)",
+  "tool_url_out_hostname": "Hostname",
+  "tool_url_out_port": "Port",
+  "tool_url_out_pathname": "Pfad",
+  "tool_url_out_search": "Query-String",
+  "tool_url_out_hash": "Fragment",
+  "tool_url_out_origin": "Origin",
+  "tool_url_out_params": "Query-Parameter",
+  "tool_url_out_key": "Name",
+  "tool_url_out_value": "Wert"
 }

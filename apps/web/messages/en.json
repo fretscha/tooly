@@ -809,5 +809,21 @@
   "tool_phone_value_type_voicemail": "Voicemail",
   "tool_phone_value_type_fixed_line_or_mobile": "Fixed line or mobile",
   "tool_phone_value_type_fixed_line": "Fixed line",
-  "tool_phone_value_type_mobile": "Mobile"
+  "tool_phone_value_type_mobile": "Mobile",
+  "tool_url_name": "URL parser",
+  "tool_url_description": "Split a URL into protocol, credentials, host, port, path, query and fragment, and list the query parameters decoded and in order. Credentials stay percent-encoded and an international host name is shown in Punycode.",
+  "tool_url_mode_parse": "Parse",
+  "tool_url_field_url": "URL",
+  "tool_url_out_protocol": "Protocol",
+  "tool_url_out_username": "User name (percent-encoded)",
+  "tool_url_out_password": "Password (percent-encoded)",
+  "tool_url_out_hostname": "Host name",
+  "tool_url_out_port": "Port",
+  "tool_url_out_pathname": "Path",
+  "tool_url_out_search": "Query string",
+  "tool_url_out_hash": "Fragment",
+  "tool_url_out_origin": "Origin",
+  "tool_url_out_params": "Query parameters",
+  "tool_url_out_key": "Name",
+  "tool_url_out_value": "Value"
 }

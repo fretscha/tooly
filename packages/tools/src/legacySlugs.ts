@@ -109,7 +109,6 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'qrcode-generator',
   'safelink-decoder',
   'svg-placeholder-generator',
-  'url-parser',
   'user-agent-parser',
   'wifi-qrcode-generator',
 ];

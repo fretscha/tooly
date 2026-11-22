@@ -41,4 +41,5 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   'text-transform': () => import('@tooly/tools/specs/text-transform').then((m) => m.textTransformSpec),
   token: () => import('@tooly/tools/specs/token').then((m) => m.tokenSpec),
   units: () => import('@tooly/tools/specs/units').then((m) => m.unitsSpec),
+  url: () => import('@tooly/tools/specs/url').then((m) => m.urlSpec),
 };

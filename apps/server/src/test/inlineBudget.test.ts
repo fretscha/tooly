@@ -99,6 +99,9 @@ const WORST_INPUT: Record<string, Row> = {
   // call, the most for this padded British number that is accepted and read in full. Far below the 100 ms limit for
   // inline modes.
   'phone/parse': accepted({ number: `${'020 7946 0958'.padEnd(63, ' ')}0`, defaultCountry: 'GB' }),
+  // The costliest accepted input: 600 empty-valued parameters fill most of the 2,000 characters of the URL; the
+  // platform parses them in well under a millisecond.
+  'url/parse': accepted({ url: `https://example.org/?${'a=&'.repeat(600)}` }),
   'random-port/generate': accepted({ min: 1, max: 65_535 }),
   'regex/cheat-sheet': accepted({}),
   // The longest numeral and its value; about 0.001 ms a call, far below the 100 ms limit for inline modes.
