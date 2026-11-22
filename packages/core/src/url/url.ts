@@ -17,9 +17,9 @@ export interface ParsedUrl {
 export function parseUrlStrict(text: string): URL {
   try {
     return new URL(text.trim());
-  } catch (cause) {
-    // The platform's message can quote the input, so it is dropped and only kept as the cause.
-    throw new ToolError('invalid-url', 'The input is not an absolute URL.', { field: 'url', cause });
+  } catch {
+    // No cause: the platform's TypeError carries the whole input as `.input`, and a URL can hold credentials.
+    throw new ToolError('invalid-url', 'The input is not an absolute URL.', { field: 'url' });
   }
 }
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ToolError } from '../errors.ts';
 import { decodeSafelink } from './safelink.ts';
 
 const wrap = (host: string) =>
@@ -22,5 +23,18 @@ describe('decodeSafelink', () => {
 
   it('refuses text that is not a URL', () => {
     expect(() => decodeSafelink('nonsense')).toThrow(expect.objectContaining({ code: 'invalid-url', field: 'url' }));
+  });
+
+  it('keeps no cause when the wrapped link is not a URL', () => {
+    const wrapper = 'https://eur01.safelinks.protection.outlook.com/?url=hunter2%20nonsense';
+    let thrown: unknown;
+    try {
+      decodeSafelink(wrapper);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ToolError);
+    expect(thrown).toMatchObject({ code: 'not-a-safelink', field: 'url' });
+    expect(thrown).not.toHaveProperty('cause');
   });
 });

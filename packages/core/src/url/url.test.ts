@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ToolError } from '../errors.ts';
 import { parseUrl } from './url.ts';
 
 describe('parseUrl', () => {
@@ -56,5 +57,21 @@ describe('parseUrl', () => {
     }
     expect(thrown).toMatchObject({ code: 'invalid-url' });
     expect((thrown as Error).message).not.toContain('mple');
+  });
+
+  // In Node the platform's TypeError carries the whole input as `.input`, and a URL can hold credentials.
+  it('keeps no cause of the platform error, which carries the input', () => {
+    const secret = 'https://user:hunter2@exa mple.org/';
+    expect(() => new URL(secret)).toThrow(expect.objectContaining({ input: secret }));
+    let thrown: unknown;
+    try {
+      parseUrl(secret);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(ToolError);
+    expect(thrown).toMatchObject({ code: 'invalid-url', field: 'url' });
+    expect(thrown).not.toHaveProperty('cause');
+    expect((thrown as ToolError).message).not.toContain('hunter2');
   });
 });

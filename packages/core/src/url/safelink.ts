@@ -3,8 +3,7 @@ import { parseUrlStrict } from './url.ts';
 
 const SAFELINK_HOST = 'safelinks.protection.outlook.com';
 
-const notASafelink = (cause?: unknown) =>
-  new ToolError('not-a-safelink', 'The input is not an Outlook safelink.', { field: 'url', cause });
+const notASafelink = () => new ToolError('not-a-safelink', 'The input is not an Outlook safelink.', { field: 'url' });
 
 /** Reads the link out of an Outlook safelink; the host is checked so that a look-alike address is never "decoded". */
 export function decodeSafelink(text: string): string {
@@ -17,7 +16,8 @@ export function decodeSafelink(text: string): string {
   try {
     new URL(target);
     return target;
-  } catch (cause) {
-    throw notASafelink(cause);
+  } catch {
+    // No cause: the platform's TypeError carries the wrapped link as `.input`, and a link can hold credentials.
+    throw notASafelink();
   }
 }
