@@ -19,6 +19,10 @@
       "description": "Convert an integer of any size between number bases 2 to 64. The digits are 0-9 and a-z up to base 36, read in either case; bases 37 to 64 use 0-9, a-z, A-Z, + and /, and are case-sensitive. The value may start with a minus sign and takes at most 1,000 characters."
     },
     {
+      "name": "Basic-auth header",
+      "description": "Build the HTTP Basic authentication header for a user name and a password: the Base64 of the UTF-8 bytes of username:password, as RFC 7617 defines it. The user name may not contain a colon."
+    },
+    {
       "name": "BIP39 mnemonics",
       "description": "Generate a BIP39 recovery phrase, or convert between a phrase and its entropy as hex. Ten word lists; 12 to 24 words."
     },
@@ -521,6 +525,158 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/basic-auth/generate": {
+      "post": {
+        "operationId": "basic-auth_generate",
+        "summary": "Generate",
+        "description": "Build the HTTP Basic authentication header for a user name and a password: the Base64 of the UTF-8 bytes of username:password, as RFC 7617 defines it. The user name may not contain a colon. The response is sent with Cache-Control: no-store.",
+        "tags": [
+          "Basic-auth header"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "default": ""
+                  },
+                  "password": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "default": ""
+                  }
+                },
+                "required": []
+              },
+              "example": {
+                "username": "Aladdin",
+                "password": "open sesame"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "header": {
+                      "type": "string"
+                    },
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "header",
+                    "token"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-secret": true
       }
     },
     "/api/v1/bip39/generate": {

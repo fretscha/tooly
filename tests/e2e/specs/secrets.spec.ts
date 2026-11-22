@@ -328,7 +328,18 @@ test.describe('milestone 2D validate tools keep personal data out of the page st
 
 // The Basic-auth header is a credential (a secret mode); a URL to parse and a safelink can carry credentials and
 // tokens in their userinfo and query, so their modes are not secret but declare no urlFields and no persistFields.
+const AUTH_MARKER = 'SENTINEL-2E-e2e-password';
+
 test.describe('milestone 2E web tools keep credentials out of the page state', () => {
+  secretModeTests([
+    {
+      slug: 'basic-auth',
+      mode: 'generate',
+      fields: { username: 'SENTINEL-2E-e2e-user', password: AUTH_MARKER },
+      needles: [AUTH_MARKER, 'SENTINEL-2E-e2e-user'],
+    },
+  ]);
+
   personalDataTests([
     {
       slug: 'url',

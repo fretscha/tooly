@@ -2,6 +2,7 @@ import type { ToolDef } from './contract.ts';
 import { createRegistry } from './registry.ts';
 import { asciiArtTool } from './tools/ascii-art/tool.ts';
 import { baseTool } from './tools/base/tool.ts';
+import { basicAuthTool } from './tools/basic-auth/tool.ts';
 import { bip39Tool } from './tools/bip39/tool.ts';
 import { codecTool } from './tools/codec/tool.ts';
 import { cronTool } from './tools/cron/tool.ts';
@@ -49,6 +50,7 @@ export * from './registry.ts';
 const tools: ToolDef[] = [
   asciiArtTool,
   baseTool,
+  basicAuthTool,
   bip39Tool,
   codecTool,
   cronTool,

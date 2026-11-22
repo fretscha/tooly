@@ -107,6 +107,7 @@ const WORST_INPUT: Record<string, Row> = {
   'safelink/decode': accepted({
     url: `https://eur01.safelinks.protection.outlook.com/?url=${encodeURIComponent(`https://example.org/?${'a=1&'.repeat(980)}`)}`,
   }),
+  'basic-auth/generate': accepted({ username: 'u'.repeat(255), password: 'p'.repeat(255) }),
   'random-port/generate': accepted({ min: 1, max: 65_535 }),
   'regex/cheat-sheet': accepted({}),
   // The longest numeral and its value; about 0.001 ms a call, far below the 100 ms limit for inline modes.

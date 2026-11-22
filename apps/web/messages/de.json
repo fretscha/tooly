@@ -814,6 +814,8 @@
   "tool_url_description": "Zerlegt eine URL in Protokoll, Zugangsdaten, Host, Port, Pfad, Query und Fragment und listet die Query-Parameter dekodiert und in der Reihenfolge auf. Zugangsdaten bleiben prozentkodiert, und ein internationaler Hostname wird in Punycode angezeigt.",
   "tool_safelink_name": "Outlook-Safelink-Dekodierer",
   "tool_safelink_description": "Liest den ursprünglichen Link aus einem Outlook-Safelink, der protection.outlook.com-Adresse, die Links in E-Mails umhüllt. Jede andere Adresse wird abgelehnt.",
+  "tool_basic_auth_name": "Basic-Auth-Header",
+  "tool_basic_auth_description": "Erzeugt den HTTP-Basic-Authentifizierungs-Header für Benutzername und Passwort: das Base64 der UTF-8-Bytes von Benutzername:Passwort, wie RFC 7617 es definiert. Der Benutzername darf keinen Doppelpunkt enthalten.",
   "tool_url_mode_parse": "Zerlegen",
   "tool_url_field_url": "URL",
   "tool_url_out_protocol": "Protokoll",
@@ -830,5 +832,10 @@
   "tool_url_out_value": "Wert",
   "tool_safelink_mode_decode": "Dekodieren",
   "tool_safelink_field_url": "Outlook-Safelink",
-  "tool_safelink_out_url": "Ursprünglicher Link"
+  "tool_safelink_out_url": "Ursprünglicher Link",
+  "tool_basic_auth_mode_generate": "Erzeugen",
+  "tool_basic_auth_field_username": "Benutzername",
+  "tool_basic_auth_field_password": "Passwort",
+  "tool_basic_auth_out_header": "Header",
+  "tool_basic_auth_out_token": "Token (Base64)"
 }

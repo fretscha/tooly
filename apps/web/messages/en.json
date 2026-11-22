@@ -814,6 +814,8 @@
   "tool_url_description": "Split a URL into protocol, credentials, host, port, path, query and fragment, and list the query parameters decoded and in order. Credentials stay percent-encoded and an international host name is shown in Punycode.",
   "tool_safelink_name": "Outlook safelink decoder",
   "tool_safelink_description": "Read the original link out of an Outlook safelink, the protection.outlook.com address that wraps links in mail. Any other address is refused.",
+  "tool_basic_auth_name": "Basic-auth header",
+  "tool_basic_auth_description": "Build the HTTP Basic authentication header for a user name and a password: the Base64 of the UTF-8 bytes of username:password, as RFC 7617 defines it. The user name may not contain a colon.",
   "tool_url_mode_parse": "Parse",
   "tool_url_field_url": "URL",
   "tool_url_out_protocol": "Protocol",
@@ -830,5 +832,10 @@
   "tool_url_out_value": "Value",
   "tool_safelink_mode_decode": "Decode",
   "tool_safelink_field_url": "Outlook safelink",
-  "tool_safelink_out_url": "Original link"
+  "tool_safelink_out_url": "Original link",
+  "tool_basic_auth_mode_generate": "Generate",
+  "tool_basic_auth_field_username": "User name",
+  "tool_basic_auth_field_password": "Password",
+  "tool_basic_auth_out_header": "Header",
+  "tool_basic_auth_out_token": "Token (Base64)"
 }

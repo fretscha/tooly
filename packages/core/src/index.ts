@@ -86,3 +86,4 @@ export { normalizeEmails } from './email/email.ts';
 export { parsePhone, PHONE_TYPES } from './phone/phone.ts';
 export { parseUrl } from './url/url.ts';
 export { decodeSafelink } from './url/safelink.ts';
+export { basicAuthHeader } from './auth/basic.ts';
