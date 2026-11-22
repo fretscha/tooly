@@ -17,10 +17,12 @@ let index: Promise<MimeIndex> | undefined;
 
 /**
  * mime-db is about 200 kB of JSON, so it is a chunk of its own, fetched when a lookup first runs. The extension index
- * is built once from it. Maps, not plain objects, so that a name like `constructor` is never found by accident.
+ * is built once from it. Maps, not plain objects, so that a name like `constructor` is never found by accident. A
+ * failed load is forgotten, so that one lost chunk fetch does not break every lookup until the page is reloaded.
  */
 function loadIndex(): Promise<MimeIndex> {
-  index ??= import('mime-db/db.json', { with: { type: 'json' } }).then(({ default: db }) => {
+  if (index !== undefined) return index;
+  const loading = import('mime-db/db.json', { with: { type: 'json' } }).then(({ default: db }) => {
     const records = db as Readonly<Record<string, MimeRecord>>;
     const types = new Map<string, MimeRecord>();
     const byExtension = new Map<string, string[]>();
@@ -36,7 +38,11 @@ function loadIndex(): Promise<MimeIndex> {
     }
     return { types, byExtension };
   });
-  return index;
+  index = loading;
+  loading.catch(() => {
+    if (index === loading) index = undefined;
+  });
+  return loading;
 }
 
 export async function mimeByExtension(extension: string): Promise<string[]> {
