@@ -143,6 +143,7 @@ const LIBRARIES: Record<string, string> = {
   '@sindresorhus/slugify': ' unicorn ',
   figlet: 'Invalid font file: missing header',
   'lorem-ipsum': 'Minimum number of sentences per paragraph',
+  bowser: 'UserAgent should be a string',
   cronstrue: 'Expression contains invalid values',
   mathjs: 'Factory, Object, or Array expected',
   ibantools: 'QRIBANNotAllowed',

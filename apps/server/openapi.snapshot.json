@@ -161,6 +161,10 @@
     {
       "name": "URL parser",
       "description": "Split a URL into protocol, credentials, host, port, path, query and fragment, and list the query parameters decoded and in order. Credentials stay percent-encoded and an international host name is shown in Punycode."
+    },
+    {
+      "name": "User-agent parser",
+      "description": "Read a user-agent string and name the client software, rendering engine, operating system and hardware type it reports, with their versions. A field the string does not reveal is left empty."
     }
   ],
   "security": [
@@ -10498,6 +10502,184 @@
                     "hash",
                     "origin",
                     "params"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/user-agent/parse": {
+      "post": {
+        "operationId": "user-agent_parse",
+        "summary": "Parse",
+        "description": "Read a user-agent string and name the client software, rendering engine, operating system and hardware type it reports, with their versions. A field the string does not reveal is left empty.",
+        "tags": [
+          "User-agent parser"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "userAgent": {
+                    "type": "string",
+                    "maxLength": 1000
+                  }
+                },
+                "required": [
+                  "userAgent"
+                ]
+              },
+              "example": {
+                "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "browserName": {
+                      "type": "string"
+                    },
+                    "browserVersion": {
+                      "type": "string"
+                    },
+                    "engineName": {
+                      "type": "string"
+                    },
+                    "engineVersion": {
+                      "type": "string"
+                    },
+                    "osName": {
+                      "type": "string"
+                    },
+                    "osVersion": {
+                      "type": "string"
+                    },
+                    "osVersionName": {
+                      "type": "string"
+                    },
+                    "platformType": {
+                      "type": "string"
+                    },
+                    "platformVendor": {
+                      "type": "string"
+                    },
+                    "platformModel": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "browserName",
+                    "browserVersion",
+                    "engineName",
+                    "engineVersion",
+                    "osName",
+                    "osVersion",
+                    "osVersionName",
+                    "platformType",
+                    "platformVendor",
+                    "platformModel"
                   ]
                 }
               }

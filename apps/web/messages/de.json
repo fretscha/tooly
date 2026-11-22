@@ -837,5 +837,19 @@
   "tool_basic_auth_field_username": "Benutzername",
   "tool_basic_auth_field_password": "Passwort",
   "tool_basic_auth_out_header": "Header",
-  "tool_basic_auth_out_token": "Token (Base64)"
+  "tool_basic_auth_out_token": "Token (Base64)",
+  "tool_user_agent_name": "User-Agent-Parser",
+  "tool_user_agent_description": "Liest einen User-Agent-String und benennt Client-Software, Rendering-Engine, Betriebssystem und Hardwaretyp mit ihren Versionen. Ein Feld, das der String nicht verrät, bleibt leer.",
+  "tool_user_agent_mode_parse": "Zerlegen",
+  "tool_user_agent_field_userAgent": "User-Agent",
+  "tool_user_agent_out_browserName": "Browser",
+  "tool_user_agent_out_browserVersion": "Browser-Version",
+  "tool_user_agent_out_engineName": "Engine",
+  "tool_user_agent_out_engineVersion": "Engine-Version",
+  "tool_user_agent_out_osName": "Betriebssystem",
+  "tool_user_agent_out_osVersion": "Betriebssystem-Version",
+  "tool_user_agent_out_osVersionName": "Betriebssystem-Versionsname",
+  "tool_user_agent_out_platformType": "Gerätetyp",
+  "tool_user_agent_out_platformVendor": "Gerätehersteller",
+  "tool_user_agent_out_platformModel": "Gerätemodell"
 }

@@ -87,3 +87,4 @@ export { parsePhone, PHONE_TYPES } from './phone/phone.ts';
 export { parseUrl } from './url/url.ts';
 export { decodeSafelink } from './url/safelink.ts';
 export { basicAuthHeader } from './auth/basic.ts';
+export { parseUserAgent } from './useragent/useragent.ts';

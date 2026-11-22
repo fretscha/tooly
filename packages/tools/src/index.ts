@@ -39,6 +39,7 @@ import { textTransformTool } from './tools/text-transform/tool.ts';
 import { tokenTool } from './tools/token/tool.ts';
 import { unitsTool } from './tools/units/tool.ts';
 import { urlTool } from './tools/url/tool.ts';
+import { userAgentTool } from './tools/user-agent/tool.ts';
 
 export * from './contract.ts';
 export * from './deps.ts';
@@ -87,6 +88,7 @@ const tools: ToolDef[] = [
   tokenTool,
   unitsTool,
   urlTool,
+  userAgentTool,
 ];
 
 export const registry = createRegistry(tools);

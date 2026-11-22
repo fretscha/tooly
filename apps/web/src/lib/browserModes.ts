@@ -44,6 +44,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   token: () => import('@tooly/tools/tools/token').then((m) => m.tokenTool),
   units: () => import('@tooly/tools/tools/units').then((m) => m.unitsTool),
   url: () => import('@tooly/tools/tools/url').then((m) => m.urlTool),
+  'user-agent': () => import('@tooly/tools/tools/user-agent').then((m) => m.userAgentTool),
 };
 
 export async function loadBrowserMode(toolSlug: string, modeId: string): Promise<ModeDef | undefined> {
