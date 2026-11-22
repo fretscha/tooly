@@ -39,7 +39,7 @@
     <div
       class="flex flex-wrap items-center gap-1"
       role="toolbar"
-      aria-label="{m.ui_toolbar_label({}, { locale })}: {label}"
+      aria-label={label === '' ? m.ui_toolbar_label({}, { locale }) : `${m.ui_toolbar_label({}, { locale })}: ${label}`}
     >
       <CopyButton text={() => text} disabled={text === ''} />
       <DownloadButton content={() => text} {filename} disabled={text === ''} />

@@ -27,4 +27,12 @@ describe('OutputPane toolbar', () => {
     });
     expect(screen.getByRole('toolbar', { name: /Output actions/ })).toBeTruthy();
   });
+
+  it('is named with the bare translated name, without a trailing colon, when the label is empty', () => {
+    render(OutputPane, {
+      props: { id: 'one', label: '', text: 'a', filename: 'a.txt' },
+      context: toolContextEntries(),
+    });
+    expect(screen.getByRole('toolbar').getAttribute('aria-label')).toBe('Output actions');
+  });
 });
