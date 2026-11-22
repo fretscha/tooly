@@ -42,6 +42,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   safelink: () => import('@tooly/tools/tools/safelink').then((m) => m.safelinkTool),
   'sql-format': () => import('@tooly/tools/tools/sql-format').then((m) => m.sqlFormatTool),
   stopwatch: () => import('@tooly/tools/tools/stopwatch').then((m) => m.stopwatchTool),
+  'svg-placeholder': () => import('@tooly/tools/tools/svg-placeholder').then((m) => m.svgPlaceholderTool),
   'text-stats': () => import('@tooly/tools/tools/text-stats').then((m) => m.textStatsTool),
   'text-transform': () => import('@tooly/tools/tools/text-transform').then((m) => m.textTransformTool),
   token: () => import('@tooly/tools/tools/token').then((m) => m.tokenTool),

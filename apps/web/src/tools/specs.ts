@@ -42,6 +42,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   safelink: () => import('@tooly/tools/specs/safelink').then((m) => m.safelinkSpec),
   'sql-format': () => import('@tooly/tools/specs/sql-format').then((m) => m.sqlFormatSpec),
   stopwatch: () => import('@tooly/tools/specs/stopwatch').then((m) => m.stopwatchSpec),
+  'svg-placeholder': () => import('@tooly/tools/specs/svg-placeholder').then((m) => m.svgPlaceholderSpec),
   'text-stats': () => import('@tooly/tools/specs/text-stats').then((m) => m.textStatsSpec),
   'text-transform': () => import('@tooly/tools/specs/text-transform').then((m) => m.textTransformSpec),
   token: () => import('@tooly/tools/specs/token').then((m) => m.tokenSpec),

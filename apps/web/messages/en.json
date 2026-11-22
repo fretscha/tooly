@@ -1009,5 +1009,16 @@
   "tool_git_cheat_sheet_sheet_tags_annotated": "Create an annotated tag, which records the tagger, a date and a message.",
   "tool_git_cheat_sheet_sheet_tags_push": "Publish one tag to the remote repository.",
   "tool_git_cheat_sheet_sheet_tags_delete": "Delete a tag in your local repository.",
-  "tool_git_cheat_sheet_sheet_tags_delete_remote": "Delete a tag on the remote repository."
+  "tool_git_cheat_sheet_sheet_tags_delete_remote": "Delete a tag on the remote repository.",
+  "tool_svg_placeholder_name": "SVG placeholder generator",
+  "tool_svg_placeholder_description": "Make a placeholder image as an SVG: a coloured rectangle of the size you choose, with a line of text in the middle (the size itself when you give none). Sizes up to 10,000 by 10,000, text up to 100 characters, colours written as #rrggbb. Get the SVG source and a Base64 data URI.",
+  "tool_svg_placeholder_mode_generate": "Generate",
+  "tool_svg_placeholder_field_width": "Width (px)",
+  "tool_svg_placeholder_field_height": "Height (px)",
+  "tool_svg_placeholder_field_text": "Text",
+  "tool_svg_placeholder_field_fontSize": "Font size (px)",
+  "tool_svg_placeholder_field_background": "Background colour",
+  "tool_svg_placeholder_field_color": "Text colour",
+  "tool_svg_placeholder_out_svg": "SVG",
+  "tool_svg_placeholder_out_dataUri": "Data URI"
 }

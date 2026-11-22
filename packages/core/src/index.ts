@@ -93,3 +93,6 @@ export type { HttpStatus, HttpStatusCategory } from './reference/httpStatus.ts';
 export { listMime, mimeByExtension, mimeByType } from './mime/mime.ts';
 export { GIT_CHEAT_SHEET } from './reference/gitSheet.ts';
 export type { GitEntry, GitSection } from './reference/gitSheet.ts';
+export { escapeMarkup } from './svg/escape.ts';
+export { svgPlaceholder } from './svg/placeholder.ts';
+export type { SvgPlaceholderInput } from './svg/placeholder.ts';

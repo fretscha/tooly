@@ -123,6 +123,17 @@ const WORST_INPUT: Record<string, Row> = {
   'mime/by-extension': accepted({ extension: 'mp4' }),
   'mime/by-type': accepted({ type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
   'mime/list': accepted({}),
+  // Largest sizes and a 100-character text of characters that all need an entity: a string template, one escape pass
+  // and one Base64 of under 1 kB: 0.015 ms a call (scratchpad/2e/measure-svg.ts; plain, emoji and empty text were
+  // cheaper), far below the 100 ms limit.
+  'svg-placeholder/generate': accepted({
+    width: 10_000,
+    height: 10_000,
+    fontSize: 1_000,
+    text: '<&"\''.repeat(25),
+    background: '#ffffff',
+    color: '#000000',
+  }),
   // The longest numeral and its value; about 0.001 ms a call, far below the 100 ms limit for inline modes.
   'roman/to-roman': accepted({ value: 3_888 }),
   'roman/from-roman': accepted({ roman: 'MMMDCCCLXXXVIII' }),

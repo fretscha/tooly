@@ -155,6 +155,10 @@
       "description": "Format SQL queries for several dialects: one clause per line, chosen keyword case and indent. Input up to 100,000 characters, at most 2,000 semicolons, 256 levels of parentheses or brackets and 500 CASE words; deeply nested SQL repeated many times is refused. Nesting is counted on the raw characters, so brackets inside string literals or comments count too; unusual input that slips past the check is stopped by the time limit instead of a clean error."
     },
     {
+      "name": "SVG placeholder generator",
+      "description": "Make a placeholder image as an SVG: a coloured rectangle of the size you choose, with a line of text in the middle (the size itself when you give none). Sizes up to 10,000 by 10,000, text up to 100 characters, colours written as #rrggbb. Get the SVG source and a Base64 data URI."
+    },
+    {
       "name": "Text statistics",
       "description": "Count the characters, words, lines, Unicode code points and UTF-8 bytes of a text. Characters are what a reader sees, so an emoji or an accented letter counts once. Takes up to 1,000,000 characters."
     },
@@ -9809,6 +9813,184 @@
                   },
                   "required": [
                     "text"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/svg-placeholder/generate": {
+      "post": {
+        "operationId": "svg-placeholder_generate",
+        "summary": "Generate",
+        "description": "Make a placeholder image as an SVG: a coloured rectangle of the size you choose, with a line of text in the middle (the size itself when you give none). Sizes up to 10,000 by 10,000, text up to 100 characters, colours written as #rrggbb. Get the SVG source and a Base64 data URI.",
+        "tags": [
+          "SVG placeholder generator"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "width": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000,
+                    "default": 600
+                  },
+                  "height": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 10000,
+                    "default": 400
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "default": ""
+                  },
+                  "fontSize": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000,
+                    "default": 40
+                  },
+                  "background": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "default": "#cccccc"
+                  },
+                  "color": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "default": "#333333"
+                  }
+                },
+                "required": []
+              },
+              "example": {
+                "width": 600,
+                "height": 400,
+                "text": "Hello",
+                "fontSize": 40,
+                "background": "#cccccc",
+                "color": "#333333"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "svg": {
+                      "type": "string"
+                    },
+                    "dataUri": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "svg",
+                    "dataUri"
                   ]
                 }
               }

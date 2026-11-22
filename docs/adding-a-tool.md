@@ -268,6 +268,7 @@ The mode's `ui` hints adjust the form:
 ui: {
   run: 'submit', // 'live' runs 150 ms after each change; 'submit' runs on a button.
   fields: { key: { widget: 'secret' } }, // or 'textarea' for a short string that may span lines
+  imageField: 'svg', // a string output field that holds a complete SVG document
 },
 ```
 
@@ -277,6 +278,15 @@ reveal button; its value never reaches the URL or storage, whatever the mode dec
 The output is shown by its shape: an object with the single string field `text` in an output pane with copy and
 download; the `binary.output` bytes as a download (never opened in the page); anything else as a result view (scalar
 fields as a definition list, string arrays as lists, arrays of flat objects as tables, the rest as indented JSON).
+
+`imageField` names a string output field that holds a complete SVG document. The form then shows the image above the
+result, through an `<img>` whose `src` is a `data:image/svg+xml;base64,` URL made from the UTF-8 bytes, with a
+download button (`<slug>.svg`, type `image/svg+xml`); the SVG source is still shown as text with its copy button, like
+every other field. Only SVG, and only through `<img>`: an image never runs the scripts in an SVG or loads anything it
+refers to, so a document built from user input cannot act on the page. The form never uses `{@html}`, an inline
+`<svg>`, `<object>` or `<iframe>`, and the CSP stays as it is (`img-src` already allows `data:`). Escape each value
+where you write it into the document (`escapeMarkup` in core) and accept colours only as `#rrggbb`. The field must be
+a string in the output schema (`manifests.test.ts` and the form model check this).
 
 Labels come from messages in both catalogues; hyphens in slugs, fields and values become underscores:
 

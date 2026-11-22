@@ -1009,5 +1009,16 @@
   "tool_git_cheat_sheet_sheet_tags_annotated": "Erstellt ein annotiertes Tag, das Ersteller, Datum und Nachricht festhält.",
   "tool_git_cheat_sheet_sheet_tags_push": "Veröffentlicht ein einzelnes Tag im entfernten Repository.",
   "tool_git_cheat_sheet_sheet_tags_delete": "Löscht ein Tag in Ihrem lokalen Repository.",
-  "tool_git_cheat_sheet_sheet_tags_delete_remote": "Löscht ein Tag im entfernten Repository."
+  "tool_git_cheat_sheet_sheet_tags_delete_remote": "Löscht ein Tag im entfernten Repository.",
+  "tool_svg_placeholder_name": "SVG-Platzhalter-Generator",
+  "tool_svg_placeholder_description": "Erzeugt ein Platzhalterbild als SVG: ein farbiges Rechteck in der gewählten Größe mit einer Textzeile in der Mitte (ohne Text steht dort die Größe selbst). Größen bis 10.000 mal 10.000, Text bis 100 Zeichen, Farben im Format #rrggbb. Liefert den SVG-Quelltext und einen Base64-Data-URI.",
+  "tool_svg_placeholder_mode_generate": "Erzeugen",
+  "tool_svg_placeholder_field_width": "Breite (px)",
+  "tool_svg_placeholder_field_height": "Höhe (px)",
+  "tool_svg_placeholder_field_text": "Text",
+  "tool_svg_placeholder_field_fontSize": "Schriftgröße (px)",
+  "tool_svg_placeholder_field_background": "Hintergrundfarbe",
+  "tool_svg_placeholder_field_color": "Textfarbe",
+  "tool_svg_placeholder_out_svg": "SVG",
+  "tool_svg_placeholder_out_dataUri": "Data-URI"
 }

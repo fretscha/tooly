@@ -37,6 +37,7 @@ import { romanTool } from './tools/roman/tool.ts';
 import { safelinkTool } from './tools/safelink/tool.ts';
 import { sqlFormatTool } from './tools/sql-format/tool.ts';
 import { stopwatchTool } from './tools/stopwatch/tool.ts';
+import { svgPlaceholderTool } from './tools/svg-placeholder/tool.ts';
 import { textStatsTool } from './tools/text-stats/tool.ts';
 import { textTransformTool } from './tools/text-transform/tool.ts';
 import { tokenTool } from './tools/token/tool.ts';
@@ -89,6 +90,7 @@ const tools: ToolDef[] = [
   safelinkTool,
   sqlFormatTool,
   stopwatchTool,
+  svgPlaceholderTool,
   textStatsTool,
   textTransformTool,
   tokenTool,
