@@ -32,6 +32,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   mac: () => import('@tooly/tools/tools/mac').then((m) => m.macTool),
   markdown: () => import('@tooly/tools/tools/markdown').then((m) => m.markdownTool),
   math: () => import('@tooly/tools/tools/math').then((m) => m.mathTool),
+  'meta-tags': () => import('@tooly/tools/tools/meta-tags').then((m) => m.metaTagsTool),
   mime: () => import('@tooly/tools/tools/mime').then((m) => m.mimeTool),
   otp: () => import('@tooly/tools/tools/otp').then((m) => m.otpTool),
   'password-hash': () => import('@tooly/tools/tools/password-hash').then((m) => m.passwordHashTool),

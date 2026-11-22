@@ -99,6 +99,5 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'emoji-picker',
   'html-wysiwyg-editor',
   'keycode-info',
-  'og-meta-generator',
   'pdf-signature-checker',
 ];

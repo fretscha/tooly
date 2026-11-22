@@ -119,6 +119,10 @@
       "description": "Evaluate a math expression of numbers, units, complex numbers, variables and functions, including your own; lists, matrices and text are not accepted. Results have fourteen significant digits."
     },
     {
+      "name": "Meta tags",
+      "description": "Write the Open Graph and Twitter meta tags of a website or an article from its title, description, address, image and a few more fields. The address and the image must be absolute http or https URLs; every value is escaped, and a line break in a value becomes a space."
+    },
+    {
       "name": "MIME types",
       "description": "Find the MIME types registered for a file extension, the extensions, compressibility and default charset of a type, or browse the types that have a file extension (the first 200 matches of a query of up to 64 characters). Data comes from the mime-db database."
     },
@@ -7192,6 +7196,213 @@
                   },
                   "required": [
                     "result"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/meta-tags/generate": {
+      "post": {
+        "operationId": "meta-tags_generate",
+        "summary": "Generate",
+        "description": "Write the Open Graph and Twitter meta tags of a website or an article from its title, description, address, image and a few more fields. The address and the image must be absolute http or https URLs; every value is escaped, and a line break in a value becomes a space.",
+        "tags": [
+          "Meta tags"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "default": ""
+                  },
+                  "description": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "default": ""
+                  },
+                  "url": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "default": ""
+                  },
+                  "image": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "default": ""
+                  },
+                  "imageAlt": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "default": ""
+                  },
+                  "siteName": {
+                    "type": "string",
+                    "maxLength": 100,
+                    "default": ""
+                  },
+                  "locale": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "default": ""
+                  },
+                  "type": {
+                    "enum": [
+                      "website",
+                      "article"
+                    ],
+                    "type": "string",
+                    "default": "website"
+                  },
+                  "twitterCard": {
+                    "enum": [
+                      "summary",
+                      "summary_large_image"
+                    ],
+                    "type": "string",
+                    "default": "summary_large_image"
+                  },
+                  "twitterSite": {
+                    "type": "string",
+                    "maxLength": 50,
+                    "default": ""
+                  },
+                  "twitterCreator": {
+                    "type": "string",
+                    "maxLength": 50,
+                    "default": ""
+                  }
+                },
+                "required": []
+              },
+              "example": {
+                "title": "Example page",
+                "description": "A short summary of the page.",
+                "url": "https://example.org/page",
+                "image": "https://example.org/preview.png",
+                "imageAlt": "The preview image",
+                "siteName": "Example",
+                "locale": "en_US",
+                "type": "website",
+                "twitterCard": "summary_large_image",
+                "twitterSite": "@example",
+                "twitterCreator": "@author"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text"
                   ]
                 }
               }

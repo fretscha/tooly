@@ -356,6 +356,9 @@ host they report `webcrypto-unavailable`.
   browser and through the API. Raw HTML in the Markdown is written as escaped text, never as markup, and a link or
   image with a protocol other than http, https, irc, ircs, mailto or xmpp gets an empty address. The result is HTML
   source shown as text; there is no preview.
+- **Meta tags:** the address and the image must be absolute `http:` or `https:` URLs (checked by the platform URL
+  parser, written as typed); anything else is refused with `invalid-url`. A line break inside a value becomes a space,
+  so that a tag stays on one line, and control characters other than a tab are dropped.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

@@ -118,6 +118,22 @@ const WORST_INPUT: Record<string, Row> = {
   // query of 64 letters included.
   'http-status/list': accepted({}),
   'git-cheat-sheet/list': accepted({}),
+  // Every field at its cap, each character an entity: a few string replacements over about 5,000 characters,
+  // 0.17 to 0.38 ms a call (scratchpad/2e/measure-metatags.ts; line breaks in every value were cheaper), far below
+  // the 100 ms limit for inline modes. The longest result is about 26,000 characters.
+  'meta-tags/generate': accepted({
+    title: '&"<>\''.repeat(40),
+    description: '&"<>\''.repeat(100),
+    url: `https://example.org/?${'a=b&'.repeat(500)}`.slice(0, 2_000),
+    image: `https://example.org/?${'a=b&'.repeat(500)}`.slice(0, 2_000),
+    imageAlt: '&"<>\''.repeat(40),
+    siteName: '&"<>\''.repeat(20),
+    locale: '&"<>\''.repeat(4),
+    type: 'article',
+    twitterCard: 'summary_large_image',
+    twitterSite: '&"<>\''.repeat(10),
+    twitterCreator: '&"<>\''.repeat(10),
+  }),
   // The first MIME call reads and indexes mime-db: 3.1 ms measured; after that 0.001 to 0.1 ms. An empty query walks
   // all 1,015 types and is the costliest list; every other query was timed at or below it. Far below the 100 ms limit.
   'mime/by-extension': accepted({ extension: 'mp4' }),
