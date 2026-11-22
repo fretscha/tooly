@@ -149,6 +149,46 @@ test.describe('the emoji picker', () => {
   });
 });
 
+test.describe('the benchmark builder', () => {
+  test('builds its table on the page, and stores nothing or puts nothing in the URL', async ({
+    page,
+    site,
+    requests,
+  }) => {
+    const mode = registry.getTool('benchmark')?.modes[0];
+    expect(mode?.runsOn, 'benchmark runs in the browser').toBe('browser');
+    expect(mode?.api, 'benchmark has no API').toBe(false);
+    await site.gotoTool('benchmark');
+    const before = new URL(page.url()).search;
+    const output = await driverFor({ slug: 'benchmark' })?.({
+      page,
+      mode: mode as NonNullable<typeof mode>,
+      example: {},
+    });
+    expect(output, 'driver for benchmark').toBeDefined();
+    await page.getByRole('button', { name: 'Add suite' }).click();
+    await expect(page.getByLabel('Suite name', { exact: true }).nth(2)).toBeFocused();
+    await expect(page.getByLabel('Markdown table', { exact: true })).toHaveValue(
+      /\| 1 \| fast \| 3 \| 12 \| 4 \| 1x \|/,
+    );
+
+    expect(new URL(page.url()).search).toBe(before);
+    expect(new URL(page.url()).hash).toBe('');
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+    const origin = new URL(page.url()).origin;
+    expect(requests().filter((request) => request.origin !== origin || request.method !== 'GET')).toEqual([]);
+  });
+
+  test('the German page says that the export headings stay English', async ({ page, site }) => {
+    await site.gotoTool('benchmark', {}, { locale: 'de' });
+    await expect(
+      page.getByText('Die Überschriften der Exporte bleiben englisch, weil sie in READMEs eingefügt werden.'),
+    ).toBeVisible();
+    await expect(page.getByLabel('Name der Messreihe', { exact: true })).toHaveCount(2);
+  });
+});
+
 test.describe('MAC vendor table', () => {
   test('a lookup loads the table from this origin and nothing else', async ({ page, site, requests }) => {
     const mode = registry.getTool('mac')?.modes.find((entry) => entry.id === 'lookup');

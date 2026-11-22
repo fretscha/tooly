@@ -395,6 +395,16 @@ host they report `webcrypto-unavailable`.
   takes at most 100 characters; every word must occur in an emoji's name. The data is a chunk of its own, loaded when
   the page opens; no other page fetches it. Group names and labels are translated, the emoji names are English. The
   glyphs come from the system's emoji font. Nothing is stored or put in the URL.
+- **Benchmark builder:** runs on the page only and has no HTTP API route or CLI command (`tooly benchmark build`
+  refuses with `browser-only`). Up to 20 named suites (names of 60 characters, an optional unit of 20) each take at
+  most 10,000 characters of values, separated by spaces, commas, semicolons or line breaks. A value is a plain
+  decimal with an optional minus sign and fraction and at most 1e16 in size; anything else (an exponent, `Infinity`,
+  hex, a thousands separator, a larger number) is ignored and counted next to its field. Suites without values are
+  left out; the rest are sorted by mean with the lowest first (equal means keep their input order), with the sample
+  variance (Welford's method) and the ratio to the lowest mean, which is a dash when the lowest mean is not above
+  zero. The two exports (a Markdown table and a bullet list) keep English headings. In them line breaks and tabs in a
+  name or unit become spaces, and `|` and `\` are escaped; other Markdown or HTML characters in a name are left as
+  typed. Nothing is stored or put in the URL.
 - **Chmod calculator:** the nine read, write and execute bits only; setuid, setgid and the sticky bit are not covered.
 - **Docker run to Compose:** at most 10,000 characters. The command is `docker run`, `docker container run`,
   `docker create` or `docker container create`, optionally after `sudo`; anything else is `not-docker-run`. Options come

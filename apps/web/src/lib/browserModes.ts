@@ -9,6 +9,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   'ascii-art': () => import('@tooly/tools/tools/ascii-art').then((m) => m.asciiArtTool),
   base: () => import('@tooly/tools/tools/base').then((m) => m.baseTool),
   'basic-auth': () => import('@tooly/tools/tools/basic-auth').then((m) => m.basicAuthTool),
+  benchmark: () => import('@tooly/tools/tools/benchmark').then((m) => m.benchmarkTool),
   bip39: () => import('@tooly/tools/tools/bip39').then((m) => m.bip39Tool),
   chmod: () => import('@tooly/tools/tools/chmod').then((m) => m.chmodTool),
   codec: () => import('@tooly/tools/tools/codec').then((m) => m.codecTool),

@@ -16,11 +16,11 @@ test.each(LEGACY_SLUGS)('%s resolves, or is pending and does not resolve', (slug
   expect(resolves(slug)).toBe(!PENDING_LEGACY_SLUGS.includes(slug));
 });
 
-// 86 legacy slugs, 82 of them taken over by milestone 2A, 2B, 2C, 2D, 2E and earlier tools. Raise or lower this when a
+// 86 legacy slugs, 83 of them taken over by milestone 2A, 2B, 2C, 2D, 2E and earlier tools. Raise or lower this when a
 // batch lands.
-test('4 legacy slugs are still pending', () => {
-  expect(PENDING_LEGACY_SLUGS).toHaveLength(4);
-  expect(new Set(PENDING_LEGACY_SLUGS).size).toBe(4);
+test('3 legacy slugs are still pending', () => {
+  expect(PENDING_LEGACY_SLUGS).toHaveLength(3);
+  expect(new Set(PENDING_LEGACY_SLUGS).size).toBe(3);
 });
 
 test('every legacy slug that milestone 2A took over is no longer pending', () => {
@@ -137,4 +137,9 @@ test('the key code and device information slugs that milestone 2E took over are 
 test('the emoji picker slug that milestone 2E took over is no longer pending, and resolves', () => {
   expect(PENDING_LEGACY_SLUGS).not.toContain('emoji-picker');
   expect(resolves('emoji-picker')).toBe(true);
+});
+
+test('the benchmark builder slug that milestone 2E took over is no longer pending, and resolves', () => {
+  expect(PENDING_LEGACY_SLUGS).not.toContain('benchmark-builder');
+  expect(resolves('benchmark-builder')).toBe(true);
 });

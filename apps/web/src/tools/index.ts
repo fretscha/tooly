@@ -8,6 +8,7 @@ type ToolUiModule = { default: Component<ToolUiProps> };
  * loader after the runtime config allowed the tool, so no other page (the home page included) loads a tool chunk.
  */
 export const TOOL_UIS: Readonly<Record<string, () => Promise<ToolUiModule>>> = {
+  benchmark: () => import('./benchmark/UI.svelte'),
   codec: () => import('./codec/UI.svelte'),
   'device-info': () => import('./device-info/UI.svelte'),
   diff: () => import('./diff/UI.svelte'),

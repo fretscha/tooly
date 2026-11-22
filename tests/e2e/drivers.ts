@@ -154,6 +154,22 @@ export const drivers: Record<string, Driver> = {
     return status;
   },
 
+  benchmark: async ({ page }) => {
+    const names = page.getByLabel('Suite name', { exact: true });
+    const values = page.getByLabel('Measured values', { exact: true });
+    // A field filled before the page hydrates is reset by it, so fill again until the table answers.
+    const first = page.getByTestId('benchmark-table').getByRole('row').nth(1);
+    await expect(async () => {
+      await names.nth(0).fill('slow');
+      await values.nth(0).fill('20 20');
+      await names.nth(1).fill('fast');
+      await values.nth(1).fill('10, 12; 14');
+      await expect(first).toContainText('fast', { timeout: 500 });
+    }).toPass();
+    await expect(first).toHaveText(/^1\s*fast\s*3\s*12\s*4\s*1x$/);
+    return first;
+  },
+
   'device-info': ({ page }) => Promise.resolve(page.getByRole('row', { name: /^User agent / })),
 
   'dns-lookup': async ({ page, example }) => {
