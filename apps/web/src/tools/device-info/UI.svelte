@@ -68,7 +68,6 @@
   };
   const label = (id: string): string => labels[id]?.() ?? id;
   const shown = (value: DeviceValue): string => {
-    if (value === null) return '–';
     if (typeof value === 'boolean')
       return value ? m.tool_device_info_yes({}, { locale }) : m.tool_device_info_no({}, { locale });
     return String(value);
@@ -80,15 +79,23 @@
 <ToolFrame slug="device-info" {modes} mode="show" onmodechange={() => undefined}>
   <div class="overflow-x-auto">
     <table class="table" aria-label={m.tool_device_info_table({}, { locale })}>
+      <thead>
+        <tr>
+          <th scope="col">{m.tool_device_info_col_name({}, { locale })}</th>
+          <th scope="col">{m.tool_device_info_col_value({}, { locale })}</th>
+        </tr>
+      </thead>
       <tbody>
         {#each rows as row (row.id)}
           <tr>
             <th scope="row" class="whitespace-nowrap">{label(row.id)}</th>
-            <td
-              class="font-mono break-all"
-              title={row.value === null ? m.tool_device_info_unknown({}, { locale }) : undefined}
-            >
-              {shown(row.value)}
+            <td class="font-mono break-all">
+              {#if row.value === null}
+                <span aria-hidden="true">–</span>
+                <span class="sr-only">{m.tool_device_info_unknown({}, { locale })}</span>
+              {:else}
+                {shown(row.value)}
+              {/if}
             </td>
           </tr>
         {/each}

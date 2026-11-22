@@ -13,20 +13,37 @@
   let last = $state.raw<KeyDescription | undefined>();
   // Only the first event of a press is announced: holding a key repeats keydown many times a second.
   let announced = $state('');
+  // The text of a second press of the same key is identical, and Svelte skips a write that changes nothing, so a
+  // screen reader would stay silent; a new node per press makes every press an announcement.
+  let presses = $state(0);
 
   const key = (value: string): string => (value === ' ' ? m.tool_keycode_space({}, { locale }) : value || '–');
   const location = (value: KeyDescription['location']): string => m[`tool_keycode_location_${value}`]({}, { locale });
   const modifier = (value: KeyDescription['modifiers'][number]): string =>
     m[`tool_keycode_modifier_${value}`]({}, { locale });
 
-  // No preventDefault and no focus handling: the page only looks, so Tab, shortcuts and typing in the site search
-  // box keep working. Keys typed in that box are shown too, because ignoring them would need to know what is a
-  // field; showing them is harmless.
+  const EDITABLE = '[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]';
+
+  // Text typed into a field is not the page's to mirror, and a screen reader already speaks it from the field.
+  function inField(target: EventTarget | null): boolean {
+    if (!(target instanceof Element)) return false;
+    return (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      (target instanceof HTMLElement && target.isContentEditable) ||
+      target.closest(EDITABLE) !== null
+    );
+  }
+
+  // No preventDefault and no focus handling: the page only looks, so Tab and shortcuts keep working.
   function onkeydown(event: KeyboardEvent): void {
+    if (inField(event.target)) return;
     const description = describeKey(event);
     last = description;
     if (!description.repeat) {
       announced = m.tool_keycode_announce({ key: key(description.key), code: description.code || '–' }, { locale });
+      presses += 1;
     }
   }
 
@@ -45,6 +62,12 @@
   {#if last}
     <div class="overflow-x-auto">
       <table class="table font-mono" aria-label={m.tool_keycode_last({}, { locale })}>
+        <thead>
+          <tr>
+            <th scope="col">{m.tool_keycode_col_name({}, { locale })}</th>
+            <th scope="col">{m.tool_keycode_col_value({}, { locale })}</th>
+          </tr>
+        </thead>
         <tbody>
           <tr>
             <th scope="row">{m.tool_keycode_row_key({}, { locale })}</th>
@@ -72,7 +95,7 @@
           </tr>
           <tr>
             <th scope="row">{m.tool_keycode_row_repeat({}, { locale })}</th>
-            <td>{last.repeat ? m.tool_device_info_yes({}, { locale }) : m.tool_device_info_no({}, { locale })}</td>
+            <td>{last.repeat ? m.tool_keycode_yes({}, { locale }) : m.tool_keycode_no({}, { locale })}</td>
           </tr>
         </tbody>
       </table>
@@ -80,5 +103,7 @@
   {:else}
     <p class="text-base-content/70 text-center">{m.tool_keycode_prompt({}, { locale })}</p>
   {/if}
-  <p class="sr-only" role="status" aria-live="polite" data-testid="keycode-announcement">{announced}</p>
+  <p class="sr-only" role="status" aria-live="polite" data-testid="keycode-announcement">
+    {#key presses}<span>{announced}</span>{/key}
+  </p>
 </ToolFrame>

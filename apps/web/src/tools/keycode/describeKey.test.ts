@@ -1,10 +1,10 @@
-/* eslint-disable @typescript-eslint/no-deprecated -- the legacy `keyCode` is what this page exists to show */
 import { describe, expect, it } from 'vitest';
 import { describeKey, type KeyLike } from './describeKey.ts';
 
 const event = (over: Partial<KeyLike> = {}): KeyLike => ({
   key: 'a',
   code: 'KeyA',
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the legacy code is what the page shows
   keyCode: 65,
   location: 0,
   ctrlKey: false,

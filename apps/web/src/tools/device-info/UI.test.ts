@@ -43,9 +43,9 @@ const mount = (source: DeviceSource, orientation?: EventTarget) =>
     context: toolContextEntries(),
   });
 const cell = (label: string) => {
-  const row = within(screen.getByRole('table', { name: 'Device' }))
+  const row = within(screen.getByRole('table', { name: 'Screen and system' }))
     .getAllByRole('row')
-    .find((entry) => within(entry).getByRole('rowheader').textContent === label);
+    .find((entry) => within(entry).queryByRole('rowheader')?.textContent === label);
   if (!row) throw new Error(`no row ${label}`);
   return within(row).getByRole('cell').textContent;
 };
@@ -64,7 +64,7 @@ describe('Device info UI', () => {
   it('shows the user agent as text, not as markup', () => {
     mount(fake());
     expect(cell('User agent')).toBe('<b>Mozilla/5.0 Test</b>');
-    expect(screen.getByRole('table', { name: 'Device' }).querySelector('b')).toBeNull();
+    expect(screen.getByRole('table', { name: 'Screen and system' }).querySelector('b')).toBeNull();
   });
 
   it('shows a dash for a value the browser lacks, and nothing throws', () => {
@@ -75,9 +75,9 @@ describe('Device info UI', () => {
       throw new RangeError('no Intl');
     };
     mount(source);
-    expect(cell('Orientation')).toBe('–');
-    expect(cell('Memory (GiB, rounded)')).toBe('–');
-    expect(cell('Time zone')).toBe('–');
+    expect(cell('Orientation')).toBe('– Not reported by this browser');
+    expect(cell('Memory (GiB, rounded)')).toBe('– Not reported by this browser');
+    expect(cell('Time zone')).toBe('– Not reported by this browser');
     expect(cell('Screen size')).toBe('1920 × 1080');
   });
 
