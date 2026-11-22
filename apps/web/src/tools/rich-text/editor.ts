@@ -42,11 +42,23 @@ export const MAX_DOCUMENT_TEXT = 25_000;
 
 /**
  * The most blocks the document may hold, counting paragraphs, headings, code blocks and rules. Lists, list items and
- * quotes are not counted: each holds at least one paragraph of its own. The cost that sets it is a formatting command
- * over a selection of every block, which grows with the square of the blocks and crashed the page at 50,000. The
- * slowest command (a code block over 1,500 short bidirectional lines) answers in 0.84 s; at 2,000 it took 1.16 s.
+ * quotes are not counted: each holds at least one paragraph of its own. The cost that sets it is a heading or code
+ * block over a selection of every item of a list, which takes each item out of every list and quote around it: it
+ * grows with the square of the items and with their depth (select-all and Heading 1 over 800 items 10 levels deep:
+ * 0.81 s; 1,000 items: 1.23 s; 1,500 items 50 levels deep: 8 s). Select-all and a format crashed the page at 50,000.
  */
-export const MAX_DOCUMENT_BLOCKS = 1_500;
+export const MAX_DOCUMENT_BLOCKS = 800;
+
+/**
+ * The deepest the document may nest lists and quotes. The depth of a block is the number of lists (bulleted or
+ * numbered) and quotes around it; list items are not counted, as each sits in a list. A top-level paragraph is at 0, an
+ * item of a top-level list at 1, an item of a list inside that item at 2. ProseMirror draws the document recursively:
+ * 700 levels overflowed the browser's stack and left the editor unusable. Depth also multiplies the cost of turning
+ * every item into a heading or code block (see MAX_DOCUMENT_BLOCKS), which is what sets 10.
+ */
+export const MAX_DOCUMENT_DEPTH = 10;
+
+export type RefusalCause = 'paste' | 'edit' | 'nesting';
 
 export interface EditorOptions {
   /** The accessible name of the editing area. */
@@ -56,10 +68,11 @@ export interface EditorOptions {
   /** Called after every transaction (typing, selection, formatting), so a toolbar can read `isActive` again. */
   onState?: () => void;
   /**
-   * Called when a change was refused because it would take the document past a cap: `paste` for a paste or a drop,
-   * `edit` for anything else (typing, Enter, a command).
+   * Called when a change was refused because it would take the document past a cap: `nesting` when it would nest
+   * lists or quotes too deep; otherwise for its size, `paste` for a paste or a drop, `edit` for anything else (typing,
+   * Enter, a command).
    */
-  onRefused?: (cause: 'paste' | 'edit') => void;
+  onRefused?: (cause: RefusalCause) => void;
   /**
    * While it returns true, the HTML is serialised once the edits pause instead of after each one: the page shows none
    * of it then (its source pane is frozen), and serialising a large document on every keystroke is what costs.
@@ -83,7 +96,10 @@ type OnRefused = EditorOptions['onRefused'];
 interface DocumentSize {
   text: number;
   blocks: number;
+  depth: number;
 }
+
+const LEVELS = new Set(['bulletList', 'orderedList', 'blockquote']);
 
 // ProseMirror nodes are immutable and a transaction rebuilds only the path from the root to what it changed, so a size
 // remembered per node is reused for every untouched list and quote: a keystroke recounts the top level only.
@@ -91,16 +107,18 @@ const sizes = new WeakMap<ProseMirrorNode, DocumentSize>();
 
 function sizeOf(node: ProseMirrorNode): DocumentSize {
   // The content size of a textblock is exactly its text in UTF-16 units plus one per line break, without a walk.
-  if (node.isTextblock) return { text: node.content.size, blocks: 1 };
-  if (node.isLeaf) return { text: 0, blocks: node.isBlock ? 1 : 0 };
+  if (node.isTextblock) return { text: node.content.size, blocks: 1, depth: 0 };
+  if (node.isLeaf) return { text: 0, blocks: node.isBlock ? 1 : 0, depth: 0 };
   const known = sizes.get(node);
   if (known) return known;
-  const size = { text: 0, blocks: 0 };
+  const size = { text: 0, blocks: 0, depth: 0 };
   node.forEach((child) => {
     const inner = sizeOf(child);
     size.text += inner.text;
     size.blocks += inner.blocks;
+    size.depth = Math.max(size.depth, inner.depth);
   });
+  if (LEVELS.has(node.type.name)) size.depth += 1;
   sizes.set(node, size);
   return size;
 }
@@ -108,7 +126,7 @@ function sizeOf(node: ProseMirrorNode): DocumentSize {
 /**
  * Every change of the document (typing, Enter, a paste or drop, a command, undo and redo, a drag inside the editor) is
  * a transaction, and each one passes `filterTransaction` before it is applied. One that takes a measure above its cap
- * and makes it larger is dropped whole; one that makes neither larger (deleting, formatting, moving the selection) is
+ * and makes it larger is dropped whole; one that makes none larger (deleting, formatting, moving the selection) is
  * always let through, so a full document can still be edited down. A dropped transaction changes nothing, including
  * the undo history.
  */
@@ -124,9 +142,10 @@ const documentCap = (onRefused: OnRefused) =>
           const after = sizeOf(tr.doc);
           const tooLong = after.text > MAX_DOCUMENT_TEXT && after.text > before.text;
           const tooMany = after.blocks > MAX_DOCUMENT_BLOCKS && after.blocks > before.blocks;
-          if (!tooLong && !tooMany) return true;
+          const tooDeep = after.depth > MAX_DOCUMENT_DEPTH && after.depth > before.depth;
+          if (!tooLong && !tooMany && !tooDeep) return true;
           const event: unknown = tr.getMeta('uiEvent');
-          onRefused?.(event === 'paste' || event === 'drop' ? 'paste' : 'edit');
+          onRefused?.(tooLong || tooMany ? (event === 'paste' || event === 'drop' ? 'paste' : 'edit') : 'nesting');
           return false;
         },
       }),
@@ -155,10 +174,27 @@ const leaveWithEscape = (onEscape: () => void) =>
  * text node in a code block, and goes through undo like typed text. A bare event is passed on, so the kit's paste hooks
  * (they read the clipboard of the event) find none.
  */
+/**
+ * The text a paste would add to the document, counted the way the document counts it, in one pass over the string
+ * without copying it: outside a code block line breaks only separate paragraphs and add no text; in a code block they
+ * are kept, with CR LF and a lone CR each becoming one LF. It stops counting once past the cap.
+ */
+function pastedText(text: string, inCode: boolean): number {
+  let units = 0;
+  for (let index = 0; index < text.length && units <= MAX_DOCUMENT_TEXT; index += 1) {
+    const code = text.charCodeAt(index);
+    const lineBreak = code === 10 || code === 13;
+    if (!lineBreak) units += 1;
+    else if (inCode && !(code === 13 && text.charCodeAt(index + 1) === 10)) units += 1;
+  }
+  return units;
+}
+
 function insertPlainText(view: EditorView, text: string, onRefused: OnRefused): void {
-  // Text longer than the whole document may be is refused before ProseMirror builds a slice of it, so a clipboard of
-  // ten megabytes costs nothing. Anything shorter goes through the document cap like every other change.
-  if (text.length > MAX_DOCUMENT_TEXT) {
+  // Text the whole document could not hold is refused before ProseMirror builds a slice of it, so a clipboard of ten
+  // megabytes costs one pass over its characters. Anything else goes through the document cap like every other change.
+  const inCode = view.state.selection.$from.parent.type.spec.code === true;
+  if (pastedText(text, inCode) > MAX_DOCUMENT_TEXT) {
     onRefused?.('paste');
     return;
   }
@@ -179,7 +215,8 @@ function handleDrop(view: EditorView, event: DragEvent, onRefused: OnRefused): b
   event.preventDefault();
   const text = event.dataTransfer?.getData('text/plain') ?? '';
   if (text === '') return true;
-  if (text.length > MAX_DOCUMENT_TEXT) {
+  // Before the pointer is mapped: counted as outside a code block, the least it could add.
+  if (pastedText(text, false) > MAX_DOCUMENT_TEXT) {
     onRefused?.('paste');
     return true;
   }
@@ -245,11 +282,21 @@ export function createEditor(
 ): EditorHandle {
   let pending: ReturnType<typeof setTimeout> | undefined;
   const report = (): void => {
+    pending = undefined;
     onChange(editor.getHTML());
+  };
+  // A change still waiting to be reported is reported before a refusal, so that it cannot reach the page after the
+  // refusal and clear it (the page clears a refusal on each change).
+  const refused = (cause: RefusalCause): void => {
+    if (pending !== undefined) {
+      clearTimeout(pending);
+      report();
+    }
+    options.onRefused?.(cause);
   };
   const editor = new Editor({
     element,
-    extensions: [KIT, documentCap(options.onRefused), ...(options.onEscape ? [leaveWithEscape(options.onEscape)] : [])],
+    extensions: [KIT, documentCap(refused), ...(options.onEscape ? [leaveWithEscape(options.onEscape)] : [])],
     // The stylesheet is editor.css, bundled with the page: an injected <style> element would need a CSP hash.
     injectCSS: false,
     // Paste rules (the kit's Markdown-like rules for bold, italic, strike and code) run on every match of the text a
@@ -258,8 +305,8 @@ export function createEditor(
     enablePasteRules: false,
     editorProps: {
       handleDOMEvents: {
-        paste: (view, event) => handlePaste(view, event, options.onRefused),
-        drop: (view, event) => handleDrop(view, event, options.onRefused),
+        paste: (view, event) => handlePaste(view, event, refused),
+        drop: (view, event) => handleDrop(view, event, refused),
       },
       attributes: {
         role: 'textbox',

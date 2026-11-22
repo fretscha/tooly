@@ -207,8 +207,8 @@ test.describe('the rich-text editor', () => {
   }
 
   for (const [locale, refused, region] of [
-    [undefined, 'It can hold up to 25,000 characters and 1,500 paragraphs', 'status'],
-    ['de' as const, 'Er darf höchstens 25.000 Zeichen und 1.500 Absätze enthalten', 'status'],
+    [undefined, 'It can hold up to 25,000 characters and 800 paragraphs', 'status'],
+    ['de' as const, 'Er darf höchstens 25.000 Zeichen und 800 Absätze enthalten', 'status'],
   ] as const) {
     test(`a refused paste reaches assistive technology through a polite live region (${locale ?? 'en'})`, async ({
       page,
@@ -437,17 +437,17 @@ test.describe('the rich-text editor', () => {
     const { editor, status, button } = richText(page);
     await editor.click();
     const blocks = (): Promise<number> => editor.evaluate((root) => root.querySelectorAll('p').length);
-    // 700 lines and a trailing line break: 701 paragraphs, then 700 more; the third paste would pass 1,500.
+    // 300 lines and a trailing line break: 301 paragraphs, then 300 more each; the third paste would pass 800.
     for (let index = 0; index < 10; index += 1) {
-      await paste(page, { text: 'a\n'.repeat(700) });
+      await paste(page, { text: 'a\n'.repeat(300) });
       // An accepted paste clears a pending bold, a refused one does not: the click is checked to flip the state.
       const before = await button('Bold').getAttribute('aria-pressed');
       await button('Bold').click();
       await expect(button('Bold')).not.toHaveAttribute('aria-pressed', before ?? '');
     }
-    expect(await blocks()).toBe(1_401);
+    expect(await blocks()).toBe(601);
     await expect(status).toContainText('too large');
-    await paste(page, { text: 'a\n'.repeat(99) });
+    await paste(page, { text: 'a\n'.repeat(199) });
     expect(await blocks()).toBe(CAP.blocks);
     await editor.evaluate((root) => {
       (root as HTMLElement & { editor: { commands: { focus(at: string): void } } }).editor.commands.focus('end');
@@ -470,9 +470,9 @@ test.describe('the rich-text editor', () => {
     await editorReady(page);
     const { editor, button, status } = richText(page);
     await editor.click();
-    // 1,500 lines of 15 letters with their line breaks fit in one paste; 2,500 more letters fill the text cap.
-    await paste(page, { text: `${'a'.repeat(15)}\n`.repeat(CAP.blocks - 1) + 'a'.repeat(15) });
-    await paste(page, { text: 'b'.repeat(CAP.text - 15 * CAP.blocks) });
+    // 800 lines of 30 letters in one paste (line breaks add no text); 1,000 more letters fill the text cap.
+    await paste(page, { text: `${'a'.repeat(30)}\n`.repeat(CAP.blocks - 1) + 'a'.repeat(30) });
+    await paste(page, { text: 'b'.repeat(CAP.text - 30 * CAP.blocks) });
     await expect(status).toHaveText('');
     const size = await editor.evaluate((root) => ({
       text: (root as HTMLElement & { editor: { state: { doc: { textContent: string } } } }).editor.state.doc.textContent
@@ -489,6 +489,103 @@ test.describe('the rich-text editor', () => {
     await button('Code block').click();
     await expect(button('Code block')).toHaveAttribute('aria-pressed', 'true');
     expect(crashed).toBe(false);
+  });
+
+  test('nesting a list by keyboard stops at the cap, with no error, the focus kept and the page in step', async ({
+    page,
+    site,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor, status, button } = richText(page);
+    await editor.click();
+    // The reviewer's steps: "- z", then Enter, y, Tab over and over. Past the cap each Tab is refused.
+    await page.keyboard.type('- z');
+    for (let round = 0; round < CAP.depth + 5; round += 1) {
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('y');
+      await page.keyboard.press('Tab');
+    }
+    await expect(status).toContainText(`nested at most ${String(CAP.depth)} levels deep`);
+    await expect(editor).toBeFocused();
+    const shape = await editor.evaluate((root) => {
+      const tiptap = (
+        root as HTMLElement & {
+          editor: {
+            state: {
+              doc: {
+                descendants(visit: (node: { type: { name: string } }) => void): void;
+              };
+            };
+          };
+        }
+      ).editor;
+      let items = 0;
+      tiptap.state.doc.descendants((node) => {
+        if (node.type.name === 'listItem') items += 1;
+      });
+      let deepest = 0;
+      for (const item of root.querySelectorAll('li')) {
+        let levels = 0;
+        for (let at: Element | null = item; at && at !== root; at = at.parentElement)
+          if (['UL', 'OL', 'BLOCKQUOTE'].includes(at.tagName)) levels += 1;
+        deepest = Math.max(deepest, levels);
+      }
+      return { items, domItems: root.querySelectorAll('li').length, deepest };
+    });
+    expect(shape).toEqual({ items: CAP.depth + 6, domItems: CAP.depth + 6, deepest: CAP.depth });
+    // Un-nesting still works at the cap, and the page answers a click.
+    await page.keyboard.press('Shift+Tab');
+    await button('Bold').click();
+    await expect(button('Bold')).toHaveAttribute('aria-pressed', 'true');
+    expect(errors).toEqual([]);
+  });
+
+  test('while the source is stopped, a refusal after an accepted key is said and is not cleared later', async ({
+    page,
+    site,
+  }) => {
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor, status } = richText(page);
+    await editor.click();
+    // 10 short of the text cap, every other character bold, italic and strike: the HTML passes 200,000 characters.
+    await editor.evaluate((root, size) => {
+      const marks = [{ type: 'bold' }, { type: 'italic' }, { type: 'strike' }];
+      const content = Array.from({ length: size }, (_, index) => ({
+        type: 'text',
+        text: '&',
+        marks: index % 2 ? [] : marks,
+      }));
+      const tiptap = (
+        root as HTMLElement & {
+          editor: { commands: { setContent(json: object): boolean; focus(at: string): boolean } };
+        }
+      ).editor;
+      tiptap.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content }] });
+      tiptap.commands.focus('end');
+    }, CAP.text - 10);
+    await expect(status).toContainText('200,000 characters');
+    await expect(editor).toBeFocused();
+    await page.keyboard.type('0123456789x');
+    await expect(status).toContainText('too large');
+    await page.evaluate(() => {
+      const watched = document.querySelector('[data-testid="rich-text-status"]') as HTMLElement;
+      (window as unknown as { __said: string[] }).__said = [];
+      new MutationObserver(() => {
+        (window as unknown as { __said: string[] }).__said.push(watched.textContent.trim());
+      }).observe(watched, { childList: true, subtree: true, characterData: true });
+    });
+    // An accepted key (its HTML waits for a pause), then a refused one at once.
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('QW');
+    await page.waitForTimeout(800);
+    await expect(status).toContainText('too large');
+    const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+    expect(said.at(-1)).toContain('too large');
+    expect(said.filter((text) => text.includes('too large')).length).toBeGreaterThanOrEqual(1);
   });
 
   test('the German page has German labels', async ({ page, site }) => {

@@ -8,10 +8,12 @@
   import type { ToolUiProps } from '../types.ts';
   import {
     MAX_DOCUMENT_BLOCKS,
+    MAX_DOCUMENT_DEPTH,
     MAX_DOCUMENT_TEXT,
     createEditor,
     type EditorCommand,
     type EditorHandle,
+    type RefusalCause,
   } from './editor.ts';
   import './editor.css';
 
@@ -74,7 +76,8 @@
   // What the live region says, and why. It says the stop of the source once, when it happens, and a refusal; once a
   // refusal is cleared it falls silent rather than say the stop again (the pane itself still shows it is out of date).
   let notice = $state('');
-  let noticeKind: 'refused' | 'frozen' | undefined;
+  type NoticeKind = 'refused' | 'nesting' | 'frozen';
+  let noticeKind: NoticeKind | undefined;
   // A notice repeated word for word is not announced again by a live region unless its node is new.
   let notices = $state(0);
   // Replaced only when something changed, so typing does not touch the toolbar's DOM.
@@ -91,13 +94,13 @@
     if (ALL.some((command) => next[command] !== states[command])) states = next;
   }
 
-  function say(kind: 'refused' | 'frozen', text: string): void {
+  function say(kind: NoticeKind, text: string): void {
     notice = text;
     noticeKind = kind;
     notices += 1;
   }
 
-  function quiet(kind: 'refused' | 'frozen'): void {
+  function quiet(kind: NoticeKind): void {
     if (noticeKind !== kind) return;
     notice = '';
     noticeKind = undefined;
@@ -105,6 +108,7 @@
 
   function changed(html: string): void {
     quiet('refused');
+    quiet('nesting');
     if (html.length > SOURCE_LIMIT) {
       if (!frozen) say('frozen', m.tool_rich_text_frozen({ limit: SOURCE_LIMIT.toLocaleString(locale) }, { locale }));
       frozen = true;
@@ -116,9 +120,18 @@
   }
 
   // A refused paste or drop is said every time: each is an action of its own. Typing at the cap is refused on every
-  // keystroke, and saying it each time would talk over the user, so a refused edit is said only when the region is
-  // not already saying it; an accepted change clears it, and the next refusal is said again.
-  function refusedChange(cause: 'paste' | 'edit'): void {
+  // keystroke (and Tab at the deepest level on every press), and saying it each time would talk over the user, so a
+  // refused edit is said only when the region is not already saying it; an accepted change clears it, and the next
+  // refusal is said again.
+  function refusedChange(cause: RefusalCause): void {
+    if (cause === 'nesting') {
+      if (noticeKind !== 'nesting')
+        say(
+          'nesting',
+          m.tool_rich_text_nesting_refused({ depth: MAX_DOCUMENT_DEPTH.toLocaleString(locale) }, { locale }),
+        );
+      return;
+    }
     if (cause === 'edit' && noticeKind === 'refused') return;
     say(
       'refused',
@@ -166,7 +179,11 @@
 <ToolFrame slug="rich-text" {modes} mode="edit" onmodechange={() => undefined}>
   <p class="text-base-content/70 text-sm">
     {m.tool_rich_text_note(
-      { text: MAX_DOCUMENT_TEXT.toLocaleString(locale), blocks: MAX_DOCUMENT_BLOCKS.toLocaleString(locale) },
+      {
+        text: MAX_DOCUMENT_TEXT.toLocaleString(locale),
+        blocks: MAX_DOCUMENT_BLOCKS.toLocaleString(locale),
+        depth: MAX_DOCUMENT_DEPTH.toLocaleString(locale),
+      },
       { locale },
     )}
   </p>

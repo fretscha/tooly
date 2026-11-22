@@ -228,34 +228,52 @@ no image extension is installed. `editor.css` is a stylesheet of the page, and t
 `injectCSS: false`, so Tiptap writes no `<style>` element; ProseMirror's own inline styles are set through the CSSOM
 (`element.style.x = ...`), which the policy allows. Nothing is stored and nothing goes to the URL.
 
-The document has a cap, not each paste: at most 25,000 UTF-16 units of text (an emoji outside the Basic Multilingual
-Plane counts as two, a line break inside a paragraph as one) and at most 1,500 blocks, counting paragraphs, headings,
-code blocks and rules (lists, list items and quotes are not counted: each holds at least one paragraph of its own).
-Every change of the document is a ProseMirror transaction, and a plugin's `filterTransaction` sees each one before it
-is applied: typing, Enter, a paste or drop, a toolbar command, undo and redo, a drag inside the editor. A transaction
+The document has a cap, not each paste, with three measures. Text: at most 25,000 UTF-16 units (an emoji outside the
+Basic Multilingual Plane counts as two, a line break inside a paragraph or a code block as one, the break between two
+paragraphs as none). Blocks: at most 800, counting paragraphs, headings, code blocks and rules (lists, list items and
+quotes are not counted: each holds at least one paragraph of its own). Nesting: at most 10 levels, where the level of
+a block is the number of lists (bulleted or numbered) and quotes around it; a list item is not counted, since it sits
+in a list. A top-level paragraph is at level 0, an item of a top-level list at 1, an item of a list inside that item at
+2, and a quote inside that at 3. Every change of the document is a ProseMirror transaction, and a plugin's
+`filterTransaction` sees each one before it is applied: typing, Enter, Tab and Shift+Tab, a paste or drop, a toolbar
+command, an input rule such as `> ` or `- `, undo and redo, a drag inside the editor (moved or copied). A transaction
 that takes a measure above its cap and makes it larger is dropped whole (a paste is never inserted in part), and the
-page says so in its polite live region: every refused paste, but a refused keystroke only when the message is not
-already shown, so typing at the cap is announced once. A transaction that makes neither measure larger (deleting,
-formatting, moving the selection) always passes, so a full document can still be edited. A dropped keystroke leaves
-the character the browser had already put on the page; ProseMirror redraws that part from its unchanged document. A
-paste longer than 25,000 characters, line breaks included, is refused before ProseMirror splits it into lines, so a
-clipboard of megabytes costs nothing. The counting reads ProseMirror's own sizes (a textblock's content size is its
-text plus its line breaks) and remembers the size of each unchanged list or quote, so a keystroke costs the filter
-about 17 µs at the cap; `doc.textContent` would copy the whole text on each one.
+page says so in its polite live region: every refused paste, but a refused keystroke (or Tab) only when its message is
+not already shown, so typing at the cap is announced once. A transaction that makes no measure larger (deleting,
+formatting, un-nesting, moving the selection) always passes, so a full document can still be edited. A dropped
+keystroke leaves the character the browser had already put on the page; ProseMirror redraws that part from its
+unchanged document. An input rule refused at the nesting cap leaves the characters typed as text. An IME composition
+is not refused as a whole: ProseMirror reads it as the browser commits it, so a composition that ends past the text
+cap keeps what was committed before the cap was reached; refusing a composition the input method is still showing
+would fight the browser's own handling, which is a risk to IME input for everyone, so it is left so.
+
+A paste is counted before ProseMirror splits it into lines, in one pass over the string that copies nothing and stops
+once past the cap: outside a code block line breaks add no text; in a code block CR LF and a lone CR each become one
+line feed. Text the document could not hold is refused at once, so a clipboard of megabytes costs a few milliseconds
+(10 MB of letters: 1 ms; 10 MB of line breaks, which add no text and are inserted as one paragraph: 39 ms). The
+counting reads ProseMirror's own sizes (a textblock's content size is its text plus its line breaks) and remembers the
+measures of each unchanged list or quote, so a keystroke costs the filter about 16 µs at 800 blocks and 10 levels;
+`doc.textContent` would copy the whole text on each one.
 
 Why these numbers: an earlier limit of 100,000 characters per paste did not bound the page. One long line of
 alternating right-to-left and left-to-right letters (`'אb'.repeat(50000)`) took 6.7 s to answer a click and 9.9 s per
 keystroke afterwards, the time being in Chrome's `Selection.collapse` when ProseMirror places the caret in a long
-mixed-direction line; select-all and Bold over 50,001 one-letter paragraphs crashed the renderer, and the cost of such a
-command grows with the square of the paragraphs; repeated pastes grew the document past any per-paste limit. Measured
-in the e2e browser (chrome-headless-shell 152) to an answered click, at the caps:
+mixed-direction line; select-all and Bold over 50,001 one-letter paragraphs crashed the renderer; repeated pastes grew
+the document past any per-paste limit. Nesting had no bound: lists nested about 650 levels deep by keyboard overflowed
+the browser's stack in ProseMirror's view update and left the editor throwing on every key (on this machine, a view
+given 700 levels at once overflows, 600 does not). Turning every item of a list into a heading or a code block takes
+each item out of every list and quote around it, at a cost that grows with the square of the items and with their
+depth: 1,500 items 50 levels deep took 8 s, 1,500 items 1 level deep 1.4 s, 1,000 items 10 levels deep 1.2 s, 800 items
+10 levels deep 0.8 s; that is what sets 800 blocks and 10 levels. Measured in the e2e browser (chrome-headless-shell
+152) to an answered click, at the caps:
 
-| Shape (at both caps where it applies) | Paste | One keystroke after |
+| Shape (at the caps where it applies) | Paste | One keystroke after |
 | --- | --- | --- |
 | one line of `'אb'` / `'اb'` / `'\u200Fb'` | 0.58 / 0.60 / 0.53 s | 0.75 / 0.75 / 0.68 s |
 | the same line at 30,000 and 50,000 units (for comparison) | 0.78 s, 1.80 s | 1.03 s, 2.58 s |
 | one line of `*` | 0.05 s | 0.54 s |
-| select-all, then each of the 13 formatting commands, 1,500 blocks | | at most 0.84 s (code block over short mixed-direction lines); 1.16 s at 2,000 blocks |
+| select-all, then each of the 13 formatting commands, 800 items 10 levels deep | | at most 0.82 s (code block, headings) |
+| typing, Enter, Tab, Shift+Tab, undo, redo at 10 levels and 800 blocks | | at most 0.07 s; `getHTML()` 2 ms |
 | undo and redo of the largest accepted paste | | undo at most 0.13 s, redo at most 0.59 s |
 | Enter at the end of a full document | | 0.31 s at most |
 

@@ -2,6 +2,7 @@ import type { Editor } from '@tiptap/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_DOCUMENT_BLOCKS,
+  MAX_DOCUMENT_DEPTH,
   MAX_DOCUMENT_TEXT,
   createEditor,
   type EditorCommand,
@@ -114,6 +115,35 @@ describe('while the page asks to defer the HTML (its source pane is frozen)', ()
       defer = false;
       tiptap.commands.insertContent('d');
       expect(changes).toEqual(['<p>abc</p>', '<p>abcd</p>']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports a pending change before a refusal, so the refusal is never cleared by an older change', () => {
+    vi.useFakeTimers();
+    try {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const events: string[] = [];
+      const handle = createEditor(host, (html) => events.push(`change ${String(html.length)}`), {
+        deferChange: () => true,
+        onRefused: (cause) => events.push(`refused ${cause}`),
+      });
+      mounted.push(handle);
+      const tiptap = tiptapOf(host);
+      tiptap
+        .chain()
+        .setMeta('addToHistory', false)
+        .setContent(`<p>${'a'.repeat(MAX_DOCUMENT_TEXT - 1)}</p>`, { emitUpdate: false })
+        .run();
+      tiptap.commands.setTextSelection(MAX_DOCUMENT_TEXT);
+      tiptap.view.dispatch(tiptap.state.tr.insertText('b'));
+      expect(events).toEqual([]);
+      tiptap.view.dispatch(tiptap.state.tr.insertText('c'));
+      expect(events).toEqual([`change ${String(MAX_DOCUMENT_TEXT + 7)}`, 'refused edit']);
+      vi.advanceTimersByTime(1_000);
+      expect(events).toHaveLength(2);
     } finally {
       vi.useRealTimers();
     }
@@ -446,6 +476,153 @@ describe('the document cap', () => {
     expect(tiptap.state.doc.textContent).toBe('a'.repeat(MAX_DOCUMENT_TEXT - 1));
     handle.command('redo');
     expect(tiptap.state.doc.textContent).toBe(`${'a'.repeat(MAX_DOCUMENT_TEXT - 1)}b`);
+  });
+});
+
+describe('the nesting cap', () => {
+  type Level = 'ul' | 'ol' | 'quote';
+  /** `levels` from the outside in; every list level holds an item with a paragraph before the next level. */
+  const nested = (levels: readonly Level[], deepest = '<p>z</p>'): string =>
+    levels.reduceRight((inner, level) => {
+      if (level === 'quote') return `<blockquote>${inner}</blockquote>`;
+      return `<${level}><li><p>a</p>${inner}</li></${level}>`;
+    }, deepest);
+  const repeat = (pattern: readonly Level[], count: number): Level[] =>
+    Array.from({ length: count }, (_, index) => pattern[index % pattern.length] as Level);
+  /** A list of two items, x and y, as the deepest level: y can be nested under x by Tab. */
+  const twoItems = '<ul><li><p>x</p></li><li><p>y</p></li></ul>';
+  const atY = (tiptap: Editor): void => {
+    let at = 0;
+    tiptap.state.doc.descendants((node, pos) => {
+      if (node.isText && node.text === 'y') at = pos + 1;
+    });
+    tiptap.commands.setTextSelection(at);
+  };
+
+  it.each<[string, readonly Level[]]>([
+    ['bulleted lists', ['ul']],
+    ['numbered lists', ['ol']],
+    ['quotes', ['quote']],
+    ['quotes, bulleted and numbered lists mixed', ['quote', 'ul', 'ol']],
+  ])('takes exactly the cap and refuses one level more: %s', (_name, pattern) => {
+    const fits = mount(nested(repeat(pattern, MAX_DOCUMENT_DEPTH)));
+    expect(fits.tiptap.state.doc.textContent.endsWith('z')).toBe(true);
+    expect(fits.onRefused).not.toHaveBeenCalled();
+    const over = mount(nested(repeat(pattern, MAX_DOCUMENT_DEPTH + 1)));
+    expect(over.tiptap.getHTML()).toBe('<p></p>');
+    expect(over.onRefused).toHaveBeenCalledExactlyOnceWith('nesting');
+  });
+
+  it('refuses nesting a list item one level deeper than the cap, and keeps the document and its history', () => {
+    const { tiptap, handle, onRefused } = mount(nested(repeat(['ul'], MAX_DOCUMENT_DEPTH - 1), twoItems));
+    atY(tiptap);
+    tiptap.view.dispatch(tiptap.state.tr.insertText('!'));
+    const before = tiptap.state.doc;
+    expect(tiptap.commands.sinkListItem('listItem')).toBe(true);
+    expect(tiptap.state.doc).toBe(before);
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('nesting');
+    handle.command('undo');
+    expect(tiptap.state.doc.textContent).not.toContain('!');
+    handle.command('redo');
+    expect(tiptap.state.doc).toEqual(before);
+  });
+
+  /** The deepest nesting in the document, counted as the editor counts it, by a plain walk. */
+  const depthOf = (tiptap: Editor): number => {
+    let deepest = 0;
+    tiptap.state.doc.descendants((node, pos) => {
+      if (!node.isTextblock) return;
+      const at = tiptap.state.doc.resolve(pos);
+      let levels = 0;
+      for (let depth = at.depth; depth > 0; depth -= 1)
+        if (['bulletList', 'orderedList', 'blockquote'].includes(at.node(depth).type.name)) levels += 1;
+      deepest = Math.max(deepest, levels);
+    });
+    return deepest;
+  };
+
+  it.each([
+    ['a second paragraph of the deepest item', 1, '<ul><li><p>x</p><p>y</p></li></ul>'],
+    ['a quote in the deepest item', 2, '<ul><li><p>x</p><blockquote><p>y</p></blockquote></li></ul>'],
+  ])('refuses wrapping in a quote or a list one level deeper than the cap: %s', (_name, own, deepest) => {
+    const { tiptap, onRefused } = mount(nested(repeat(['ul'], MAX_DOCUMENT_DEPTH - own), deepest));
+    const levels = depthOf(tiptap);
+    const before = tiptap.state.doc;
+    atY(tiptap);
+    expect(tiptap.commands.wrapIn('blockquote')).toBe(true);
+    atY(tiptap);
+    expect(tiptap.commands.wrapInList('bulletList')).toBe(true);
+    // ProseMirror finds no numbered-list wrapping for a paragraph of a quote in a list item; where it does, the cap
+    // refuses it like the others.
+    atY(tiptap);
+    tiptap.commands.wrapInList('orderedList');
+    expect(tiptap.state.doc).toBe(before);
+    expect(onRefused.mock.calls.length).toBeGreaterThanOrEqual(2);
+    expect(onRefused.mock.calls.every(([cause]) => cause === 'nesting')).toBe(true);
+    expect(levels).toBe(MAX_DOCUMENT_DEPTH);
+  });
+
+  it('never lets a toolbar command take the document past the cap', () => {
+    // Each shape with the number of levels of its own, so that every document starts at exactly the cap.
+    const shapes: Array<[number, string]> = [
+      [1, '<ul><li><p>x</p><p>y</p></li></ul>'],
+      [2, '<ul><li><p>x</p><blockquote><p>y</p></blockquote></li></ul>'],
+      [1, '<blockquote><p>x</p><p>y</p></blockquote>'],
+      [1, '<ol><li><p>x</p></li><li><p>y</p></li></ol>'],
+    ];
+    for (const [own, deepest] of shapes)
+      for (const command of ['blockquote', 'bulletList', 'orderedList', 'codeBlock', 'heading1'] as const) {
+        const { handle, tiptap } = mount(nested(repeat(['ul'], MAX_DOCUMENT_DEPTH - own), deepest));
+        expect(depthOf(tiptap)).toBe(MAX_DOCUMENT_DEPTH);
+        atY(tiptap);
+        handle.command(command);
+        handle.command(command);
+        expect(depthOf(tiptap), `${command} in ${deepest}`).toBeLessThanOrEqual(MAX_DOCUMENT_DEPTH);
+        handle.destroy();
+      }
+  });
+
+  it('still types, splits and un-nests at the cap', () => {
+    const { tiptap, onRefused } = mount(nested(repeat(['ul'], MAX_DOCUMENT_DEPTH - 1), twoItems));
+    atY(tiptap);
+    tiptap.view.dispatch(tiptap.state.tr.insertText('!'));
+    expect(tiptap.commands.splitListItem('listItem')).toBe(true);
+    tiptap.view.dispatch(tiptap.state.tr.insertText('w'));
+    expect(tiptap.state.doc.textContent.endsWith('xy!w')).toBe(true);
+    const before = tiptap.state.doc;
+    expect(tiptap.commands.liftListItem('listItem')).toBe(true);
+    expect(tiptap.state.doc).not.toBe(before);
+    expect(onRefused).not.toHaveBeenCalled();
+  });
+});
+
+describe('what a paste counts before it is handed to ProseMirror', () => {
+  it('counts the text the document would hold, so line breaks between paragraphs do not count', () => {
+    const { host, tiptap, onRefused } = mount('<p></p>');
+    tiptap.commands.focus();
+    // 600 lines of 40 letters with CRLF: 25,198 characters on the clipboard, 24,000 of text in the document.
+    const text = `${'a'.repeat(40)}\r\n`.repeat(599) + 'a'.repeat(40);
+    expect(text.length).toBeGreaterThan(MAX_DOCUMENT_TEXT);
+    paste(host, { text });
+    expect(onRefused).not.toHaveBeenCalled();
+    expect(tiptap.state.doc.textContent).toHaveLength(24_000);
+    expect(tiptap.state.doc.childCount).toBe(600);
+  });
+
+  it('counts line breaks as text in a code block, where they are kept', () => {
+    const { host, handle, tiptap, onRefused } = mount('<p></p>');
+    tiptap.commands.focus();
+    handle.command('codeBlock');
+    const pasteText = vi.spyOn(tiptap.view, 'pasteText');
+    try {
+      paste(host, { text: `${'a'.repeat(MAX_DOCUMENT_TEXT - 1)}\r\nb` });
+      expect(pasteText).not.toHaveBeenCalled();
+    } finally {
+      pasteText.mockRestore();
+    }
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('paste');
+    paste(host, { text: `${'a'.repeat(MAX_DOCUMENT_TEXT - 2)}\r\nb` });
+    expect(tiptap.state.doc.textContent).toHaveLength(MAX_DOCUMENT_TEXT);
   });
 });
 

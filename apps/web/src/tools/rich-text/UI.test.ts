@@ -5,6 +5,7 @@ import { toolContextEntries } from '../../lib/toolContext.ts';
 import { uiProps } from '../testSupport.ts';
 import {
   MAX_DOCUMENT_BLOCKS,
+  MAX_DOCUMENT_DEPTH,
   MAX_DOCUMENT_TEXT,
   type EditorCommand,
   type EditorHandle,
@@ -255,6 +256,36 @@ describe('Rich text UI', () => {
     editor.options().onRefused?.('edit');
     await waitFor(() => {
       expect(region.textContent).toContain('too large');
+    });
+  });
+
+  it('says how deep lists and quotes may be nested when nesting is refused, once for repeated attempts', async () => {
+    const editor = fakeEditor();
+    mount(editor.create);
+    const region = liveRegion();
+    editor.options().onRefused?.('nesting');
+    await waitFor(() => {
+      expect(region.textContent).toContain(`nested at most ${String(MAX_DOCUMENT_DEPTH)} levels deep`);
+    });
+    const first = region.querySelector('span');
+    editor.options().onRefused?.('nesting');
+    await Promise.resolve();
+    expect(region.querySelector('span')).toBe(first);
+    // A refusal of another kind says its own message.
+    editor.options().onRefused?.('edit');
+    await waitFor(() => {
+      expect(region.textContent).toContain('too large');
+    });
+  });
+
+  it('has the nesting message in German', async () => {
+    const editor = fakeEditor();
+    mount(editor.create, 'de');
+    editor.options().onRefused?.('nesting');
+    await waitFor(() => {
+      expect(screen.getByTestId('rich-text-status').textContent).toContain(
+        `höchstens ${String(MAX_DOCUMENT_DEPTH)} Ebenen tief`,
+      );
     });
   });
 

@@ -9,7 +9,7 @@ export const RULE_PASTES: Record<string, string> = {
   starRuns8000: ' *a'.repeat(8_000),
   starRuns16000: ' *a'.repeat(16_000),
   starRuns33000: ' *a'.repeat(33_000),
-  boldLines1400: '**a**\n'.repeat(1_400),
+  boldLines700: '**a**\n'.repeat(700),
   boldLines4000: '**a**\n'.repeat(4_000),
   boldLines16000: '**a**\n'.repeat(16_000),
   boldRuns4000: '**a** '.repeat(4_000),
@@ -20,11 +20,11 @@ export const RULE_PASTES: Record<string, string> = {
   strikeRuns12000: '~~a~~ '.repeat(12_000),
   mixed1200: '**a** *b* ~~c~~ `d` '.repeat(1_200),
   mixed: '**a** *b* ~~c~~ `d` '.repeat(5_000),
-  headingLines1400: '# a\n'.repeat(1_400),
+  headingLines700: '# a\n'.repeat(700),
   headingLines: '# a\n'.repeat(25_000),
-  listLines1400: '- a\n'.repeat(1_400),
+  listLines700: '- a\n'.repeat(700),
   listLines: '- a\n'.repeat(25_000),
-  orderedLines1400: '1. a\n'.repeat(1_400),
+  orderedLines700: '1. a\n'.repeat(700),
   orderedLines: '1. a\n'.repeat(20_000),
 };
 
@@ -41,6 +41,6 @@ export const CAP_PASTES: Record<string, string> = {
   asterisks99999: '*'.repeat(99_999),
   hebrewLatinAtCap: '\u05D0b'.repeat(12_500),
   arabicLatinAtCap: '\u0627b'.repeat(12_500),
-  oneLetterLinesAtCap: `${'a\n'.repeat(1_499)}a`,
+  oneLetterLinesAtCap: `${'a\n'.repeat(799)}a`,
   asterisksAtCap: '*'.repeat(25_000),
 };
