@@ -15,7 +15,11 @@
 <div class="flex min-w-0 flex-col gap-2" data-stale={stale}>
   <div class="flex flex-wrap items-center justify-between gap-2">
     <h2 id="id-list-label" class="text-sm font-medium">{m.id_ids({}, { locale })}</h2>
-    <div class="flex gap-1" role="toolbar" aria-label={m.ui_toolbar_label({}, { locale })}>
+    <div
+      class="flex gap-1"
+      role="toolbar"
+      aria-label="{m.ui_toolbar_label({}, { locale })}: {m.id_ids({}, { locale })}"
+    >
       <CopyButton text={() => ids.join('\n')} disabled={ids.length === 0} />
       <DownloadButton content={() => `${ids.join('\n')}\n`} filename="ids.txt" disabled={ids.length === 0} />
     </div>

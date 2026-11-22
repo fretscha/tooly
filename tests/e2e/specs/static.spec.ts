@@ -48,6 +48,11 @@ test.describe('plain static host, no server', () => {
     await site.gotoHome();
     await site.gotoTool('id');
     await expect(page.getByRole('list', { name: 'Generated IDs' })).toContainText(/\w/);
+    // The count is announced in the tool's own polite region, present before the first message.
+    const status = page.getByTestId('id-status');
+    await expect(status).toHaveAttribute('role', 'status');
+    await expect(status).toHaveAttribute('aria-live', 'polite');
+    await expect(status).toHaveText('Generated 1 IDs.');
     const all = requests();
     expect(all.length).toBeGreaterThan(0);
     expect(all.filter((entry) => entry.method !== 'GET').map((entry) => `${entry.method} ${entry.url}`)).toEqual([]);

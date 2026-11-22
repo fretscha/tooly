@@ -48,4 +48,27 @@ describe('ID UI', () => {
     expect(await screen.findByText('uuid')).toBeTruthy();
     expect(screen.getByText('7')).toBeTruthy();
   });
+
+  // The tool frame provides its announcer to its children only, so the UI announces through a region of its own. No
+  // announcer is injected here: the test finds the text where assistive technology would.
+  it('announces the count in a polite live region of its own, again when the same count is generated twice', async () => {
+    render(IdUI, { props: uiProps('id', 'mode=generate&kind=uuid-v4'), context: toolContextEntries() });
+    const region = screen.getByTestId('id-status');
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.getAttribute('aria-live')).toBe('polite');
+    await waitFor(() => {
+      expect(region.textContent).toBe('Generated 1 IDs.');
+    });
+    const first = region.firstElementChild;
+    await fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+    await waitFor(() => {
+      expect(region.firstElementChild).not.toBe(first);
+    });
+    expect(region.textContent).toBe('Generated 1 IDs.');
+  });
+
+  it('names the list toolbar after the list, as the output panes do', async () => {
+    render(IdUI, { props: uiProps('id', 'mode=generate&kind=uuid-v4'), context: toolContextEntries() });
+    expect(screen.getByRole('toolbar', { name: 'Output actions: Generated IDs' })).toBeTruthy();
+  });
 });

@@ -7,7 +7,7 @@
   import { bannerErrorText } from '../../lib/errorText.ts';
   import { runMode } from '../../lib/runMode.ts';
   import { failure } from '../../lib/runResult.ts';
-  import { getAnnouncer, getToolEnv } from '../../lib/toolContext.ts';
+  import { getToolEnv } from '../../lib/toolContext.ts';
   import { createToolRun } from '../../lib/toolRun.svelte.ts';
   import { createToolSession } from '../../lib/toolSession.svelte.ts';
   import type { ToolUiProps } from '../types.ts';
@@ -18,7 +18,6 @@
 
   let { tool, initialMode, initialParams }: ToolUiProps = $props();
   const { locale } = getToolEnv();
-  const announce = getAnnouncer();
   // The session reads the URL and storage once, when the UI mounts.
   // svelte-ignore state_referenced_locally
   const session = createToolSession(idSpec, initialMode, initialParams);
@@ -32,6 +31,9 @@
     name: '',
   });
   let inspectId = $state('');
+  let announcement = $state('');
+  // The same count twice is not announced again by a live region unless its node is new.
+  let announcements = $state(0);
 
   const generateInput = $derived({
     kind: fields.kind,
@@ -56,7 +58,10 @@
 
   async function generate(): Promise<void> {
     await generation.now(generateInput);
-    if (!generation.error) announce(m.id_generated({ count: String(ids.length) }, { locale }));
+    if (!generation.error) {
+      announcement = m.id_generated({ count: String(ids.length) }, { locale });
+      announcements += 1;
+    }
   }
 
   onMount(() => {
@@ -84,4 +89,9 @@
   {:else}
     <InspectPanel bind:value={inspectId} />
   {/if}
+  <!-- A live region of the tool's own, present from the start so that what appears in it is announced; the tool
+       frame provides its region to its children only, which this component is not. -->
+  <p class="sr-only" role="status" aria-live="polite" data-testid="id-status">
+    {#key announcements}<span>{announcement}</span>{/key}
+  </p>
 </ToolFrame>
