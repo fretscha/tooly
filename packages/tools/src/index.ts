@@ -25,6 +25,7 @@ import { keyPairTool } from './tools/key-pair/tool.ts';
 import { linesTool } from './tools/lines/tool.ts';
 import { loremTool } from './tools/lorem/tool.ts';
 import { macTool } from './tools/mac/tool.ts';
+import { markdownTool } from './tools/markdown/tool.ts';
 import { mathTool } from './tools/math/tool.ts';
 import { mimeTool } from './tools/mime/tool.ts';
 import { otpTool } from './tools/otp/tool.ts';
@@ -79,6 +80,7 @@ const tools: ToolDef[] = [
   linesTool,
   loremTool,
   macTool,
+  markdownTool,
   mathTool,
   mimeTool,
   otpTool,

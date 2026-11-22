@@ -30,6 +30,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   lines: () => import('@tooly/tools/tools/lines').then((m) => m.linesTool),
   lorem: () => import('@tooly/tools/tools/lorem').then((m) => m.loremTool),
   mac: () => import('@tooly/tools/tools/mac').then((m) => m.macTool),
+  markdown: () => import('@tooly/tools/tools/markdown').then((m) => m.markdownTool),
   math: () => import('@tooly/tools/tools/math').then((m) => m.mathTool),
   mime: () => import('@tooly/tools/tools/mime').then((m) => m.mimeTool),
   otp: () => import('@tooly/tools/tools/otp').then((m) => m.otpTool),

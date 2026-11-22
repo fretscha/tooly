@@ -98,3 +98,4 @@ export { svgPlaceholder } from './svg/placeholder.ts';
 export type { SvgPlaceholderInput } from './svg/placeholder.ts';
 export { qrSvg, wifiPayload } from './qr/qr.ts';
 export type { QrOptions, WifiInput } from './qr/qr.ts';
+export { markdownToHtml } from './markdown/markdown.ts';

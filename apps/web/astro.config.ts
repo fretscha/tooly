@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { mkdir, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +32,23 @@ function localeIndexPages(locales: readonly string[]): AstroIntegration {
           logger.info(`moved ${locale}.html to ${locale}/index.html`);
         }
       },
+    },
+  };
+}
+
+/**
+ * micromark reads HTML entities through decode-named-character-reference, whose `browser` export builds the table
+ * from a DOM element at load time (`document.createElement`). A module worker has no document, so the Markdown
+ * tool would fail the moment it loaded. This resolves the package the way Node does, to the plain entity table that
+ * its `worker` and `default` exports name: it needs no DOM and decodes the same entities.
+ */
+function entitiesWithoutDom() {
+  return {
+    name: 'tooly:entities-without-dom',
+    enforce: 'pre' as const,
+    resolveId(source: string, importer: string | undefined): string | null {
+      if (source !== 'decode-named-character-reference' || importer === undefined) return null;
+      return createRequire(importer).resolve(source);
     },
   };
 }
@@ -134,7 +152,7 @@ export default defineConfig({
     plugins: [tailwindcss(), notice.plugin('client')],
     define: toolSlugsDefine,
     // ES module workers (created with { type: 'module' }) can import each tool's manifest as its own chunk.
-    worker: { format: 'es', plugins: () => [notice.plugin('worker')] },
+    worker: { format: 'es', plugins: () => [entitiesWithoutDom(), notice.plugin('worker')] },
     build: {
       // Astro inlines small scripts and Vite small assets; inline content would need a CSP hash and must never
       // carry the base-path placeholder (substituted after the build, which would break the hash).

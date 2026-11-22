@@ -1041,5 +1041,10 @@
   "tool_qr_option_ecc_H": "H, 30 Prozent dürfen verloren gehen",
   "tool_qr_option_encryption_WPA": "WPA oder WPA2",
   "tool_qr_option_encryption_WEP": "WEP",
-  "tool_qr_option_encryption_nopass": "Keine (offenes Netz)"
+  "tool_qr_option_encryption_nopass": "Keine (offenes Netz)",
+  "tool_markdown_name": "Markdown zu HTML",
+  "tool_markdown_description": "Wandelt Markdown (CommonMark mit den GitHub-Erweiterungen Tabellen, Aufgabenlisten, Durchstreichen und automatische Links) in HTML-Quelltext um, bei Texten bis 20.000 Zeichen. Rohes HTML im Markdown wird als maskierter Text ausgegeben, und ein Link oder Bild mit unsicherem Protokoll, etwa javascript:, erhält eine leere Adresse.",
+  "tool_markdown_mode_to_html": "Zu HTML",
+  "tool_markdown_field_markdown": "Markdown",
+  "tool_markdown_out_text": "HTML"
 }

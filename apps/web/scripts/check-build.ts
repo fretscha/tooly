@@ -147,6 +147,10 @@ const LIBRARIES: Record<string, string> = {
   cronstrue: 'Expression contains invalid values',
   mathjs: 'Factory, Object, or Array expected',
   uqr: 'uqr only supports encoding string and binary data',
+  // The splice buffer micromark's subtokenizer allocates; micromark-extension-gfm brings no message of its own.
+  micromark: 'in a splice buffer of size',
+  // The footnote section of the GFM HTML extension, which writes `data-footnotes` and nothing else does.
+  'micromark-extension-gfm': 'data-footnotes',
   ibantools: 'QRIBANNotAllowed',
   'email-normalizer': 'Invalid email',
   // The max metadata, the only set that knows number types (see PHONE_METADATA in bundleChecks.ts).
@@ -157,6 +161,11 @@ const LIBRARIES: Record<string, string> = {
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);
+// micromark's `browser` entity decoder builds its table from a DOM element when the module loads, which throws in a
+// worker (see entitiesWithoutDom in astro.config.ts).
+for (const file of workerChunks)
+  if (/createElement\(["'`]i["'`]\)/.test(jsText.get(file) ?? ''))
+    problems.push(`${file} holds the DOM-based entity decoder, which cannot load in a worker`);
 for (const problem of librariesOutside(LIBRARIES, jsText, workerChunks)) problems.push(problem);
 for (const problem of phoneMetadataCopies(jsText)) problems.push(problem);
 // The static build serves these libraries to browsers, so each must be in its notice, with its licence text; so are

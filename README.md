@@ -350,6 +350,12 @@ host they report `webcrypto-unavailable`.
   - **Time:** an expression that runs long, such as a recursion of slow primality tests, is stopped after 5 seconds in
     the browser and through the API. The CLI has no time limit: such an expression runs until it ends or is
     interrupted (Ctrl-C).
+- **Markdown to HTML:** at most 20,000 characters. The parser (micromark) takes time that grows with the square of the
+  input for some shapes, mostly deeply nested quotes and lists, so the cap is the size at which the slowest shape
+  measured (`>->` repeated) stays under 2 seconds. A text that still runs past the 5-second limit is stopped, in the
+  browser and through the API. Raw HTML in the Markdown is written as escaped text, never as markup, and a link or
+  image with a protocol other than http, https, irc, ircs, mailto or xmpp gets an empty address. The result is HTML
+  source shown as text; there is no preview.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

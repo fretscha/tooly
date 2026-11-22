@@ -81,6 +81,7 @@ const GENERIC_SPECS = [
   'regex',
   'svgPlaceholder',
   'qr',
+  'markdown',
 ].map((name) => `**/specs/${name}.spec.ts`);
 
 export default defineConfig<SiteOptions>({

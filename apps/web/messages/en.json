@@ -1041,5 +1041,10 @@
   "tool_qr_option_ecc_H": "H, 30 percent can be lost",
   "tool_qr_option_encryption_WPA": "WPA or WPA2",
   "tool_qr_option_encryption_WEP": "WEP",
-  "tool_qr_option_encryption_nopass": "None (open network)"
+  "tool_qr_option_encryption_nopass": "None (open network)",
+  "tool_markdown_name": "Markdown to HTML",
+  "tool_markdown_description": "Convert Markdown (CommonMark with GitHub tables, task lists, strikethrough and autolinks) to HTML source, for a text of up to 20,000 characters. Raw HTML in the Markdown is written as escaped text, and a link or image with an unsafe protocol, such as javascript:, gets an empty address.",
+  "tool_markdown_mode_to_html": "To HTML",
+  "tool_markdown_field_markdown": "Markdown",
+  "tool_markdown_out_text": "HTML"
 }

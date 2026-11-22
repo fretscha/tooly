@@ -342,6 +342,14 @@ test.describe('milestone 2E web tools keep credentials out of the page state', (
 
   personalDataTests([
     {
+      slug: 'markdown',
+      mode: 'to-html',
+      // The result shows the emphasis as an element, so the typed asterisks are on no surface but the input.
+      fields: { markdown: '*SENTINEL-2E-md-note* and [link](https://example.org/?token=SENTINEL-2E-md-token)' },
+      needles: ['*SENTINEL-2E-md-note*', '[link](https://example.org/?token=SENTINEL-2E-md-token)'],
+      stored: ['SENTINEL-2E-md-note', 'SENTINEL-2E-md-token'],
+    },
+    {
       slug: 'qr',
       mode: 'text',
       // The result is a drawing: the text is on no surface but the input.

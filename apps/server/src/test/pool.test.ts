@@ -339,6 +339,33 @@ describe('regex on the real registry', () => {
   }, 30_000);
 });
 
+describe('markdown on the real registry', () => {
+  // One thread, so the call after the slow one can only succeed on a thread that is free or was replaced.
+  let real: WorkerPool;
+  beforeAll(() => {
+    real = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: 1 });
+  });
+  afterAll(async () => {
+    await real.close();
+  });
+
+  const run = (markdown: string, signal: AbortSignal) => real.run('markdown', 'to-html', { markdown }, signal);
+
+  // The slowest shape measured at the cap (scratchpad/2e/measure-markdown.ts): 20,000 characters of nested quotes
+  // that each hold a list took about 1.5 s. It ends in a result, or in the time-limit error on a slow machine.
+  const SLOWEST = '>- '.repeat(6_666);
+
+  it('answers the slowest accepted text with a result or the time-limit error, then serves the next call', async () => {
+    const outcome = await run(SLOWEST, AbortSignal.timeout(10_000)).catch((e: unknown) => e);
+    if (outcome instanceof Error) {
+      expect(outcome.name).toBe('AbortError');
+    } else {
+      expect((outcome as { text: string }).text).toContain('<blockquote>');
+    }
+    await expect(run('*a*', AbortSignal.timeout(10_000))).resolves.toEqual({ text: '<p><em>a</em></p>' });
+  }, 30_000);
+});
+
 describe('math on the real registry', () => {
   // One thread, so the call after a stopped or crashed one can only succeed on a replacement thread.
   let real: WorkerPool;
