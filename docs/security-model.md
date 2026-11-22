@@ -54,10 +54,13 @@ it is identical whatever serves the files. This is the policy of the home page a
 hashes of the page's inline scripts and styles; they change with the build):
 
 ```text
-default-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self';
-worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';
+default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self';
+connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self';
 script-src 'self' 'sha256-...' ...; style-src 'self' 'sha256-...'
 ```
+
+`media-src 'self' blob:` exists for the camera page, which plays back the clip it has just recorded: the clip is a
+`blob:` URL the page itself makes from the recorder's output, so nothing from another origin can be played.
 
 There is no `unsafe-inline` and no `unsafe-eval` for scripts or styles, and `connect-src 'self'` means the page can
 only talk to its own server. The build fails if a page lacks this policy (`apps/web/scripts/check-build.ts`).

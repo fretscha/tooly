@@ -13,6 +13,7 @@ export const PLACEHOLDER = '/__TOOLY_BASE__';
 const FIXED_DIRECTIVES: Record<string, string> = {
   'default-src': "'self'",
   'img-src': "'self' data: blob:",
+  'media-src': "'self' blob:",
   'font-src': "'self'",
   'connect-src': "'self'",
   'worker-src': "'self' blob:",

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { checkCss, checkHtml } from './htmlChecks.ts';
 
 const FIXED =
-  "default-src 'self';img-src 'self' data: blob:;font-src 'self';connect-src 'self';worker-src 'self' blob:;object-src 'none';base-uri 'self';form-action 'self'";
+  "default-src 'self';img-src 'self' data: blob:;media-src 'self' blob:;font-src 'self';connect-src 'self';worker-src 'self' blob:;object-src 'none';base-uri 'self';form-action 'self'";
 
 function hash(content: string): string {
   return `'sha256-${createHash('sha256').update(content).digest('base64')}'`;
@@ -32,6 +32,8 @@ describe('checkHtml', () => {
     ['an integrity attribute', page('<script src="/a.js" integrity="sha256-x"></script>')],
     ['a missing policy', '<!doctype html><html><head></head><body></body></html>'],
     ['unsafe-inline', page('').replace("script-src 'self'", "script-src 'self' 'unsafe-inline'")],
+    ['a policy without media-src', page('').replace("media-src 'self' blob:;", '')],
+    ['a media-src that allows data:', page('').replace("media-src 'self' blob:", "media-src 'self' data: blob:")],
     ['a remote origin in the policy', page('').replace("connect-src 'self'", "connect-src 'self' https://api.example")],
     ['a placeholder in inline code', page('<script>"/__TOOLY_BASE__/x"</script>', '', [hash('"/__TOOLY_BASE__/x"')])],
   ])('rejects %s', (_label, html) => {
