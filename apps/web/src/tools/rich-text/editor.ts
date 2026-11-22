@@ -46,6 +46,10 @@ export const MAX_DOCUMENT_TEXT = 25_000;
  * block over a selection of every item of a list, which takes each item out of every list and quote around it: it
  * grows with the square of the items and with their depth (select-all and Heading 1 over 800 items 10 levels deep:
  * 0.81 s; 1,000 items: 1.23 s; 1,500 items 50 levels deep: 8 s). Select-all and a format crashed the page at 50,000.
+ * Ordinary documents at the caps answer within about a second (1.0 to 1.3 s with mixed-direction text at all three
+ * caps). A document of 800 paragraphs that each sit in their own chain of 10 quotes is the known exception: a
+ * whole-document list or paragraph command took 3.4 to 4.3 s there, because wrapper nodes are not counted. The page
+ * recovers and nothing is lost (docs/security-model.md has the figures).
  */
 export const MAX_DOCUMENT_BLOCKS = 800;
 
@@ -57,6 +61,14 @@ export const MAX_DOCUMENT_BLOCKS = 800;
  * every item into a heading or code block (see MAX_DOCUMENT_BLOCKS), which is what sets 10.
  */
 export const MAX_DOCUMENT_DEPTH = 10;
+
+/**
+ * The longest text, in raw characters, a paste or a drop may carry; anything longer is refused before a character of it
+ * is counted. The count of the document's own characters skips line breaks, so ten megabytes of bare line breaks
+ * passed it, and ProseMirror then threw "Maximum call stack size exceeded" building a paragraph for each. A million
+ * characters is forty times the document's own cap: no text that fits the document is near it.
+ */
+export const MAX_PASTE_LENGTH = 1_000_000;
 
 export type RefusalCause = 'paste' | 'edit' | 'nesting';
 
@@ -130,6 +142,8 @@ function sizeOf(node: ProseMirrorNode): DocumentSize {
  * always let through, so a full document can still be edited down. A dropped transaction changes nothing, including
  * the undo history.
  */
+// An input-method composition that crosses the cap keeps its uncommitted part: a documented limitation, see "An IME
+// composition" in docs/security-model.md. Refusing a composition the input method still shows would fight the browser.
 const documentCap = (onRefused: OnRefused) =>
   Extension.create({
     name: 'documentCap',
@@ -193,8 +207,9 @@ function pastedText(text: string, inCode: boolean): number {
 function insertPlainText(view: EditorView, text: string, onRefused: OnRefused): void {
   // Text the whole document could not hold is refused before ProseMirror builds a slice of it, so a clipboard of ten
   // megabytes costs one pass over its characters. Anything else goes through the document cap like every other change.
+  // The raw length comes first: it is the one measure a clipboard of bare line breaks cannot slip under.
   const inCode = view.state.selection.$from.parent.type.spec.code === true;
-  if (pastedText(text, inCode) > MAX_DOCUMENT_TEXT) {
+  if (text.length > MAX_PASTE_LENGTH || pastedText(text, inCode) > MAX_DOCUMENT_TEXT) {
     onRefused?.('paste');
     return;
   }
@@ -216,7 +231,7 @@ function handleDrop(view: EditorView, event: DragEvent, onRefused: OnRefused): b
   const text = event.dataTransfer?.getData('text/plain') ?? '';
   if (text === '') return true;
   // Before the pointer is mapped: counted as outside a code block, the least it could add.
-  if (pastedText(text, false) > MAX_DOCUMENT_TEXT) {
+  if (text.length > MAX_PASTE_LENGTH || pastedText(text, false) > MAX_DOCUMENT_TEXT) {
     onRefused?.('paste');
     return true;
   }

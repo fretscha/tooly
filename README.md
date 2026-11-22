@@ -419,9 +419,10 @@ host they report `webcrypto-unavailable`.
   lists and quotes at most 10 levels deep (a list inside a list item, or a quote, is one level more). A change that
   would go beyond any of the three (typing, Enter, Tab, a paste or a drop, a command, undo or redo) is not made and the
   page says so; deleting, formatting and un-nesting always work. A paste is counted in one pass before it is split
-  into lines, so a clipboard of megabytes is refused at once. An IME composition that ends past the text limit keeps
-  the part the browser had already committed. Moving a selection by dragging inside the editor works. Tab is not bound
-  to indentation outside lists; inside a list it nests an item, and Escape moves focus from the text to the toolbar.
+  into lines, so a clipboard of megabytes is refused at once (one of more than 1,000,000 characters before any
+  counting). An IME composition that ends past the text limit keeps the part the browser had already committed.
+  Moving a selection by dragging inside the editor works. Tab is not bound to indentation outside lists; inside a
+  list it nests an item, and Escape moves focus from the text to the toolbar.
   Nothing is stored or put in the URL. The editor is a chunk of its own that only this page loads.
 - **Camera recorder:** runs on the page only and has no HTTP API route or CLI command (`tooly camera record` refuses
   with `browser-only`). It needs a secure page (HTTPS or localhost); on plain HTTP the browser offers no camera and the

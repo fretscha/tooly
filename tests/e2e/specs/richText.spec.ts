@@ -491,6 +491,26 @@ test.describe('the rich-text editor', () => {
     expect(crashed).toBe(false);
   });
 
+  test('ten megabytes of line breaks are refused with a message and no page error', async ({ page, site }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor, status } = richText(page);
+    await editor.click();
+    // Bare line breaks add no text, so only the raw length stops them: ProseMirror overflowed the stack on them.
+    await editor.evaluate((element) => {
+      const transfer = new DataTransfer();
+      transfer.setData('text/plain', '\n'.repeat(10_000_000));
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+    });
+    await expect(status).toContainText('It can hold up to 25,000 characters and 800 paragraphs');
+    // The error, if any, is raised in the same task as the paste; the status line is the proof the page went on.
+    expect(errors).toEqual([]);
+    await page.keyboard.type('still works');
+    await expect(editor).toContainText('still works');
+  });
+
   test('nesting a list by keyboard stops at the cap, with no error, the focus kept and the page in step', async ({
     page,
     site,

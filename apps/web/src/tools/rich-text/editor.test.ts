@@ -4,6 +4,7 @@ import {
   MAX_DOCUMENT_BLOCKS,
   MAX_DOCUMENT_DEPTH,
   MAX_DOCUMENT_TEXT,
+  MAX_PASTE_LENGTH,
   createEditor,
   type EditorCommand,
   type EditorHandle,
@@ -626,6 +627,41 @@ describe('what a paste counts before it is handed to ProseMirror', () => {
   });
 });
 
+describe('the raw length of a paste', () => {
+  // Bare line breaks add no text, so the count of the document's characters passes them; ProseMirror then builds a
+  // paragraph or a call per line and overflows the stack on ten megabytes.
+  it('refuses a clipboard of line breaks above the limit before counting or building anything', () => {
+    const { host, tiptap, onRefused } = mount();
+    // Stubbed: the unfixed code would build a million paragraphs here, which jsdom cannot do in a useful time. The
+    // real ten megabytes are in the e2e spec.
+    const pasteText = vi.spyOn(tiptap.view, 'pasteText').mockImplementation(() => undefined);
+    try {
+      const event = paste(host, { text: '\n'.repeat(MAX_PASTE_LENGTH + 1) });
+      expect(event.defaultPrevented).toBe(true);
+      expect(pasteText).not.toHaveBeenCalled();
+    } finally {
+      pasteText.mockRestore();
+    }
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('paste');
+    expect(tiptap.getHTML()).toBe('<p>hello world</p>');
+  });
+
+  it('takes a clipboard exactly at the limit on to the document cap, and refuses one character more', () => {
+    const { host, tiptap, onRefused } = mount();
+    const pasteText = vi.spyOn(tiptap.view, 'pasteText').mockImplementation(() => undefined);
+    try {
+      paste(host, { text: '\n'.repeat(MAX_PASTE_LENGTH) });
+      expect(pasteText).toHaveBeenCalledTimes(1);
+      expect(onRefused).not.toHaveBeenCalled();
+      paste(host, { text: '\n'.repeat(MAX_PASTE_LENGTH + 1) });
+      expect(pasteText).toHaveBeenCalledTimes(1);
+      expect(onRefused).toHaveBeenCalledExactlyOnceWith('paste');
+    } finally {
+      pasteText.mockRestore();
+    }
+  });
+});
+
 describe('dropping', () => {
   // jsdom has no layout, so ProseMirror cannot map the pointer to a position: the editor refuses the HTML and the
   // files before it asks for one, which is what is tested here. Inserting dropped text is covered in the e2e spec.
@@ -658,6 +694,13 @@ describe('dropping', () => {
   it('refuses dropped text longer than the whole document may be, and says so', () => {
     const { host, onRefused } = mount();
     const event = drop(host, { text: 'a'.repeat(MAX_DOCUMENT_TEXT + 1) });
+    expect(event.defaultPrevented).toBe(true);
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('paste');
+  });
+
+  it('refuses dropped text of more than the raw length limit, even when it is only line breaks', () => {
+    const { host, onRefused } = mount();
+    const event = drop(host, { text: '\n'.repeat(MAX_PASTE_LENGTH + 1) });
     expect(event.defaultPrevented).toBe(true);
     expect(onRefused).toHaveBeenCalledExactlyOnceWith('paste');
   });

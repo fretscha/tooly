@@ -253,7 +253,9 @@ would fight the browser's own handling, which is a risk to IME input for everyon
 A paste is counted before ProseMirror splits it into lines, in one pass over the string that copies nothing and stops
 once past the cap: outside a code block line breaks add no text; in a code block CR LF and a lone CR each become one
 line feed. Text the document could not hold is refused at once, so a clipboard of megabytes costs a few milliseconds
-(10 MB of letters: 1 ms; 10 MB of line breaks, which add no text and are inserted as one paragraph: 39 ms). The
+(10 MB of letters: 1 ms). Before any of that, a paste or a drop of more than 1,000,000 raw characters is refused
+without counting: bare line breaks add no text, so they passed the count, and ProseMirror's `pasteText` then threw
+"Maximum call stack size exceeded" (uncaught, with no message) building a paragraph for each, at 8 to 10 MB. The
 counting reads ProseMirror's own sizes (a textblock's content size is its text plus its line breaks) and remembers the
 measures of each unchanged list or quote, so a keystroke costs the filter about 16 µs at 800 blocks and 10 levels;
 `doc.textContent` would copy the whole text on each one.
@@ -275,10 +277,17 @@ depth: 1,500 items 50 levels deep took 8 s, 1,500 items 1 level deep 1.4 s, 1,00
 | one line of `'אb'` / `'اb'` / `'\u200Fb'` | 0.58 / 0.60 / 0.53 s | 0.75 / 0.75 / 0.68 s |
 | the same line at 30,000 and 50,000 units (for comparison) | 0.78 s, 1.80 s | 1.03 s, 2.58 s |
 | one line of `*` | 0.05 s | 0.54 s |
-| select-all, then each of the 13 formatting commands, 800 items 10 levels deep | | at most 0.82 s (code block, headings) |
+| select-all, then each of the 13 formatting commands, 800 items 10 levels deep in one list | | at most 0.82 s |
+| the same, 800 paragraphs each in its own chain of 10 quotes (8,000 wrapper nodes) | | 3.4 to 4.3 s; undo up to 5.5 s |
+| select-all, then Heading or Code block, all three caps at once with mixed-direction text | | 1.0 to 1.3 s |
 | typing, Enter, Tab, Shift+Tab, undo, redo at 10 levels and 800 blocks | | at most 0.07 s; `getHTML()` 2 ms |
 | undo and redo of the largest accepted paste | | undo at most 0.13 s, redo at most 0.59 s |
 | Enter at the end of a full document | | 0.31 s at most |
+
+In short: ordinary documents at the caps answer within about a second. A document built from many separately nested
+quotes can take several seconds for a whole-document command, because the block cap does not count wrapper nodes; the
+page recovers and nothing is lost. Counting wrapper nodes toward the block cap would close this and is left to a
+decision on the editor's limits.
 
 The HTML source below the editor stops updating above 200,000 characters of HTML and says so once. That size is still
 reachable within the cap (25,000 ampersands with every other one in bold, italic and strike make 537,507 characters of
