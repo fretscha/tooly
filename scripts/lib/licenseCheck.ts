@@ -1,6 +1,6 @@
 // Pure core of `pnpm licenses:check`; scripts/check-licenses.ts does the I/O. Erasable TypeScript (run by Node).
 import * as v from 'valibot';
-import { isAllowedLicense } from '../../apps/server/src/build/licensePolicy.ts';
+import { isAllowedLicense } from './licenses/licensePolicy.ts';
 
 export class LicenseCheckError extends Error {
   override name = 'LicenseCheckError';

@@ -377,6 +377,13 @@ More packages (CLI, server, web app) are added as the project grows.
 
 ## Third-party data
 
+- Two notice files list the third-party software tooly ships, each with its licence text and `NOTICE` file, from the
+  same generator (`scripts/lib/licenses/`): `THIRD_PARTY_LICENSES.txt` at the root of the web build (`apps/web/dist/`,
+  linked from every page's footer) covers what the static site serves to browsers, the packages of every client and
+  worker chunk plus Astro's inline scripts and the Tailwind and daisyUI stylesheet; `THIRD_PARTY_LICENSES.txt` of the
+  server build (`apps/server/dist/`, `/app/THIRD_PARTY_LICENSES.txt` in the image) covers the server bundle, piscina
+  and the vendored Scalar viewer. Both builds fail on a disallowed licence or a package without licence text, and the
+  web build check fails when a library of the build is missing from its notice.
 - The 20 FIGlet fonts of the ASCII art tool ship in the `figlet` package. Its MIT licence covers figlet's code, not the
   font files, which come from many authors and carry their own headers. tooly bundles them unchanged as data modules,
   loaded one at a time, so each font's header travels with it. Fourteen headers (Standard, Slant, Big, Small, Block,
@@ -386,20 +393,20 @@ More packages (CLI, server, web app) are added as the project grows.
   and Larry 3D (which says it was "stolen liberally" from another font). None of the 20 grants redistribution in so
   many words. Whether all of them stay in tooly is an open decision.
 - The MAC address vendor table is an extract (prefix and organisation name) of the registries of the IEEE Registration
-  Authority, taken from the `oui-data` package (BSD-2-Clause, by silverwind). Its licence is part of the server's
-  `THIRD_PARTY_LICENSES.txt`.
+  Authority, taken from the `oui-data` package (BSD-2-Clause, by silverwind). Its licence is part of both
+  `THIRD_PARTY_LICENSES.txt` files.
 - The numbering data of the phone number parser (countries, number types, formats) comes with `libphonenumber-js`
   (MIT) and derives from Google's libphonenumber, which is under the Apache License 2.0. The Apache text, from the
-  package's own `LICENSE.Apache`, is a section of the server's `THIRD_PARTY_LICENSES.txt`.
+  package's own `LICENSE.Apache`, is a section of both `THIRD_PARTY_LICENSES.txt` files.
 
-- Licence entries of this milestone's libraries, each in the server's `THIRD_PARTY_LICENSES.txt`:
+- Licence entries of this milestone's libraries, each in both `THIRD_PARTY_LICENSES.txt` files:
   - `javascript-natural-sort` 0.7.1 and `seedrandom` 3.0.5 (both dependencies of mathjs) and `email-normalizer` 1.0.0
     declare MIT in their `package.json` but ship no licence file. Each has a fallback entry in
-    `apps/server/src/build/licenseFallbacks.ts` that supplies the MIT text with the copyright line from the package's
+    `scripts/lib/licenses/licenseFallbacks.ts` that supplies the MIT text with the copyright line from the package's
     author field (for `seedrandom`, from its README and source, which state it).
   - `ibantools` 4.5.4 declares `MIT or MPL-2.0`, which is not an SPDX expression, and its `LICENSE` file is the single
     line "MIT OR MPL-2.0". The owner approved taking it under MIT: an exception in `scripts/license-exceptions.json`
-    and one exact election in the server's notice build (`apps/server/src/build/licenseElections.ts`, for this package,
+    and one exact election in the notice builds (`scripts/lib/licenses/licenseElections.ts`, for this package,
     this version and this declared string only), which carries the text of the package's `LICENSE.MIT`.
   - mathjs is Apache-2.0: its `NOTICE` file is carried in the notice with its licence text, as section 4(d) requires.
   - `email-normalizer` declares the TypeScript compiler as a dependency and never imports it. It is installed (about

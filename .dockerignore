@@ -18,6 +18,7 @@
 !packages/tools/
 !apps/server/
 !apps/web/
+!scripts/lib/licenses/
 
 # Build output, dependencies and local state inside the allowed directories.
 **/node_modules

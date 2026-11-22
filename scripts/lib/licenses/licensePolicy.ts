@@ -1,4 +1,4 @@
-// The one copy of the licence policy. Used by the bundler's licence file (licenses.ts, inside the image build) and by
+// The one copy of the licence policy. Used by the notices of the server and web builds (licenses.ts) and by
 // `pnpm licenses:check` (scripts/check-licenses.ts), so the two cannot disagree. Erasable TypeScript, no imports.
 
 export const ALLOWED_LICENSES: readonly string[] = [

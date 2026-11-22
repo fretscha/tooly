@@ -122,3 +122,32 @@ export function formToolChunk(chunks: ReadonlyMap<string, string>): string | und
   }
   return undefined;
 }
+
+const NOTICE = 'THIRD_PARTY_LICENSES.txt';
+// The rule above and below each section title in the notice (scripts/lib/licenses/licenses.ts).
+const NOTICE_RULE = `\n${'-'.repeat(78)}\n`;
+const PACKAGE_TITLE = /^((?:@[^/\s]+\/)?[^@\s]+)@\S+ \(/;
+
+/**
+ * Problems of the web build's third-party notice: missing, a library of the build (a LIBRARIES name) without a section
+ * of its own, or a package section without licence text. A one-line body counts as none: it is a licence name, such as
+ * the "MIT OR MPL-2.0" that one package ships as its LICENSE file, not the terms.
+ */
+export function noticeProblems(notice: string | undefined, libraries: readonly string[]): string[] {
+  if (notice === undefined) return [`${NOTICE} is missing`];
+  const parts = notice.split(NOTICE_RULE);
+  const sections: Array<{ title: string; body: string }> = [];
+  for (let i = 1; i < parts.length; i += 2) sections.push({ title: parts[i] ?? '', body: parts[i + 1] ?? '' });
+  const packages = sections.filter((s) => PACKAGE_TITLE.test(s.title));
+  if (packages.length === 0) return [`${NOTICE} names no package`];
+  const problems: string[] = [];
+  for (const name of libraries)
+    if (!sections.some((s) => s.title.startsWith(`${name}@`) || s.title.startsWith(`${name} (`)))
+      problems.push(`${name} is not named in ${NOTICE}`);
+  for (const { title, body } of packages) {
+    const licence = body.split('\n\nNOTICE file:\n')[0] ?? '';
+    if (licence.split('\n').filter((line) => line.trim() !== '').length < 2)
+      problems.push(`${NOTICE} names ${title.split(' ')[0] ?? title} without licence text`);
+  }
+  return problems;
+}

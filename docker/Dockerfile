@@ -55,6 +55,8 @@ RUN pnpm install --frozen-lockfile --offline --filter @tooly/server... --filter 
 
 # 3. Sources and build. The web build keeps the placeholder base path; the server rewrites it at startup.
 COPY tsconfig.base.json ./
+# The third-party notice generator, shared by the server and the web build.
+COPY scripts/lib/licenses scripts/lib/licenses
 COPY packages/core packages/core
 COPY packages/tools packages/tools
 COPY apps/server apps/server

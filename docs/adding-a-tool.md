@@ -341,11 +341,11 @@ the project owner: never add to either to make a check pass; stop and ask.
 - `scripts/license-exceptions.json` lets a named package through with a licence that is not on the list (LGPL or MPL
   build-time tools, or a package whose use is limited to the build). Each entry has a name, the exact licence and a
   reason. It matches one name and one licence, and the file is validated.
-- `apps/server/src/build/licenseFallbacks.ts` supplies the standard MIT text for a package that declares MIT but
+- `scripts/lib/licenses/licenseFallbacks.ts` supplies the standard MIT text for a package that declares MIT but
   ships no licence file, so the third-party licence notice can still be generated. Each entry names an exact version
   and the copyright line from the package's own author field.
 
-- `apps/server/src/build/licenseElections.ts` lets the server build's notice accept one package whose declared
+- `scripts/lib/licenses/licenseElections.ts` lets the notices of the server and web builds accept one package whose declared
   licence is not an SPDX expression the policy reads (`MIT or MPL-2.0`), taken under one allowed licence. An entry
   names the package, one exact version, the exact declared string, the licence and the file of the package that holds
   its text; the SPDX parser stays strict for everything else.

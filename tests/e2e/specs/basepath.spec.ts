@@ -73,6 +73,15 @@ test.describe('served under /tools', () => {
     expect(hrefs.filter((href) => href !== '/tools' && !href.startsWith('/tools/'))).toEqual([]);
   });
 
+  test('the footer links the third-party notice under the base path', async ({ page, site }) => {
+    await site.gotoHome();
+    await page.getByRole('contentinfo').getByRole('link', { name: 'Third-party licences' }).click();
+    await expect(page).toHaveURL((url) => url.pathname === '/tools/THIRD_PARTY_LICENSES.txt');
+    const body = page.locator('body');
+    await expect(body).toContainText(/^mathjs@\S+ \(Apache-2\.0\)$/m);
+    await expect(body).toContainText('Apache License');
+  });
+
   test('/tools redirects to /tools/', async ({ request }) => {
     const response = await request.get('/tools', { maxRedirects: 0 });
     expect(response.status()).toBe(308);

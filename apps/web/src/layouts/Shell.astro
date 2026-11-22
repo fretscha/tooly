@@ -114,6 +114,11 @@ const settingsLabels = {
       <p>
         {m.footer_text({}, { locale })} {m.footer_privacy({}, { locale })}
       </p>
+      <p>
+        <a href={url('/THIRD_PARTY_LICENSES.txt')} class="link">
+          {m.footer_licenses({}, { locale })}
+        </a>
+      </p>
     </footer>
 
     <script>

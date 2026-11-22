@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
 import type { AstroIntegration } from 'astro';
 import { toolSlugsDefine } from './toolSlugs.ts';
+import { NOTICE_FILE, webNotice } from './scripts/notices.ts';
 
 /**
  * build.format "file" writes the German home page as de.html, but the server (and any static host) answers
@@ -63,6 +64,40 @@ function cspMetaFirst(): AstroIntegration {
   };
 }
 
+interface BundleChunk {
+  moduleIds?: readonly string[];
+}
+
+/**
+ * THIRD_PARTY_LICENSES.txt for the static build. A Vite plugin records the modules of every chunk of the client
+ * environment, whose worker bundles are built in it too; the prerender bundle is left out because its code stays on
+ * the build machine. When the build is done the notice is written from their packages plus ASSET_PACKAGES. A package
+ * that the licence policy refuses, or that ships no licence text, fails the build.
+ */
+function thirdPartyNotice() {
+  const moduleIds = new Set<string>();
+  const plugin = (bundle: string) => ({
+    name: `tooly:third-party-modules-${bundle}`,
+    generateBundle(this: { environment?: { name: string } }, _options: unknown, chunks: Record<string, BundleChunk>) {
+      if (this.environment?.name !== 'client') return;
+      for (const chunk of Object.values(chunks)) for (const id of chunk.moduleIds ?? []) moduleIds.add(id);
+    },
+  });
+  const integration: AstroIntegration = {
+    name: 'tooly:third-party-notice',
+    hooks: {
+      'astro:build:done': async ({ dir, logger }) => {
+        const text = webNotice(moduleIds, fileURLToPath(new URL('.', import.meta.url)));
+        await writeFile(join(fileURLToPath(dir), NOTICE_FILE), text);
+        logger.info(`wrote ${NOTICE_FILE} from ${String(moduleIds.size)} modules`);
+      },
+    },
+  };
+  return { plugin, integration };
+}
+
+const notice = thirdPartyNotice();
+
 export default defineConfig({
   output: 'static',
   // The server substitutes this placeholder with the runtime base path in every text asset at startup.
@@ -73,7 +108,7 @@ export default defineConfig({
     assets: '_astro',
     inlineStylesheets: 'never',
   },
-  integrations: [svelte(), localeIndexPages(['de']), cspMetaFirst()],
+  integrations: [svelte(), localeIndexPages(['de']), cspMetaFirst(), notice.integration],
   devToolbar: { enabled: false },
   // No Markdown pages here; Shiki's inline styles would also conflict with the CSP.
   markdown: { syntaxHighlight: false },
@@ -96,10 +131,10 @@ export default defineConfig({
     },
   },
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [tailwindcss(), notice.plugin('client')],
     define: toolSlugsDefine,
     // ES module workers (created with { type: 'module' }) can import each tool's manifest as its own chunk.
-    worker: { format: 'es' },
+    worker: { format: 'es', plugins: () => [notice.plugin('worker')] },
     build: {
       // Astro inlines small scripts and Vite small assets; inline content would need a CSP hash and must never
       // carry the base-path placeholder (substituted after the build, which would break the hash).

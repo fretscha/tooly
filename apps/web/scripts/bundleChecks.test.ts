@@ -9,6 +9,7 @@ import {
   forbiddenLibraries,
   formToolChunk,
   librariesOutside,
+  noticeProblems,
   phoneMetadataCopies,
   reachableChunks,
   toolUiChunks,
@@ -206,5 +207,47 @@ describe('PHONE_METADATA markers', () => {
     // The min and mobile metadata hold nothing the max metadata lacks, so a copy of either can only be seen as a
     // second occurrence of something all three have.
     for (const name of ['min', 'mobile', 'max']) expect(count(file(name), PHONE_METADATA.shared), name).toBe(1);
+  });
+});
+
+describe('noticeProblems', () => {
+  const RULE = '-'.repeat(78);
+  const MIT = 'MIT License\n\nCopyright (c) Someone\n\nPermission is hereby granted, free of charge, to any person';
+  const section = (title: string, body: string) => `${RULE}\n${title}\n${RULE}\n\n${body}`;
+  const notice = (...sections: string[]) => `Third-party software in X.\n\n${sections.join('\n\n')}\n`;
+  const good = notice(
+    section('jose@6.2.17 (MIT)', MIT),
+    section('mathjs@15.2.0 (Apache-2.0)', `Apache License\nVersion 2.0\n\nNOTICE file:\n\nmath.js`),
+    section('oui-data (2.1.60) - the IEEE registry extract behind the MAC address lookup', MIT),
+  );
+
+  it('reports nothing when every library is named and every package carries its licence text', () => {
+    expect(noticeProblems(good, ['jose', 'mathjs', 'oui-data'])).toEqual([]);
+  });
+
+  it('fails without the notice file', () => {
+    expect(noticeProblems(undefined, ['jose'])).toEqual(['THIRD_PARTY_LICENSES.txt is missing']);
+  });
+
+  it('fails when a library is not named in it, and does not take a prefix or a mention in a text for a name', () => {
+    const text = notice(section('jose-extra@1.0.0 (MIT)', `${MIT}\nUsed by yaml.`));
+    expect(noticeProblems(text, ['jose', 'yaml'])).toEqual([
+      'jose is not named in THIRD_PARTY_LICENSES.txt',
+      'yaml is not named in THIRD_PARTY_LICENSES.txt',
+    ]);
+  });
+
+  it('fails when it names a package without licence text', () => {
+    const text = notice(section('empty@1.0.0 (MIT)', ''), section('jose@6.2.17 (MIT)', MIT));
+    expect(noticeProblems(text, ['jose'])).toEqual(['THIRD_PARTY_LICENSES.txt names empty@1.0.0 without licence text']);
+  });
+
+  it('counts a one-line body (a licence name, not a licence) as no licence text', () => {
+    const text = notice(section('dual@4.5.4 (MIT or MPL-2.0)', 'MIT OR MPL-2.0'));
+    expect(noticeProblems(text, [])).toEqual(['THIRD_PARTY_LICENSES.txt names dual@4.5.4 without licence text']);
+  });
+
+  it('fails when the file holds no package section at all', () => {
+    expect(noticeProblems('Third-party software in X.\n', [])).toEqual(['THIRD_PARTY_LICENSES.txt names no package']);
   });
 });

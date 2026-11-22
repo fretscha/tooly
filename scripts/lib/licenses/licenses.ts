@@ -1,4 +1,5 @@
-// Build-time only (imported by tsdown.config.ts, never bundled). Erasable TypeScript, Node built-ins only.
+// Build-time only (imported by the server's tsdown.config.ts and the web's notices.ts, never bundled). Erasable
+// TypeScript, Node built-ins only.
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -86,6 +87,8 @@ export function renderLicenseFile(
   fallbacks: readonly LicenseFallback[] = LICENSE_FALLBACKS,
   elections: readonly LicenseElection[] = [],
   readPackageFile: PackageFileReader = () => null,
+  /** The first line: what the file covers. The server's notice keeps the default. */
+  title = 'Third-party software contained in this image.',
 ): string {
   if (packages.length === 0)
     throw new Error('The bundler reported no third-party packages; the licence file would be empty.');
@@ -120,7 +123,20 @@ export function renderLicenseFile(
     sections.push(`${RULE}\n${label} (${heading})\n${RULE}\n\n${note}${text}${notice}`);
   }
   for (const extra of extras) sections.push(`${RULE}\n${extra.title}\n${RULE}\n\n${extra.text.trim()}`);
-  return `Third-party software contained in this image.\n\n${sections.join('\n\n')}\n`;
+  return `${title}\n\n${sections.join('\n\n')}\n`;
+}
+
+/**
+ * The MAC lookup table is a committed extract of oui-data (packages/core/scripts/generate-oui.ts), so no module of the
+ * package is bundled and no bundler sees it: its notice is a section of its own, with the licence file of the
+ * installed package.
+ */
+export function ouiDataSection(packageDir: string): ExtraSection {
+  const { version } = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8')) as { version: string };
+  return {
+    title: `oui-data (${version}) - the IEEE registry extract behind the MAC address lookup`,
+    text: readFileSync(join(packageDir, 'LICENSE'), 'utf8'),
+  };
 }
 
 /**

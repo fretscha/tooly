@@ -7,9 +7,10 @@ import { describe, expect, it } from 'vitest';
 import {
   isAllowedLicense,
   libphonenumberMetadataSection,
+  ouiDataSection,
   renderLicenseFile,
   type BundledPackage,
-} from '../build/licenses.ts';
+} from './licenses.ts';
 
 const pkg = (name: string, license: string | null, text: string | null = 'text'): BundledPackage => ({
   name,
@@ -94,6 +95,15 @@ describe('renderLicenseFile', () => {
     expect(text.match(/NOTICE file:/g)).toHaveLength(1);
   });
 
+  it('opens with the line that says what the file covers: the image by default, or the given title', () => {
+    expect(renderLicenseFile([pkg('a', 'MIT')], [], [])).toMatch(
+      /^Third-party software contained in this image\.\n\n-/,
+    );
+    expect(renderLicenseFile([pkg('a', 'MIT')], [], [], [], () => null, 'Third-party software in X.')).toMatch(
+      /^Third-party software in X\.\n\n-/,
+    );
+  });
+
   it('fails when the bundler reported no third-party package at all', () => {
     expect(() => renderLicenseFile([], [], [])).toThrow(/no third-party packages/i);
   });
@@ -168,7 +178,7 @@ describe('licence text fallbacks', () => {
   });
 
   it('lists @nodable/entities with its exact version, licence and the author copyright line', async () => {
-    const { LICENSE_FALLBACKS } = await import('../build/licenseFallbacks.ts');
+    const { LICENSE_FALLBACKS } = await import('./licenseFallbacks.ts');
     expect(LICENSE_FALLBACKS).toContainEqual(
       expect.objectContaining({
         name: '@nodable/entities',
@@ -185,7 +195,7 @@ describe('licence text fallbacks', () => {
   });
 
   it('lists email-normalizer with its exact version, licence and the author copyright line', async () => {
-    const { LICENSE_FALLBACKS } = await import('../build/licenseFallbacks.ts');
+    const { LICENSE_FALLBACKS } = await import('./licenseFallbacks.ts');
     expect(LICENSE_FALLBACKS).toContainEqual(
       expect.objectContaining({
         name: 'email-normalizer',
@@ -283,7 +293,7 @@ describe('licence elections (a dual-licensed package taken under one of its lice
   });
 
   it('lists exactly ibantools 4.5.4, taken under MIT from LICENSE.MIT', async () => {
-    const { LICENSE_ELECTIONS } = await import('../build/licenseElections.ts');
+    const { LICENSE_ELECTIONS } = await import('./licenseElections.ts');
     expect(LICENSE_ELECTIONS).toEqual([
       expect.objectContaining({
         name: 'ibantools',
@@ -293,6 +303,22 @@ describe('licence elections (a dual-licensed package taken under one of its lice
         file: 'LICENSE.MIT',
       }),
     ]);
+  });
+});
+
+describe('the MAC vendor data section', () => {
+  it('names the installed oui-data version and carries its licence file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tooly-oui-'));
+    try {
+      writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'oui-data', version: '7.7.7' }));
+      writeFileSync(join(dir, 'LICENSE'), 'OUI LICENCE\n');
+      expect(ouiDataSection(dir)).toEqual({
+        title: 'oui-data (7.7.7) - the IEEE registry extract behind the MAC address lookup',
+        text: 'OUI LICENCE\n',
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -333,7 +359,7 @@ describe('the numbering metadata section', () => {
   });
 
   it('reads the real installed package, whose licence is the Apache License 2.0', () => {
-    const core = createRequire(new URL('../../../../packages/core/package.json', import.meta.url));
+    const core = createRequire(new URL('../../../packages/core/package.json', import.meta.url));
     const dir = dirname(core.resolve('libphonenumber-js/package.json'));
     const section = libphonenumberMetadataSection(dir);
     expect(section.text).toContain('TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION');

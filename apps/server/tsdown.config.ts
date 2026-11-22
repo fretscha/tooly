@@ -3,9 +3,13 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { defineConfig } from 'tsdown';
-import { LICENSE_ELECTIONS } from './src/build/licenseElections.ts';
-import { LICENSE_FALLBACKS } from './src/build/licenseFallbacks.ts';
-import { libphonenumberMetadataSection, renderLicenseFile } from './src/build/licenses.ts';
+import { LICENSE_ELECTIONS } from '../../scripts/lib/licenses/licenseElections.ts';
+import { LICENSE_FALLBACKS } from '../../scripts/lib/licenses/licenseFallbacks.ts';
+import {
+  libphonenumberMetadataSection,
+  ouiDataSection,
+  renderLicenseFile,
+} from '../../scripts/lib/licenses/licenses.ts';
 
 // piscina cannot be inlined: it starts its own bootstrap file (node_modules/piscina/dist/worker.js) in each thread,
 // and that bootstrap must share one module instance with the worker script for `workerData` to be populated.
@@ -14,11 +18,9 @@ const RUNTIME_EXTERNAL = 'piscina';
 const piscinaVersion = (JSON.parse(readFileSync('node_modules/piscina/package.json', 'utf8')) as { version: string })
   .version;
 
-// The MAC lookup table is a committed extract of oui-data (packages/core/scripts/generate-oui.ts), so no module of the
-// package is inlined and the licence plugin cannot see it: its notice is added here by hand. `exports` of the package
-// lists only its JSON file, so the licence is read from beside it.
+// The MAC lookup table is a committed extract of oui-data, which the licence plugin cannot see (ouiDataSection).
+// `exports` of the package lists only its JSON file, so the licence is read from beside it.
 const ouiDir = dirname(createRequire(new URL('../../packages/core/package.json', import.meta.url)).resolve('oui-data'));
-const ouiVersion = (JSON.parse(readFileSync(join(ouiDir, 'package.json'), 'utf8')) as { version: string }).version;
 
 // The phone tool's numbering metadata is bundled with libphonenumber-js, whose package licence is MIT; the Apache text
 // that the metadata falls under is a section of its own (`exports` lists package.json, so the directory is found there).
@@ -87,10 +89,7 @@ export default defineConfig({
                   title: `piscina (${piscinaVersion}) - copied into the image, not bundled`,
                   text: readFileSync('node_modules/piscina/LICENSE', 'utf8'),
                 },
-                {
-                  title: `oui-data (${ouiVersion}) - the IEEE registry extract behind the MAC address lookup`,
-                  text: readFileSync(join(ouiDir, 'LICENSE'), 'utf8'),
-                },
+                ouiDataSection(ouiDir),
                 libphonenumberMetadataSection(phoneDir),
                 {
                   title: 'Scalar API Reference (vendor/scalar/standalone.js)',

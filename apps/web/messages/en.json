@@ -63,6 +63,7 @@
   "alias_continue": "Continue to {name}",
   "footer_text": "tooly is free software under the MIT licence.",
   "footer_privacy": "No tracking, no third-party requests.",
+  "footer_licenses": "Third-party licences",
   "tool_codec_name": "Codec",
   "tool_codec_description": "Encode and decode text as Base64, Base64URL, URL, HTML entities, binary, Unicode escapes or NATO alphabet.",
   "tool_id_name": "ID generator",

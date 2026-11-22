@@ -138,8 +138,15 @@ pointer to the vendored Scalar licence. The build fails, naming the package, if 
 missing or disallowed licence (allowed: MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, CC0-1.0,
 BlueOak-1.0.0, Unlicense; for an SPDX `OR` expression one allowed side is enough) or ships no licence text.
 
+The static site has a notice of its own, `/app/web/THIRD_PARTY_LICENSES.txt`, served under the base path and linked
+from every page's footer. The web build writes it with the same generator (`scripts/lib/licenses/`, which is why the
+image build copies that directory) from the packages of every client and worker chunk, plus the packages whose output
+reaches the browser without a module (Astro's inline scripts, the Tailwind and daisyUI stylesheet), and fails on the
+same conditions. Its build check also fails when the file is missing, when a library of the build has no section in
+it, or when a section has no licence text.
+
 One narrow exception exists for a package that declares an allowed licence but ships no licence text:
-`apps/server/src/build/licenseFallbacks.ts` lists reviewed entries (exact package name and version, the declared
+`scripts/lib/licenses/licenseFallbacks.ts` lists reviewed entries (exact package name and version, the declared
 licence, the copyright line from the package's own author field, and a reason). tooly then writes the standard MIT text
 with that copyright line and states in the section that tooly supplied it. The entry applies only while name, exact
 version and declared licence all match and the package still ships no text; an entry whose package is no longer
