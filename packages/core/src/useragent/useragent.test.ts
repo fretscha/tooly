@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import Bowser from 'bowser';
+import { describe, expect, it, vi } from 'vitest';
 import { parseUserAgent } from './useragent.ts';
 
 const CHROME =
@@ -55,15 +56,35 @@ describe('parseUserAgent', () => {
     );
   });
 
-  it('turns a library failure into a fixed error that carries no cause', () => {
-    // A non-string reaches the library's own type check, whose message is not ours to pass on.
-    let caught: unknown;
+  it('turns a library failure into a fixed error that carries neither a cause nor the library text', () => {
+    const marker = 'LIBRARY-MARKER-7f3a';
+    const spy = vi.spyOn(Bowser, 'parse').mockImplementation(() => {
+      throw new Error(`boom ${marker}`);
+    });
     try {
-      parseUserAgent(42 as unknown as string);
-    } catch (error) {
-      caught = error;
+      let caught: unknown;
+      try {
+        parseUserAgent('Mozilla/5.0 (X11; Linux x86_64)');
+      } catch (error) {
+        caught = error;
+      }
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(caught).toEqual(
+        expect.objectContaining({
+          code: 'invalid-user-agent',
+          field: 'userAgent',
+          message: expect.not.stringContaining(marker) as unknown,
+        }),
+      );
+      expect((caught as Error).cause).toBeUndefined();
+    } finally {
+      spy.mockRestore();
     }
-    expect(caught).toMatchObject({ code: 'invalid-user-agent', field: 'userAgent' });
-    expect((caught as Error).cause).toBeUndefined();
+  });
+
+  it('refuses a value that is not a string', () => {
+    expect(() => parseUserAgent(42 as unknown as string)).toThrow(
+      expect.objectContaining({ code: 'invalid-user-agent', field: 'userAgent' }),
+    );
   });
 });

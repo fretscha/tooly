@@ -24,7 +24,8 @@ export function parseUserAgent(text: string): UserAgentInfo {
   try {
     parsed = Bowser.parse(userAgent);
   } catch {
-    // No cause is kept: the library's exceptions are its own wording and a surface could end up sending one.
+    // The string guard above makes this nearly unreachable today; it stays so a future library version that throws on
+    // some input still ends as the fixed error. No cause is kept: the library's exceptions are its own wording and a surface could end up sending one.
     throw invalid();
   }
   return {
