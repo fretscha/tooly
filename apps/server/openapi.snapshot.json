@@ -135,6 +135,10 @@
       "description": "Check a phone number and read its country, type and its international, national, E.164 and RFC 3966 forms. A number without a plus sign and country code needs a default country."
     },
     {
+      "name": "QR code generator",
+      "description": "Make a QR code as an SVG from a text of up to 2,953 characters, or from the details of a Wi-Fi network (name, password, encryption) so that a phone can join it by scanning. Choose the error correction level (7, 15, 25 or 30 percent of the code may be lost) and the colours, written as #rrggbb. Text that does not fit the chosen level is refused."
+    },
+    {
       "name": "Random port",
       "description": "Pick one random port number from a range, 1024 to 65535 unless you narrow it."
     },
@@ -8757,6 +8761,364 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/qr/text": {
+      "post": {
+        "operationId": "qr_text",
+        "summary": "Text",
+        "description": "Make a QR code as an SVG from a text of up to 2,953 characters, or from the details of a Wi-Fi network (name, password, encryption) so that a phone can join it by scanning. Choose the error correction level (7, 15, 25 or 30 percent of the code may be lost) and the colours, written as #rrggbb. Text that does not fit the chosen level is refused.",
+        "tags": [
+          "QR code generator"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2953
+                  },
+                  "ecc": {
+                    "enum": [
+                      "L",
+                      "M",
+                      "Q",
+                      "H"
+                    ],
+                    "type": "string",
+                    "default": "M"
+                  },
+                  "foreground": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "default": "#000000"
+                  },
+                  "background": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "default": "#ffffff"
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              },
+              "example": {
+                "text": "https://example.org/",
+                "ecc": "M",
+                "foreground": "#000000",
+                "background": "#ffffff"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "svg": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "svg"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/qr/wifi": {
+      "post": {
+        "operationId": "qr_wifi",
+        "summary": "Wi-Fi",
+        "description": "Make a QR code as an SVG from a text of up to 2,953 characters, or from the details of a Wi-Fi network (name, password, encryption) so that a phone can join it by scanning. Choose the error correction level (7, 15, 25 or 30 percent of the code may be lost) and the colours, written as #rrggbb. Text that does not fit the chosen level is refused. The response is sent with Cache-Control: no-store.",
+        "tags": [
+          "QR code generator"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ssid": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 32
+                  },
+                  "password": {
+                    "type": "string",
+                    "maxLength": 63,
+                    "default": ""
+                  },
+                  "encryption": {
+                    "enum": [
+                      "WPA",
+                      "WEP",
+                      "nopass"
+                    ],
+                    "type": "string",
+                    "default": "WPA"
+                  },
+                  "hidden": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "ecc": {
+                    "enum": [
+                      "L",
+                      "M",
+                      "Q",
+                      "H"
+                    ],
+                    "type": "string",
+                    "default": "M"
+                  },
+                  "foreground": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "default": "#000000"
+                  },
+                  "background": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$",
+                    "default": "#ffffff"
+                  }
+                },
+                "required": [
+                  "ssid"
+                ]
+              },
+              "example": {
+                "ssid": "Home",
+                "password": "correct horse",
+                "encryption": "WPA",
+                "hidden": false,
+                "ecc": "M",
+                "foreground": "#000000",
+                "background": "#ffffff"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "svg": {
+                      "type": "string"
+                    },
+                    "payload": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "svg",
+                    "payload"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-secret": true
       }
     },
     "/api/v1/random-port/generate": {

@@ -133,13 +133,20 @@ export function formModel(toolSlug: string, mode: ModeSpec): FormModel {
     if (!named || unwrap(named).type !== 'string')
       throw new Error(`${where}: ui.imageField names "${imageField}", which is no string output field`);
   }
+  const output = outputKind(mode);
+  // The image is part of the result view; the text pane and the file download show none, so the hint would do nothing.
+  if (imageField !== undefined && output !== 'result')
+    throw new Error(
+      `${where}: ui.imageField is set, but this mode's output is shown as ${output === 'file' ? 'a file' : 'text'}, ` +
+        'where no image appears',
+    );
   const run = mode.ui?.run ?? (mode.secret || mode.runsOn === 'server' ? 'submit' : 'live');
   const file = mode.binary?.output;
   return {
     modeId: mode.id,
     run,
     fields,
-    output: outputKind(mode),
+    output,
     wrapOutput: mode.ui?.outputWrap ?? true,
     ...(imageField === undefined ? {} : { imageField }),
     ...(file ? { file: { field: file.field, mimeField: file.mimeField } } : {}),

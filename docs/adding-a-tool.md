@@ -285,8 +285,11 @@ download button (`<slug>.svg`, type `image/svg+xml`); the SVG source is still sh
 every other field. Only SVG, and only through `<img>`: an image never runs the scripts in an SVG or loads anything it
 refers to, so a document built from user input cannot act on the page. The form never uses `{@html}`, an inline
 `<svg>`, `<object>` or `<iframe>`, and the CSP stays as it is (`img-src` already allows `data:`). Escape each value
-where you write it into the document (`escapeMarkup` in core) and accept colours only as `#rrggbb`. The field must be
-a string in the output schema (`manifests.test.ts` and the form model check this).
+where you write it into the document (`escapeMarkup` in core) and accept colours only as `#rrggbb`. A downloaded
+`.svg` opened directly in a browser can run scripts, so a tool's SVG must never contain script or event attributes
+built from input. The field must be a string in the output schema, and the mode's output must be a result view, not
+the single-field `text` pane or a file download, which show no image (`manifests.test.ts` and the form model check
+this).
 
 Labels come from messages in both catalogues; hyphens in slugs, fields and values become underscores:
 

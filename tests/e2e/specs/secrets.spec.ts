@@ -342,6 +342,23 @@ test.describe('milestone 2E web tools keep credentials out of the page state', (
 
   personalDataTests([
     {
+      slug: 'qr',
+      mode: 'text',
+      // The result is a drawing: the text is on no surface but the input.
+      fields: { text: 'SENTINEL-2E-qr-text https://example.org/?token=SENTINEL-2E-qr-token' },
+      needles: ['SENTINEL-2E-qr-text https://example.org/?token=SENTINEL-2E-qr-token'],
+      stored: ['SENTINEL-2E-qr-text', 'SENTINEL-2E-qr-token'],
+    },
+    {
+      // A secret mode. The payload on screen spells the SSID and the password with a backslash before , and ;, so the
+      // typed spellings are on no surface but the inputs; the fragments without a separator are stored nowhere either.
+      slug: 'qr',
+      mode: 'wifi',
+      fields: { ssid: 'a,SENTINEL2Essid', password: 'b;SENTINEL2Epw', encryption: 'WPA' },
+      needles: ['a,SENTINEL2Essid', 'b;SENTINEL2Epw'],
+      stored: ['SENTINEL2Essid', 'SENTINEL2Epw'],
+    },
+    {
       slug: 'url',
       mode: 'parse',
       // The result shows the host in lower case and the parts separately, never in the typed spelling.

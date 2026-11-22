@@ -96,3 +96,5 @@ export type { GitEntry, GitSection } from './reference/gitSheet.ts';
 export { escapeMarkup } from './svg/escape.ts';
 export { svgPlaceholder } from './svg/placeholder.ts';
 export type { SvgPlaceholderInput } from './svg/placeholder.ts';
+export { qrSvg, wifiPayload } from './qr/qr.ts';
+export type { QrOptions, WifiInput } from './qr/qr.ts';

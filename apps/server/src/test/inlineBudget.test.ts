@@ -134,6 +134,19 @@ const WORST_INPUT: Record<string, Row> = {
     background: '#ffffff',
     color: '#000000',
   }),
+  // The largest code, 2,953 characters at level L (scratchpad/2e/measure-qr.ts, 4 shapes at L and the largest ASCII
+  // text at M, Q and H, 7 runs each): 12 to 29 ms a call once warm, 52 ms for the very first call of 'a' x 2,953 (a
+  // 310 kB SVG), below the 100 ms limit, so the mode is not heavy. A Wi-Fi payload is under 200 bytes (5 ms).
+  'qr/text': accepted({ text: 'a'.repeat(2_953), ecc: 'L', foreground: '#000000', background: '#ffffff' }),
+  'qr/wifi': accepted({
+    ssid: '\\'.repeat(32),
+    password: ';'.repeat(63),
+    encryption: 'WPA',
+    hidden: true,
+    ecc: 'H',
+    foreground: '#000000',
+    background: '#ffffff',
+  }),
   // The longest numeral and its value; about 0.001 ms a call, far below the 100 ms limit for inline modes.
   'roman/to-roman': accepted({ value: 3_888 }),
   'roman/from-roman': accepted({ roman: 'MMMDCCCLXXXVIII' }),

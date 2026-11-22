@@ -31,6 +31,7 @@ import { otpTool } from './tools/otp/tool.ts';
 import { passwordHashTool } from './tools/password-hash/tool.ts';
 import { passwordStrengthTool } from './tools/password-strength/tool.ts';
 import { phoneTool } from './tools/phone/tool.ts';
+import { qrTool } from './tools/qr/tool.ts';
 import { randomPortTool } from './tools/random-port/tool.ts';
 import { regexTool } from './tools/regex/tool.ts';
 import { romanTool } from './tools/roman/tool.ts';
@@ -84,6 +85,7 @@ const tools: ToolDef[] = [
   passwordHashTool,
   passwordStrengthTool,
   phoneTool,
+  qrTool,
   randomPortTool,
   regexTool,
   romanTool,

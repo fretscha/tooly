@@ -102,6 +102,4 @@ export const PENDING_LEGACY_SLUGS: readonly string[] = [
   'markdown-to-html',
   'og-meta-generator',
   'pdf-signature-checker',
-  'qrcode-generator',
-  'wifi-qrcode-generator',
 ];

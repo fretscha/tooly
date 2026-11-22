@@ -112,7 +112,10 @@ describe.each(targets.map((t) => [`${t.tool.slug}/${t.mode.id}`, t] as const))('
   if (typeof fields['text'] === 'string') {
     it('never answers 500 for an empty text', async () => {
       const res = await call(target, { ...requestBody(target), text: '' });
-      expect([200, 422]).toContain(res.status);
+      // A schema that demands at least one character (the QR code) refuses an empty text as invalid input; any other
+      // schema lets it reach the mode, which answers or refuses it itself.
+      const refused = !v.safeParse(mode.input, { ...fields, text: '' }).success;
+      expect(refused ? [400] : [200, 422]).toContain(res.status);
     });
   }
 });

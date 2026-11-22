@@ -146,6 +146,7 @@ const LIBRARIES: Record<string, string> = {
   bowser: 'UserAgent should be a string',
   cronstrue: 'Expression contains invalid values',
   mathjs: 'Factory, Object, or Array expected',
+  uqr: 'uqr only supports encoding string and binary data',
   ibantools: 'QRIBANNotAllowed',
   'email-normalizer': 'Invalid email',
   // The max metadata, the only set that knows number types (see PHONE_METADATA in bundleChecks.ts).

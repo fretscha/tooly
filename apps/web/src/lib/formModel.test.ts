@@ -120,6 +120,21 @@ describe('formModel', () => {
     }
   });
 
+  test('an imageField on a mode whose output is shown as text or as a file is an error: it would show no image', () => {
+    const asText = modeWith(mode.input, { output: v.object({ text: v.string() }), ui: { imageField: 'text' } });
+    expect(() => formModel('demo', asText)).toThrow(
+      "demo/run: ui.imageField is set, but this mode's output is shown as text, where no image appears",
+    );
+    const asFile = modeWith(mode.input, {
+      output: v.object({ out: v.string(), mime: v.string() }),
+      binary: { output: { field: 'out', mimeField: 'mime' } },
+      ui: { imageField: 'mime' },
+    });
+    expect(() => formModel('demo', asFile)).toThrow(
+      "demo/run: ui.imageField is set, but this mode's output is shown as a file, where no image appears",
+    );
+  });
+
   test('output is "text" only for an object with the single string field text, else "result"', () => {
     const output = (schema: v.GenericSchema) => formModel('demo', modeWith(mode.input, { output: schema })).output;
     expect(output(v.object({ text: v.string() }))).toBe('text');
