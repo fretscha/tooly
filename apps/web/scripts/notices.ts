@@ -44,6 +44,13 @@ export function packagesOf(moduleIds: Iterable<string>): Array<{ name: string; d
 export const ASSET_PACKAGES: readonly string[] = [
   // Astro writes its island and hydration-directive scripts inline into every page.
   'astro',
+  // ...and the island script among them is the prebuilt string of this Astro dependency
+  // (dist/internal/server/astro-island.prebuilt.js). It also holds a Babel typeof helper compiled into that string;
+  // Babel's MIT text is in the notice already through @babel/runtime, which the client chunks bundle.
+  '@astrojs/runtime',
+  // `pnpm run paraglide` compiles this package's runtime into src/paraglide/, a workspace path that has no
+  // node_modules segment, and the client chunks bundle it from there.
+  '@inlang/paraglide-js',
   // The stylesheet: Tailwind's preflight and utilities, and daisyUI's components and themes (src/styles/global.css).
   'tailwindcss',
   'daisyui',
@@ -90,6 +97,19 @@ export function readBundledPackage(dir: string, expectedName: string): BundledPa
 }
 
 /**
+ * The installed directory of an ASSET_PACKAGES entry: a dependency of the web app, or (with pnpm, next to the real
+ * astro directory) one of Astro's own dependencies.
+ */
+export function assetPackageDir(name: string, webDir: string): string {
+  const own = join(webDir, 'node_modules', name);
+  if (existsSync(own)) return realpathSync(own);
+  const astro = join(webDir, 'node_modules', 'astro');
+  const besideAstro = existsSync(astro) ? join(dirname(realpathSync(astro)), name) : '';
+  if (besideAstro && existsSync(besideAstro)) return realpathSync(besideAstro);
+  throw new Error(`${name} is listed in ASSET_PACKAGES but is not installed for ${webDir}.`);
+}
+
+/**
  * The web build's notice, in the format of the server's (renderLicenseFile, with the same fallbacks and elections and
  * the same extra sections for data that no module id names). Throws, failing the build, for a package that the
  * licence policy refuses or that ships no licence text.
@@ -98,11 +118,7 @@ export function webNotice(moduleIds: Iterable<string>, webDir: string): string {
   const found = packagesOf(moduleIds);
   if (found.length === 0) throw new Error('No third-party module was recorded in the client or worker chunks.');
   const dirs = new Map(found.map((p) => [p.dir, p.name]));
-  for (const name of ASSET_PACKAGES) {
-    const link = join(webDir, 'node_modules', name);
-    if (!existsSync(link)) throw new Error(`${name} is not installed in ${webDir}; it is listed in ASSET_PACKAGES.`);
-    dirs.set(realpathSync(link), name);
-  }
+  for (const name of ASSET_PACKAGES) dirs.set(assetPackageDir(name, webDir), name);
   const packages = [...dirs].map(([dir, name]) => ({ dir, bundled: readBundledPackage(dir, name) }));
   // For a licence election: the named file of exactly the bundled package and version.
   const readPackageFile = (name: string, version: string, file: string): string | null => {

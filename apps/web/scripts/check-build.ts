@@ -20,6 +20,7 @@ import {
   toolUiChunks,
 } from './bundleChecks.ts';
 import { PLACEHOLDER, checkCss, checkHtml, type HtmlReport } from './htmlChecks.ts';
+import { ASSET_PACKAGES } from './notices.ts';
 
 const LOCALE_PREFIXES = ['', 'de/'];
 const TEXT_EXTENSIONS = /\.(html|js|mjs|css|json|svg|txt|xml|webmanifest)$/;
@@ -153,10 +154,11 @@ for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(p
 const workerChunks = reachableChunks(workers, jsText);
 for (const problem of librariesOutside(LIBRARIES, jsText, workerChunks)) problems.push(problem);
 for (const problem of phoneMetadataCopies(jsText)) problems.push(problem);
-// The static build serves these libraries to browsers, so each must be in its notice, with its licence text.
+// The static build serves these libraries to browsers, so each must be in its notice, with its licence text; so are
+// the packages whose code arrives without a module id (no marker can find those, so they are named directly).
 const noticePath = join(dir, 'THIRD_PARTY_LICENSES.txt');
 const notice = existsSync(noticePath) ? readFileSync(noticePath, 'utf8') : undefined;
-for (const problem of noticeProblems(notice, Object.keys(LIBRARIES))) problems.push(problem);
+for (const problem of noticeProblems(notice, [...Object.keys(LIBRARIES), ...ASSET_PACKAGES])) problems.push(problem);
 // The MAC vendor table (1.6 MB) is fetched by a dynamic import when a lookup runs; a static import would make the
 // generator download it too.
 for (const [file, code] of jsText)

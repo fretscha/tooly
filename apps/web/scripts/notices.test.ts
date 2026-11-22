@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ASSET_PACKAGES, packagesOf, readBundledPackage } from './notices.ts';
+import { ASSET_PACKAGES, assetPackageDir, packagesOf, readBundledPackage } from './notices.ts';
 
 const STORE = '/repo/node_modules/.pnpm';
 
@@ -58,8 +58,20 @@ describe('packagesOf', () => {
 });
 
 describe('ASSET_PACKAGES', () => {
-  it('names the packages whose output reaches the browser without a module id', () => {
-    expect([...ASSET_PACKAGES].sort()).toEqual(['astro', 'daisyui', 'tailwindcss']);
+  const webDir = join(import.meta.dirname, '..');
+
+  it('covers the paraglide runtime compiled into src/paraglide and the island script Astro inlines into pages', () => {
+    expect(ASSET_PACKAGES).toEqual(expect.arrayContaining(['@inlang/paraglide-js', '@astrojs/runtime']));
+  });
+
+  it.each(ASSET_PACKAGES)('%s is installed and ships an allowed licence with its text', (name) => {
+    const bundled = readBundledPackage(assetPackageDir(name, webDir), name);
+    expect(bundled.license).toMatch(/^(MIT|ISC|Apache-2\.0|BSD-[23]-Clause)$/);
+    expect(bundled.licenseText?.trim()).toBeTruthy();
+  });
+
+  it('fails by name for a package that is not installed', () => {
+    expect(() => assetPackageDir('no-such-package-here', webDir)).toThrow(/no-such-package-here/);
   });
 });
 
