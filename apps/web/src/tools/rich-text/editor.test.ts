@@ -629,7 +629,7 @@ describe('what a paste counts before it is handed to ProseMirror', () => {
 
 describe('the raw length of a paste', () => {
   // Bare line breaks add no text, so the count of the document's characters passes them; ProseMirror then builds a
-  // paragraph or a call per line and overflows the stack on ten megabytes.
+  // paragraph per line and overflows the stack on ten megabytes.
   it('refuses a clipboard of line breaks above the limit before counting or building anything', () => {
     const { host, tiptap, onRefused } = mount();
     // Stubbed: the unfixed code would build a million paragraphs here, which jsdom cannot do in a useful time. The
