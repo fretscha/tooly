@@ -129,6 +129,18 @@ describe('Stopwatch UI', () => {
     unmount();
     expect(frames.size).toBe(0);
     expect(location.search).toBe('');
+    expect(location.hash).toBe('');
     expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  it('enables reset after any start, also one that is stopped within the same millisecond', async () => {
+    mount();
+    await fireEvent.click(button('Start'));
+    await fireEvent.click(button('Stop'));
+    expect(display()).toBe('00:00.000');
+    expect(button('Reset').disabled).toBe(false);
+    await fireEvent.click(button('Reset'));
+    expect(button('Reset').disabled).toBe(true);
   });
 });

@@ -71,9 +71,10 @@ A restart policy is required (`restart: unless-stopped` in the compose file, `--
 `podman run` or `docker run`). The heap limit ends a worker thread whose heap grows step by step, and the pool
 replaces it. But a single allocation larger than the heap has left (a backing store of a hundred million elements,
 say) fails in V8 as a fatal out-of-memory error that ends the whole process, every in-flight request with it, not
-only the thread. The tools bound what they allocate (every input is bounded, outputs are checked before they are
-written, and the math evaluator holds scalars only), and no input that reaches such an allocation is known; the
-restart policy is the backstop if one is ever found.
+only the thread. The tools bound what they allocate (every input is bounded; a tool whose output can outgrow its input
+bound checks the size against `MAX_WRITTEN_LENGTH`, before it writes for most of them and after it has built the
+result for the SQL formatter and the text diff; and the math evaluator holds scalars only), and no input that reaches
+such an allocation is known; the restart policy is the backstop if one is ever found.
 
 ## What the image changes
 

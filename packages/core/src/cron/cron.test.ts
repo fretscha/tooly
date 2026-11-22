@@ -30,4 +30,17 @@ describe('explainCron', () => {
       );
     },
   );
+
+  // The cause stays on the error for the logs (a cronstrue bug would otherwise look like the user's fault); the message
+  // is the fixed one, and the cause is what the server and the CLI never send on.
+  test('keeps the library failure as the cause of the refusal', () => {
+    let thrown: unknown;
+    try {
+      explainCron({ expression: 'not a cron', ...base });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: 'invalid-cron', message: MESSAGE });
+    expect((thrown as { cause?: unknown }).cause).toBeDefined();
+  });
 });

@@ -107,6 +107,20 @@ describe('convertDate', () => {
     expect(() => run('253402300800', 'unix-s')).toThrow(expect.objectContaining({ code: 'out-of-range' })); // 10000-01-01
   });
 
+  // The RFC 7231 and ObjectId readers are tried by their shape, so a right shape with a wrong content, and a chosen
+  // format with the wrong shape, are the two ways to reach their refusals.
+  test.each([
+    ['Wed, 18 Foo 2026 12:34:56 GMT', 'auto'],
+    ['Wed, 18 Foo 2026 12:34:56 GMT', 'rfc7231'],
+    ['2026-11-18T12:34:56Z', 'rfc7231'],
+    ['Wed, 18 Nov 2026 12:34:56', 'rfc7231'],
+    ['6afd9b70', 'objectid'],
+    ['6afd9b700000000000000000ff', 'objectid'],
+    ['6afd9b70000000000000000g', 'objectid'],
+  ] as const)('%j read as %s is invalid-date', (value, from) => {
+    expect(() => run(value, from)).toThrow(expect.objectContaining({ code: 'invalid-date', field: 'value' }));
+  });
+
   test('errors never quote the input', () => {
     // Read the message off the error: a negated matcher inside toThrow is run against the Error object and proves nothing.
     const failure = (value: string): ToolError => {

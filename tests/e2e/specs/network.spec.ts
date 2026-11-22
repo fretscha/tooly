@@ -54,6 +54,25 @@ test.describe('every Milestone 2D mode is in the network check', () => {
   });
 });
 
+test.describe('the stopwatch in the network check', () => {
+  test('its driver starts the timer: the time it holds is not zero', async ({ page, site }) => {
+    const mode = registry.getTool('stopwatch')?.modes[0];
+    expect(mode, 'stopwatch has a mode').toBeDefined();
+    await site.gotoTool('stopwatch');
+    const timer = await driverFor({ slug: 'stopwatch' })?.({
+      page,
+      mode: mode as NonNullable<typeof mode>,
+      example: {},
+    });
+    expect(timer, 'driver for stopwatch').toBeDefined();
+    const held = await outputText((timer ?? page.locator('body')).first());
+    expect(held.trim()).not.toBe('00:00.000');
+    // Stopped: the time no longer moves.
+    await page.waitForTimeout(200);
+    expect(await outputText((timer ?? page.locator('body')).first())).toBe(held);
+  });
+});
+
 test.describe('MAC vendor table', () => {
   test('a lookup loads the table from this origin and nothing else', async ({ page, site, requests }) => {
     const mode = registry.getTool('mac')?.modes.find((entry) => entry.id === 'lookup');

@@ -20,8 +20,9 @@ export function explainCron({ expression, verbose, use24h, daysStartAtZero }: Cr
       throwExceptionOnParseError: true,
       locale: 'en',
     });
-  } catch {
-    // The library's own messages quote the expression, so none of them is passed on.
-    throw new ToolError('invalid-cron', INVALID, { field: 'expression' });
+  } catch (cause) {
+    // The library's own messages quote the expression, so none of them is passed on; it stays as the cause, which no
+    // surface sends.
+    throw new ToolError('invalid-cron', INVALID, { field: 'expression', cause });
   }
 }

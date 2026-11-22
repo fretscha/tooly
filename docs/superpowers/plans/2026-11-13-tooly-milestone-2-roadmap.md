@@ -26,7 +26,8 @@ own plan file, written when the batch before it is merged.
 - **Clean room.** Behaviour comes from the tool's name, public standards and the public site's visible behaviour.
   Nobody opens it-tools source, tests or translations. Cheat-sheet content (regex, git) is written from scratch.
 - **Old slugs:** `packages/tools/src/legacySlugs.ts` (created in 2A) is the single list. A test fails when a listed slug
-  neither resolves nor is marked pending. After 2D, 22 slugs are pending: the 21 of 2E and `pdf-signature-checker` (2F). The pending list must be empty at the end of 2F.
+  neither resolves nor is marked pending. After 2D, 22 slugs are pending: the 21 of 2E and `pdf-signature-checker`
+  (2F). The pending list must be empty at the end of 2F.
 - **UI:** a tool uses the generic form UI (2A, Task 6) unless its plan task says it needs a custom one.
 - **Dependencies:** each batch plan names its libraries. Every one is checked at the time it is added: licence on the
   allowlist, maintained, exact pin, no network use in the browser. Candidates below are proposals, not approvals.
@@ -117,8 +118,8 @@ Rabbit ciphers are dropped as insecure.
 | `git-cheat-sheet` | list | git-memo | — |
 | `benchmark` | build (`api: false`) | benchmark-builder | — |
 
-2E and 2F end with the parity close-out (2F brings the last slug, `pdf-signature-checker`): the pending list is empty, the e2e alias spec covers every old slug in both
-locales, and the README lists the mapping from old to new.
+2E and 2F end with the parity close-out (2F brings the last slug, `pdf-signature-checker`): the pending list is empty,
+the e2e alias spec covers every old slug in both locales, and the README lists the mapping from old to new.
 
 ## Carried from Milestone 1 (all in 2A)
 

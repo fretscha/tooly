@@ -21,6 +21,8 @@
   let before = 0;
   let startedAt = 0;
   let running = $state(false);
+  // A start and stop inside one millisecond leave the time at zero, which still counts as a measurement to reset.
+  let started = $state(false);
   let shown = $state(0);
   let laps = $state.raw<Lap[]>([]);
   let frame: number | undefined;
@@ -41,6 +43,7 @@
   function start(): void {
     startedAt = now();
     running = true;
+    started = true;
     tick();
   }
 
@@ -61,6 +64,7 @@
   function reset(): void {
     cancel();
     running = false;
+    started = false;
     before = 0;
     shown = 0;
     laps = [];
@@ -68,7 +72,6 @@
 
   onDestroy(cancel);
 
-  const measured = $derived(running || shown > 0 || laps.length > 0);
   const modes = $derived(tool.modes.map((mode) => ({ id: mode.id, label: mode.title })));
 </script>
 
@@ -88,7 +91,7 @@
     <button type="button" class="btn" disabled={!running || laps.length >= MAX_LAPS} onclick={lap}>
       {m.tool_stopwatch_lap({}, { locale })}
     </button>
-    <button type="button" class="btn" disabled={!measured} onclick={reset}>
+    <button type="button" class="btn" disabled={!started} onclick={reset}>
       {m.tool_stopwatch_reset({}, { locale })}
     </button>
   </div>

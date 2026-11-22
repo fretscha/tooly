@@ -47,6 +47,8 @@ interface Target {
   rest: string[];
 }
 
+const modeNames = (tool: ToolDef): string => tool.modes.map((m) => `${m.id}${webOnlyNote(m)}`).join(', ');
+
 /** Returns a target, or the exit code when the command was fully handled (help, missing mode). */
 function resolveTarget(argv: string[], { registry, io }: CliContext): Target | number {
   const first = argv[0] as string;
@@ -55,20 +57,14 @@ function resolveTarget(argv: string[], { registry, io }: CliContext): Target | n
     const second = argv[1];
     if (second === undefined || isHelp(second)) {
       if (second === undefined) {
-        throw new UsageError(
-          'missing-mode',
-          `"${tool.slug}" needs a mode: ${tool.modes.map((m) => `${m.id}${webOnlyNote(m)}`).join(', ')}`,
-        );
+        throw new UsageError('missing-mode', `"${tool.slug}" needs a mode: ${modeNames(tool)}`);
       }
       io.stdout(`${toolHelp(tool)}\n`);
       return EXIT_OK;
     }
     const found = registry.getMode(tool.slug, second);
     if (!found) {
-      throw new UsageError(
-        'unknown-mode',
-        `"${tool.slug}" has no mode "${second}"; modes: ${tool.modes.map((m) => `${m.id}${webOnlyNote(m)}`).join(', ')}`,
-      );
+      throw new UsageError('unknown-mode', `"${tool.slug}" has no mode "${second}"; modes: ${modeNames(tool)}`);
     }
     return { tool, mode: found.mode, aliasParams: {}, rest: argv.slice(2) };
   }

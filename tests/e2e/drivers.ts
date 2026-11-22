@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import type { ModeDef } from '@tooly/tools/contract';
 
 export interface DriverContext {
@@ -117,8 +117,11 @@ export const drivers: Record<string, Driver> = {
 
   stopwatch: async ({ page }) => {
     await page.getByRole('button', { name: 'Start', exact: true }).click();
+    // Stopping at once could leave 00:00.000: wait for the clock to move, so the held time proves that it ran.
+    const timer = page.getByRole('timer');
+    await expect(timer).not.toHaveText('00:00.000');
     await page.getByRole('button', { name: 'Stop', exact: true }).click();
-    return page.getByRole('timer');
+    return timer;
   },
 
   'dns-lookup': async ({ page, example }) => {

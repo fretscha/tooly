@@ -26,10 +26,17 @@ const queryKeys = (url: string): string[] => [...new URL(url).searchParams.keys(
 
 /**
  * Walks the tabs after secrets were typed: nothing may appear in the URL, storage, history state or markup on any of
- * them, and no tab switch may add a history entry (only replaceState is allowed).
+ * them, and no tab switch may add a history entry (only replaceState is allowed). The needles are per tab, because the
+ * Decode tab may show what it is meant to show.
  */
-async function walkTabs(page: Page, tabs: string[], needles: string[], historyLength: number): Promise<void> {
+async function walkTabs(
+  page: Page,
+  tabs: string[],
+  needlesByTab: Record<string, string[]>,
+  historyLength: number,
+): Promise<void> {
   for (const tab of tabs) {
+    const needles = needlesByTab[tab] ?? [];
     await page.getByRole('tab', { name: tab, exact: true }).click();
     await expect(page.getByRole('tab', { name: tab, exact: true })).toHaveAttribute('aria-selected', 'true');
     await waitForSettingsWrite(page);
@@ -54,7 +61,8 @@ test.describe('secrets never leave the page', () => {
     expect(page.url()).not.toContain(KEY);
     expect(page.url()).not.toContain(PAYLOAD);
     expect(await findLeaks(page, [KEY, PAYLOAD])).toEqual([]);
-    await walkTabs(page, ['Verify', 'Decode', 'Sign'], [KEY, PAYLOAD], historyLength);
+    const signed = [KEY, PAYLOAD];
+    await walkTabs(page, ['Verify', 'Decode', 'Sign'], { Verify: signed, Decode: signed, Sign: signed }, historyLength);
 
     if (site.kind === 'root') {
       await page.getByText('Use via API').click();
@@ -85,9 +93,15 @@ test.describe('secrets never leave the page', () => {
     await waitForSettingsWrite(page);
     expect(queryKeys(page.url()), 'a secret mode writes nothing to the URL').toEqual([]);
     expect(await findLeaks(page, [KEY, PAYLOAD, token])).toEqual([]);
-    // The Decode tab shows the payload of the token it is handed, as it is meant to (see the decode test), so only the
-    // key and the token itself are looked for on the tabs; a stored payload would still show as the token or a key.
-    await walkTabs(page, ['Sign', 'Decode', 'Verify'], [KEY, token], historyLength);
+    // The Decode tab shows the payload of the token it is handed, as it is meant to (see the decode test), so there
+    // only the key and the token are looked for; on the Sign and Verify tabs the payload must not show either.
+    const credentials = [KEY, token];
+    await walkTabs(
+      page,
+      ['Sign', 'Decode', 'Verify'],
+      { Sign: [...credentials, PAYLOAD], Decode: credentials, Verify: [...credentials, PAYLOAD] },
+      historyLength,
+    );
 
     await page.reload();
     await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
@@ -111,7 +125,12 @@ test.describe('secrets never leave the page', () => {
     expect(await findLeaks(page, [token])).toEqual([]);
     // Not even the mode id is stored for a secret mode.
     expect(await page.evaluate(() => localStorage.getItem('tooly:tool:jwt'))).toBeNull();
-    await walkTabs(page, ['Verify', 'Sign', 'Decode'], [token], historyLength);
+    await walkTabs(
+      page,
+      ['Verify', 'Sign', 'Decode'],
+      { Verify: [token], Sign: [token], Decode: [token] },
+      historyLength,
+    );
 
     if (site.kind === 'root') {
       await page.getByText('Use via API').click();

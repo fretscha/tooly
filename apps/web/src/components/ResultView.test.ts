@@ -20,6 +20,28 @@ describe('ResultView', () => {
     expect(values).toEqual(['true', '42', '—']);
   });
 
+  it('shows a null table cell as a dash, and a missing one as empty', () => {
+    show({
+      rows: [
+        { word: 'a', count: null },
+        { word: 'b', count: 2 },
+      ],
+    });
+    const body = within(screen.getByRole('table', { name: 'Rows' }))
+      .getAllByRole('row')
+      .slice(1);
+    expect(
+      body.map((row) =>
+        within(row)
+          .getAllByRole('cell')
+          .map((cell) => cell.textContent),
+      ),
+    ).toEqual([
+      ['a', '—'],
+      ['b', '2'],
+    ]);
+  });
+
   it('leaves out fields whose value is undefined instead of failing', () => {
     const { container } = show({ valid: true, missing: undefined });
     expect([...container.querySelectorAll('dt')].map((dt) => dt.textContent)).toEqual(['Valid']);

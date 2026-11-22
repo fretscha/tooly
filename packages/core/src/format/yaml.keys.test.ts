@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { Composer, LineCounter, Parser, Scalar, type Document } from 'yaml';
 import { describe, expect, it, vi } from 'vitest';
 import { ToolError } from '../errors.ts';
-import { validateFormat } from './format.ts';
+import { convertFormat, validateFormat } from './format.ts';
 import { MAX_ERRORS, depthDiagnostic, type Diagnostic } from './limits.ts';
 import { composeYaml, DuplicateKeys, DuplicateKeysOutOfStep, readYaml, yamlErrorDiagnostic } from './yaml.ts';
 
@@ -271,6 +271,20 @@ describe('an unresolved alias next to keys JSON cannot hold', () => {
     // A collection key or a 1/"1" collision is valid YAML that JSON cannot hold: valid, and refused only by convert.
     expect(validateFormat('yaml', '&y a: 0\n[1]: *y\n').valid).toBe(true);
   });
+
+  // The anchored spelling of the three documents above: valid YAML, so only convert may refuse them, and for the
+  // reason that was always true of them, not as an unresolved alias.
+  it.each(['&y a: 0\n&x [1]: *y\n', '? 1\n: &y 0\n? "1"\n: *y\n', '1: &y 0\n"1": *y\n'])(
+    'convert still reports %j as unrepresentable',
+    (text) => {
+      expect(validateFormat('yaml', text)).toEqual({ valid: true, errors: [] });
+      for (const to of ['json', 'yaml'] as const) {
+        expect(() => convertFormat({ from: 'yaml', to, text, indent: 0 })).toThrow(
+          expect.objectContaining({ code: 'unrepresentable-value' }),
+        );
+      }
+    },
+  );
 });
 
 describe('duplicate-key bookkeeping', () => {
