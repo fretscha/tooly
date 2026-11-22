@@ -30,6 +30,8 @@ export interface FormModel {
   output: 'text' | 'file' | 'result';
   /** Whether the text output pane starts with long lines wrapped (ui.outputWrap, default true). */
   wrapOutput: boolean;
+  /** The output field that holds an SVG document, shown through an <img> (ui.imageField). */
+  imageField?: string;
   /** With output 'file': the spec's names of the bytes field and its media-type field (binary.output). */
   file?: { field: string; mimeField: string };
 }
@@ -124,6 +126,13 @@ export function formModel(toolSlug: string, mode: ModeSpec): FormModel {
   for (const name of Object.keys(mode.ui?.fields ?? {}))
     if (!Object.hasOwn(schemas, name))
       throw new Error(`${where}: ui.fields names field "${name}", which is no input field`);
+  const imageField = mode.ui?.imageField;
+  if (imageField !== undefined) {
+    const entries = unwrap(mode.output);
+    const named = 'entries' in entries ? (entries.entries as Record<string, AnySchema>)[imageField] : undefined;
+    if (!named || unwrap(named).type !== 'string')
+      throw new Error(`${where}: ui.imageField names "${imageField}", which is no string output field`);
+  }
   const run = mode.ui?.run ?? (mode.secret || mode.runsOn === 'server' ? 'submit' : 'live');
   const file = mode.binary?.output;
   return {
@@ -132,6 +141,7 @@ export function formModel(toolSlug: string, mode: ModeSpec): FormModel {
     fields,
     output: outputKind(mode),
     wrapOutput: mode.ui?.outputWrap ?? true,
+    ...(imageField === undefined ? {} : { imageField }),
     ...(file ? { file: { field: file.field, mimeField: file.mimeField } } : {}),
   };
 }

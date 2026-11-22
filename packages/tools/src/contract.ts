@@ -38,6 +38,11 @@ export interface ModeUi {
    * "Wrap lines" toggle still works both ways.
    */
   outputWrap?: boolean;
+  /**
+   * Names a string output field that holds a complete SVG document. The form shows it through an <img> with a data:
+   * URL (where scripts in the SVG never run), offers it as a download, and still shows its source as text.
+   */
+  imageField?: string;
 }
 
 export interface ModeDef<I = unknown, O = unknown> {

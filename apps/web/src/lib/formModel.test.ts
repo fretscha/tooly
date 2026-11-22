@@ -102,6 +102,24 @@ describe('formModel', () => {
     expect(formModel('demo', modeWith(mode.input, { ui: { outputWrap: false } })).wrapOutput).toBe(false);
   });
 
+  test('imageField is passed on when it names a string output field, and absent otherwise', () => {
+    const output = v.object({ svg: v.string(), size: v.number() });
+    expect(formModel('demo', modeWith(mode.input, { output })).imageField).toBeUndefined();
+    expect('imageField' in formModel('demo', modeWith(mode.input, { output }))).toBe(false);
+    const shown = formModel('demo', modeWith(mode.input, { output, ui: { imageField: 'svg' } }));
+    expect(shown.imageField).toBe('svg');
+    expect(shown.output).toBe('result');
+  });
+
+  test('an imageField that is no string output field is an error naming tool, mode and field', () => {
+    const output = v.object({ svg: v.string(), size: v.number() });
+    for (const imageField of ['size', 'missing']) {
+      expect(() => formModel('demo', modeWith(mode.input, { output, ui: { imageField } }))).toThrow(
+        `demo/run: ui.imageField names "${imageField}", which is no string output field`,
+      );
+    }
+  });
+
   test('output is "text" only for an object with the single string field text, else "result"', () => {
     const output = (schema: v.GenericSchema) => formModel('demo', modeWith(mode.input, { output: schema })).output;
     expect(output(v.object({ text: v.string() }))).toBe('text');

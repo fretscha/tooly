@@ -93,3 +93,23 @@ describe('the secret rule for crypto modes', () => {
     },
   );
 });
+
+describe('the image field of a mode', () => {
+  const modes = registry.tools.flatMap((tool) =>
+    tool.modes.map((mode) => ({ label: `${tool.slug}/${mode.id}`, mode })),
+  );
+
+  it('is used by the SVG placeholder at least', () => {
+    expect(modes.filter(({ mode }) => mode.ui?.imageField !== undefined).map(({ label }) => label)).toContain(
+      'svg-placeholder/generate',
+    );
+  });
+
+  it.each(modes.filter(({ mode }) => mode.ui?.imageField !== undefined))(
+    '$label names a string field of its output',
+    ({ mode }) => {
+      const entries = (mode.output as { entries?: Record<string, { type: string }> }).entries;
+      expect(entries?.[mode.ui?.imageField ?? '']?.type).toBe('string');
+    },
+  );
+});

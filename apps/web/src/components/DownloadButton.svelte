@@ -7,11 +7,13 @@
     content: () => Uint8Array | string;
     /** A fixed, safe name chosen by the tool (never derived from input). */
     filename: string;
+    /** The media type of the saved file; the default is application/octet-stream. */
+    type?: string;
     label?: string | undefined;
     disabled?: boolean;
     class?: string;
   }
-  let { content, filename, label, disabled = false, class: className = 'btn btn-ghost btn-xs' }: Props = $props();
+  let { content, filename, type, label, disabled = false, class: className = 'btn btn-ghost btn-xs' }: Props = $props();
   const { locale } = getToolEnv();
   const announce = getAnnouncer();
 </script>
@@ -21,7 +23,7 @@
   class={className}
   {disabled}
   onclick={() => {
-    downloadFile(content(), filename);
+    downloadFile(content(), filename, type);
     announce(m.ui_download_started({}, { locale }));
   }}
 >

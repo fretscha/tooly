@@ -1,11 +1,11 @@
 /**
- * Saves bytes or text as a file through a temporary Blob URL. The type is always application/octet-stream and the
- * name is a fixed one chosen by the caller (never derived from input), so decoded content is never rendered,
- * opened or sniffed by the page.
+ * Saves bytes or text as a file through a temporary Blob URL. The type is application/octet-stream unless the caller
+ * names one, and the name is a fixed one chosen by the caller (never derived from input), so decoded content is never
+ * rendered, opened or sniffed by the page. The file is saved through the download attribute, never navigated to.
  */
-export function downloadFile(content: Uint8Array | string, filename: string): void {
+export function downloadFile(content: Uint8Array | string, filename: string, type = 'application/octet-stream'): void {
   const part = typeof content === 'string' ? content : new Uint8Array(content);
-  const blob = new Blob([part], { type: 'application/octet-stream' });
+  const blob = new Blob([part], { type });
   const href = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = href;

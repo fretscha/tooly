@@ -135,6 +135,7 @@
     output={run.output}
     stale={run.stale}
     wrap={form.wrapOutput}
+    image={form.imageField}
     {labels}
   />
   <ApiExample toolSlug={tool.slug} mode={session.modeSpec} />
