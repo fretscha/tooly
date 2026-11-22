@@ -392,5 +392,14 @@ test.describe('milestone 2E web tools keep credentials out of the page state', (
       ],
       stored: ['https://example.org/?token=SENTINEL-2E-link', 'SENTINEL-2E-link'],
     },
+    {
+      slug: 'containers',
+      mode: 'run-to-compose',
+      // The Compose file shows the variable as a list item, never the command as typed; `-e` is where pasted commands
+      // carry credentials.
+      fields: { command: 'docker run -e PASSWORD=SENTINEL-2E-docker-pw nginx:1.27' },
+      needles: ['docker run -e PASSWORD=SENTINEL-2E-docker-pw nginx:1.27'],
+      stored: ['PASSWORD=SENTINEL-2E-docker-pw', 'SENTINEL-2E-docker-pw'],
+    },
   ]);
 });
