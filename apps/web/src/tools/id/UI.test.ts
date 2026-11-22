@@ -67,7 +67,7 @@ describe('ID UI', () => {
     expect(region.textContent).toBe('Generated 1 IDs.');
   });
 
-  it('names the list toolbar after the list, as the output panes do', async () => {
+  it('names the list toolbar after the list, as the output panes do', () => {
     render(IdUI, { props: uiProps('id', 'mode=generate&kind=uuid-v4'), context: toolContextEntries() });
     expect(screen.getByRole('toolbar', { name: 'Output actions: Generated IDs' })).toBeTruthy();
   });

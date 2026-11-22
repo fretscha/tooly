@@ -634,7 +634,7 @@ describe('the raw length of a paste', () => {
     const { host, tiptap, onRefused } = mount();
     // Stubbed: the unfixed code would build a million paragraphs here, which jsdom cannot do in a useful time. The
     // real ten megabytes are in the e2e spec.
-    const pasteText = vi.spyOn(tiptap.view, 'pasteText').mockImplementation(() => undefined);
+    const pasteText = vi.spyOn(tiptap.view, 'pasteText').mockImplementation(() => true);
     try {
       const event = paste(host, { text: '\n'.repeat(MAX_PASTE_LENGTH + 1) });
       expect(event.defaultPrevented).toBe(true);
@@ -648,7 +648,7 @@ describe('the raw length of a paste', () => {
 
   it('takes a clipboard exactly at the limit on to the document cap, and refuses one character more', () => {
     const { host, tiptap, onRefused } = mount();
-    const pasteText = vi.spyOn(tiptap.view, 'pasteText').mockImplementation(() => undefined);
+    const pasteText = vi.spyOn(tiptap.view, 'pasteText').mockImplementation(() => true);
     try {
       paste(host, { text: '\n'.repeat(MAX_PASTE_LENGTH) });
       expect(pasteText).toHaveBeenCalledTimes(1);
