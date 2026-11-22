@@ -9,12 +9,15 @@ export type OptionDef =
   | { names: readonly string[]; kind: 'skip' }
   | { names: readonly string[]; kind: 'value'; key: string }
   | { names: readonly string[]; kind: 'list'; key: string }
-  /** `apply` returns false for a value it cannot use, and the option is then skipped and named. */
+  /**
+   * `apply` returns false for a value it cannot use, and the option is then skipped and named. `substitution` says
+   * whether the shell would have run a command inside the value (see `Word`).
+   */
   | {
       names: readonly string[];
       kind: 'custom';
       keys: readonly string[];
-      apply: (values: Values, text: string) => boolean;
+      apply: (values: Values, text: string, substitution: boolean) => boolean;
     };
 
 // Maps from the input are built without a prototype, so a key such as `__proto__` is just a key.
@@ -100,6 +103,21 @@ const entrypoint = (values: Values, text: string): boolean => {
   return true;
 };
 
+// Compose runs no commands. `$(pwd)` and `` `pwd` `` are the working directory, which Compose interpolates from its
+// own environment as `${PWD}`; any other substitution cannot be written, so the volume is skipped and named. In the
+// Compose form a `$(` that the shell kept literal is already `$$(`, so a pair of dollars is stepped over as a whole.
+const PWD_IDIOM = /\$\$|\$\(pwd\)|`pwd`/g;
+const RUNS = /\$\$|\$\(|`/g;
+const runsCommand = (spec: string): boolean => Array.from(spec.matchAll(RUNS)).some(([found]) => found !== '$$');
+// `%cd%` and other cmd.exe variables are expanded by Windows' shell only; Compose has no equivalent.
+const CMD_VARIABLE = /%[A-Za-z_][A-Za-z0-9_]*%/;
+const volume = (values: Values, text: string, substitution: boolean): boolean => {
+  const spec = substitution ? text.replace(PWD_IDIOM, (found) => (found === '$$' ? found : '${PWD}')) : text;
+  if ((substitution && runsCommand(spec)) || CMD_VARIABLE.test(spec)) return false;
+  listOf(values, 'volumes').push(spec);
+  return true;
+};
+
 /** The option table, in the order the keys appear in the service. Adding an option is one line. */
 export const OPTIONS: readonly OptionDef[] = [
   { names: ['--name'], kind: 'value', key: 'container_name' },
@@ -109,7 +127,7 @@ export const OPTIONS: readonly OptionDef[] = [
   { names: ['--entrypoint'], kind: 'custom', keys: ['entrypoint'], apply: entrypoint },
   { names: ['-p', '--publish'], kind: 'list', key: 'ports' },
   { names: ['--expose'], kind: 'list', key: 'expose' },
-  { names: ['-v', '--volume'], kind: 'list', key: 'volumes' },
+  { names: ['-v', '--volume'], kind: 'custom', keys: ['volumes'], apply: volume },
   { names: ['--tmpfs'], kind: 'list', key: 'tmpfs' },
   { names: ['-e', '--env'], kind: 'list', key: 'environment' },
   { names: ['--env-file'], kind: 'list', key: 'env_file' },

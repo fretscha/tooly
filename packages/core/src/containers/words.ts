@@ -20,6 +20,11 @@ const DOUBLE_ESCAPES = new Set(['"', '\\', '$', '`']);
 export interface Word {
   text: string;
   compose: string;
+  /**
+   * The shell would run a command inside this word: a `$(` or a backtick outside single quotes and not after a
+   * backslash. Compose runs no commands, and `compose` alone cannot tell such a backtick from a literal one.
+   */
+  substitution: boolean;
 }
 
 const literal = (text: string): string => text.replaceAll('$', '$$$$');
@@ -33,6 +38,7 @@ export function splitWordsDetailed(command: string): Word[] {
   const words: Word[] = [];
   let text = '';
   let compose = '';
+  let substitution = false;
   let inWord = false;
   let i = 0;
   const length = command.length;
@@ -45,6 +51,12 @@ export function splitWordsDetailed(command: string): Word[] {
   const add = (chars: string): void => {
     text += chars;
     compose += chars;
+  };
+  // A character the shell reads with its meaning (unquoted or inside double quotes) at `at`.
+  const addActive = (at: number): void => {
+    const char = command.charAt(at);
+    if (char === '`' || (char === '$' && command[at + 1] === '(')) substitution = true;
+    add(char);
   };
   const addLiteral = (chars: string): void => {
     text += chars;
@@ -84,7 +96,7 @@ export function splitWordsDetailed(command: string): Word[] {
           }
           continue;
         }
-        add(inner);
+        addActive(i);
         i += 1;
       }
     } else if (char === '\\') {
@@ -98,9 +110,10 @@ export function splitWordsDetailed(command: string): Word[] {
         i += 2;
       }
     } else if (BLANK.has(char)) {
-      if (inWord) words.push({ text, compose });
+      if (inWord) words.push({ text, compose, substitution });
       text = '';
       compose = '';
+      substitution = false;
       inWord = false;
       i += 1;
     } else if (char === '#' && !inWord) {
@@ -108,12 +121,12 @@ export function splitWordsDetailed(command: string): Word[] {
       i = end < 0 ? length : end;
     } else {
       if (char === '$' && command[i + 1] === "'") fail();
-      add(char);
+      addActive(i);
       inWord = true;
       i += 1;
     }
   }
-  if (inWord) words.push({ text, compose });
+  if (inWord) words.push({ text, compose, substitution });
   return words;
 }
 

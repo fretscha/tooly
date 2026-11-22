@@ -199,7 +199,10 @@ describe('runToCompose', () => {
       expect(Object.hasOwn(service['logging'].options, key), key).toBe(true);
       expect(service['logging'].options[key]).toBe('v');
       expect(Object.hasOwn(service['ulimits'], key), key).toBe(true);
-      expect(Object.hasOwn(doc.volumes, key), key).toBe(true);
+      // Only a legal volume name becomes a top-level key; the others stay in the service's list only.
+      if (/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(key)) expect(Object.hasOwn(doc.volumes, key), key).toBe(true);
+      else expect(doc.volumes, key).toBeUndefined();
+      expect(service['volumes']).toEqual([`${key}:/d`]);
       expect(Object.hasOwn(doc.networks, key), key).toBe(true);
       expect(service['sysctls']).toEqual([`${key}=1`]);
     }
@@ -294,7 +297,8 @@ describe('dollar signs', () => {
     expect(service.volumes).toEqual(['$$vol:/d']);
     expect(service.image).toBe('$$img');
     expect(service.command).toEqual(['$$c', '$d', '$$e']);
-    expect(doc.volumes).toEqual({ $$vol: {} });
+    // A literal `$vol` is no legal volume name (Docker refuses it too), so it is not declared.
+    expect(doc.volumes).toBeUndefined();
   });
 
   test('the service name is made from the typed text, a literal dollar becoming one dash', () => {
@@ -342,6 +346,56 @@ describe('volumes that are paths', () => {
     const doc = yamlOf(`docker run -v 'C:\\x:/y' -v 'd:/z:/w' -v '\\\\server\\share:/y' -v named:/n app`);
     expect(doc.volumes).toEqual({ named: {} });
     expect(doc.services.app.volumes).toEqual(['C:\\x:/y', 'd:/z:/w', '\\\\server\\share:/y', 'named:/n']);
+  });
+});
+
+describe('volume sources that are not volume names', () => {
+  test('a variable-based path is a bind mount left to Compose interpolation, not a named volume', () => {
+    const pwd = yamlOf('docker run -v $PWD/html:/usr/share/nginx/html -p 8080:80 nginx');
+    expect(pwd).toEqual({
+      services: { nginx: { image: 'nginx', ports: ['8080:80'], volumes: ['$PWD/html:/usr/share/nginx/html'] } },
+    });
+    const home = yamlOf('docker run -v ${HOME}/.aws:/root/.aws:ro amazon/aws-cli');
+    expect(home).toEqual({
+      services: { 'aws-cli': { image: 'amazon/aws-cli', volumes: ['${HOME}/.aws:/root/.aws:ro'] } },
+    });
+  });
+
+  test('$(pwd) and `pwd` become ${PWD}, which Compose reads from the environment it runs in', () => {
+    const dollar = runToCompose('docker run -v "$(pwd)":/app -w /app node');
+    expect(parse(dollar.compose)).toEqual({
+      services: { node: { image: 'node', working_dir: '/app', volumes: ['${PWD}:/app'] } },
+    });
+    expect(dollar.ignored).toEqual([]);
+    const tick = runToCompose('docker run -v `pwd`:/data alpine');
+    expect(parse(tick.compose)).toEqual({ services: { alpine: { image: 'alpine', volumes: ['${PWD}:/data'] } } });
+    expect(tick.ignored).toEqual([]);
+    expect(yamlOf('docker run -v "$(pwd)/conf:/etc/app" app').services.app.volumes).toEqual(['${PWD}/conf:/etc/app']);
+  });
+
+  test('%cd% and any other command substitution cannot be written for Compose: the volume is skipped and named', () => {
+    for (const command of [
+      'docker run -v %cd%:/data alpine',
+      'docker run -v "$(git rev-parse --show-toplevel)":/src alpine',
+      'docker run -v "$(pwd)":"`echo /x`" alpine',
+      'docker run -v /home/`whoami`:/h alpine',
+      'docker run --volume="$(dirname $0)":/d alpine',
+    ]) {
+      const result = runToCompose(command);
+      expect(result.ignored, command).toEqual([command.includes('--volume') ? '--volume' : '-v']);
+      expect(parse(result.compose), command).toEqual({ services: { alpine: { image: 'alpine' } } });
+    }
+  });
+
+  test('a substitution the shell keeps literal is not run and not rewritten', () => {
+    const result = runToCompose("docker run -v '$(pwd)':/a -v '`pwd`:/b' -v \\`pwd\\`:/c app");
+    expect(result.ignored).toEqual([]);
+    expect(parse(result.compose).services.app.volumes).toEqual(['$$(pwd):/a', '`pwd`:/b', '`pwd`:/c']);
+  });
+
+  test('only a source that is a legal volume name is declared at the top level', () => {
+    const doc = yamlOf(`docker run -v data:/a -v my.vol_1-x:/b -v 9x:/c -v _x:/d -v 'a b:/e' -v x@y:/f app`);
+    expect(doc.volumes).toEqual({ data: {}, 'my.vol_1-x': {}, '9x': {} });
   });
 });
 
@@ -430,7 +484,7 @@ describe('merge key and value tag as keys', () => {
       const doc = parse(compose, options);
       expect(Object.keys(doc.services.app.logging.options)).toEqual(['<<']);
       expect(Object.keys(doc.services.app.ulimits)).toEqual(['<<']);
-      expect(Object.keys(doc.volumes)).toEqual(['<<']);
+      expect(doc.services.app.volumes).toEqual(['<<:/d']);
       expect(Object.keys(doc.networks)).toEqual(['<<']);
     }
   });

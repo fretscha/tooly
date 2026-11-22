@@ -78,6 +78,24 @@ describe('splitWordsDetailed', () => {
     expect(words.map((word) => word.compose)).toEqual(['a$$b', 'c$$d', 'e$$f', 'g$h', 'i$j', '$$$$']);
   });
 
+  test('a word holds a substitution when the shell would run $( or a backtick in it', () => {
+    const words = splitWordsDetailed('$(a) "x$(b)" `c` "`d`" \'$(e)\' \'`f`\' \\$(g) \\`h\\` "\\$(i)" "\\`j\\`" k$ l(');
+    expect(words.map((word) => word.substitution)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
   test('$ and a single quote together is invalid, inside double quotes it is plain text', () => {
     expect(() => splitWordsDetailed(`a $'b'`)).toThrow(invalid);
     expect(splitWords(`"$'b'"`)).toEqual([`$'b'`]);

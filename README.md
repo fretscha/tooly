@@ -517,7 +517,10 @@ host they report `webcrypto-unavailable`.
   `ignored`, as is `--rm`. A value a typed option cannot use (`--cpus abc`, `--ulimit` without a number, an empty
   value) is skipped and named the same way. A short option that takes a value must be the last of a combined group
   (`-dp 80:80`), and its value is the next word (`-p80:80` and `-p=80:80` are `unknown-option` or `missing-value`).
-  A volume whose source does not start with `/`, `.`, `~` or `\` is declared as a named volume, and a `--network`
+  A volume source that is a legal volume name (a letter or digit, then letters, digits, `_`, `.` or `-`) is declared
+  as a named volume; any other source (a path, `$PWD/x`, `${HOME}/x`) is written as a bind mount and left to Compose.
+  In a volume, `$(pwd)` and `` `pwd` `` become `${PWD}`; any other command substitution, and a cmd.exe variable such
+  as `%cd%`, cannot be written for Compose, so that volume is skipped and named in `ignored`. A `--network`
   that is not `host`, `none`, `bridge` or `container:` is declared `external`. A service is named after `--name`,
   else after the last path segment of the image, other characters becoming `-`.
   The text is written with YAML 1.1 quoting rules, so values such as `yes`, `no`, `on`, `1:30` and `2001-01-01` are

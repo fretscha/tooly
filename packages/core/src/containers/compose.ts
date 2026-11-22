@@ -47,6 +47,8 @@ function write(document: unknown): string {
   return tree.toString({ indent: 2, lineWidth: 0 });
 }
 
+const VOLUME_NAME = /^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/;
+
 function finalise(key: string, value: unknown): unknown {
   if (key === 'ports') return (value as string[]).map(quoted);
   if (key === 'logging') {
@@ -75,7 +77,7 @@ export function runToCompose(command: string): { compose: string; ignored: strin
 
   // Options are recognised on the typed text, and every value that is written is the Compose form of its word.
   let nameText: string | undefined;
-  const apply = (option: OptionDef, name: string, text: string, typed: string): void => {
+  const apply = (option: OptionDef, name: string, text: string, typed: string, substitution: boolean): void => {
     if (option.kind === 'value' && option.key === 'container_name' && text !== '') nameText = typed;
     if (text === '') {
       ignored.add(name);
@@ -83,7 +85,7 @@ export function runToCompose(command: string): { compose: string; ignored: strin
       values.set(option.key, text);
     } else if (option.kind === 'list') {
       listOf(values, option.key).push(text);
-    } else if (option.kind === 'custom' && !option.apply(values, text)) {
+    } else if (option.kind === 'custom' && !option.apply(values, text, substitution)) {
       ignored.add(name);
     }
   };
@@ -116,9 +118,10 @@ export function runToCompose(command: string): { compose: string; ignored: strin
       } else if (takesValue(option)) {
         if (equals < 0) {
           const value = next();
-          apply(option, name, value.compose, value.text);
+          apply(option, name, value.compose, value.text, value.substitution);
         } else {
-          apply(option, name, current.compose.slice(current.compose.indexOf('=') + 1), word.slice(equals + 1));
+          const text = current.compose.slice(current.compose.indexOf('=') + 1);
+          apply(option, name, text, word.slice(equals + 1), current.substitution);
         }
       } else if (option.kind === 'flag') {
         const given = equals < 0 ? 'true' : word.slice(equals + 1);
@@ -137,7 +140,7 @@ export function runToCompose(command: string): { compose: string; ignored: strin
       else if (takesValue(option)) {
         if (index < letters.length - 1) missingValue();
         const value = next();
-        apply(option, name, value.compose, value.text);
+        apply(option, name, value.compose, value.text, value.substitution);
       } else if (option.kind === 'flag') values.set(option.key, true);
     });
   }
@@ -158,9 +161,10 @@ export function runToCompose(command: string): { compose: string; ignored: strin
   for (const spec of (values.get('volumes') as string[] | undefined) ?? []) {
     const colon = spec.indexOf(':');
     const source = colon < 0 ? '' : spec.slice(0, colon);
-    // A Windows drive (C:\x) or UNC (\\server\share) path is a path, whatever the colon after the letter suggests.
-    const isPath = /^[/.~\\]/.test(source) || /^[A-Za-z]:[\\/]/.test(spec);
-    if (source !== '' && !isPath) volumes[source] = {};
+    // Only a name Docker accepts for a volume is declared: anything else (a path, `$PWD/x`, `${HOME}/x`) is a bind
+    // mount for Compose, and a declared key such as `$PWD/x` makes Compose refuse the whole file. A Windows drive
+    // (C:\x) is a path, whatever the one letter before its colon suggests.
+    if (VOLUME_NAME.test(source) && !/^[A-Za-z]:[\\/]/.test(spec)) volumes[source] = {};
   }
   if (Object.keys(volumes).length > 0) document['volumes'] = volumes;
 
