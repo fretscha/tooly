@@ -1,0 +1,72 @@
+import fc from 'fast-check';
+import { describe, expect, test } from 'vitest';
+import { splitWords } from './words.ts';
+
+const invalid = expect.objectContaining({ code: 'invalid-command', field: 'command' }) as unknown;
+
+describe('splitWords', () => {
+  test('quotes, escapes, line continuations and the empty word', () => {
+    expect(splitWords(`a 'b c' "d \\"e\\" $f" g\\ h \\\n i ''`)).toEqual(['a', 'b c', 'd "e" $f', 'g h', 'i', '']);
+  });
+
+  test('an open quote or a trailing backslash is invalid', () => {
+    for (const text of [`a 'b`, 'a "b', 'a \\', 'a "b\\']) expect(() => splitWords(text), text).toThrow(invalid);
+  });
+
+  test('the errors do not carry the command', () => {
+    expect(() => splitWords(`run 'SECRETWORD`)).toThrow(
+      expect.objectContaining({
+        code: 'invalid-command',
+        message: expect.not.stringContaining('SECRETWORD') as unknown,
+      }) as unknown,
+    );
+  });
+
+  test('double quotes keep a backslash before any other character, and drop a continuation', () => {
+    expect(splitWords('"a\\nb" "c\\\\d" "e\\$f" "g\\`h" "i\\\nj"')).toEqual(['a\\nb', 'c\\d', 'e$f', 'g`h', 'ij']);
+  });
+
+  test('single quotes take everything literally', () => {
+    expect(splitWords(`'a\\b' '$HOME' 'x"y'`)).toEqual(['a\\b', '$HOME', 'x"y']);
+  });
+
+  test('a backslash before any character outside quotes keeps the character', () => {
+    expect(splitWords('a\\nb \\$x \\"q')).toEqual(['anb', '$x', '"q']);
+  });
+
+  test('nothing is expanded', () => {
+    expect(splitWords('$HOME $(id) `id` *.txt ~/x ${A}')).toEqual(['$HOME', '$(id)', '`id`', '*.txt', '~/x', '${A}']);
+  });
+
+  test('adjacent quoted and plain parts form one word', () => {
+    expect(splitWords(`a"b"'c'd`)).toEqual(['abcd']);
+  });
+
+  test('tabs, newlines and carriage returns separate words, and a Windows line continuation joins', () => {
+    expect(splitWords('a\tb\nc\r\nd \\\r\n e')).toEqual(['a', 'b', 'c', 'd', 'e']);
+  });
+
+  test('an unquoted # that starts a word is a comment up to the end of the line', () => {
+    expect(splitWords('a b # c d\ne')).toEqual(['a', 'b', 'e']);
+    expect(splitWords('#only a comment')).toEqual([]);
+  });
+
+  test('a # inside a word, or quoted or escaped, is literal', () => {
+    expect(splitWords(`a#b '#c' "#d" \\#e x'#'`)).toEqual(['a#b', '#c', '#d', '#e', 'x#']);
+  });
+
+  test('empty and blank text have no words', () => {
+    expect(splitWords('')).toEqual([]);
+    expect(splitWords('  \n\t ')).toEqual([]);
+  });
+
+  test('single-quoting each word and joining gives the list back', () => {
+    const word = fc.string({ unit: 'binary' }).filter((text) => !text.includes('\0'));
+    fc.assert(
+      fc.property(fc.array(word), (words) => {
+        const line = words.map((text) => `'${text.replaceAll("'", `'\\''`)}'`).join(' ');
+        expect(splitWords(line)).toEqual(words);
+      }),
+    );
+  });
+});

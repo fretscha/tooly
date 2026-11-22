@@ -27,12 +27,20 @@
       "description": "Generate a BIP39 recovery phrase, or convert between a phrase and its entropy as hex. Ten word lists; 12 to 24 words."
     },
     {
+      "name": "Chmod calculator",
+      "description": "Tick the read, write and execute permissions of the owner, the group and everyone else, and get the octal mode (755), the symbolic mode (rwxr-xr-x) and a chmod command. The special bits (setuid, setgid, sticky) are not covered."
+    },
+    {
       "name": "Codec",
       "description": "Encode and decode text as Base64, Base64URL, URL, HTML entities, binary, Unicode escapes or NATO alphabet."
     },
     {
       "name": "Colour converter",
       "description": "Convert a CSS colour (a name, hex, rgb(), hsl(), hwb(), lab(), lch(), oklab(), oklch() or color() value) to hex, RGB, HSL, HWB, LCH, OKLCH and CMYK, and name it when it is exactly one of the CSS colour names. A colour outside the sRGB gamut is clamped into it first, and an alpha is written to two decimals."
+    },
+    {
+      "name": "Docker run to Compose",
+      "description": "Turn a docker run (or docker create) command into a Compose file. Long and combined short options, quoted values and line continuations are read like a shell would, without expanding anything. Options the converter cannot map are skipped and listed."
     },
     {
       "name": "Cron expression explainer",
@@ -1200,6 +1208,192 @@
         "x-secret": true
       }
     },
+    "/api/v1/chmod/calculate": {
+      "post": {
+        "operationId": "chmod_calculate",
+        "summary": "Calculate",
+        "description": "Tick the read, write and execute permissions of the owner, the group and everyone else, and get the octal mode (755), the symbolic mode (rwxr-xr-x) and a chmod command. The special bits (setuid, setgid, sticky) are not covered.",
+        "tags": [
+          "Chmod calculator"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ownerRead": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "ownerWrite": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "ownerExecute": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "groupRead": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "groupWrite": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "groupExecute": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "otherRead": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "otherWrite": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "otherExecute": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": []
+              },
+              "example": {
+                "ownerRead": true,
+                "ownerWrite": true,
+                "ownerExecute": true,
+                "groupRead": true,
+                "groupExecute": true,
+                "otherRead": true,
+                "otherExecute": true
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "octal": {
+                      "type": "string"
+                    },
+                    "symbolic": {
+                      "type": "string"
+                    },
+                    "command": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "octal",
+                    "symbolic",
+                    "command"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/codec/encode": {
       "post": {
         "operationId": "codec_encode",
@@ -1585,6 +1779,156 @@
                     "oklch",
                     "cmyk",
                     "name"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/containers/run-to-compose": {
+      "post": {
+        "operationId": "containers_run-to-compose",
+        "summary": "Docker run to Compose",
+        "description": "Turn a docker run (or docker create) command into a Compose file. Long and combined short options, quoted values and line continuations are read like a shell would, without expanding anything. Options the converter cannot map are skipped and listed.",
+        "tags": [
+          "Docker run to Compose"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "command": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000
+                  }
+                },
+                "required": [
+                  "command"
+                ]
+              },
+              "example": {
+                "command": "docker run -d --name web -p 8080:80 -v data:/usr/share/nginx/html:ro -e TZ=UTC nginx:1.27"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "compose": {
+                      "type": "string"
+                    },
+                    "ignored": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "compose",
+                    "ignored"
                   ]
                 }
               }

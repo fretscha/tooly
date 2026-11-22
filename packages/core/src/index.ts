@@ -102,3 +102,6 @@ export { MAX_REFERENCE_UNITS, MAX_TABLE_CELLS, markdownToHtml } from './markdown
 export { generateMetaTags } from './metatags/metatags.ts';
 export type { MetaTagsInput } from './metatags/metatags.ts';
 export { convertColor, type ColorOutput } from './color/color.ts';
+export { chmod, type Permissions } from './chmod/chmod.ts';
+export { runToCompose } from './containers/compose.ts';
+export { splitWords } from './containers/words.ts';

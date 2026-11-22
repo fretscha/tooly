@@ -378,6 +378,30 @@ host they report `webcrypto-unavailable`.
   refuses `currentcolor`, a system colour, `color-mix()`, relative colour syntax, `calc()` and a number too large to
   hold, all with `invalid-color`. A colour outside sRGB is clamped into it channel by channel (not gamut-mapped), and
   every output is computed from the clamped colour.
+- **Chmod calculator:** the nine read, write and execute bits only; setuid, setgid and the sticky bit are not covered.
+- **Docker run to Compose:** at most 10,000 characters. The command is `docker run`, `docker container run`,
+  `docker create` or `docker container create`, optionally after `sudo`; anything else is `not-docker-run`. Options come
+  before the image and everything after it is the `command`. Words are split like a POSIX shell (single and double
+  quotes, backslash escapes, a backslash-newline continues the line) but nothing is expanded: `$VAR`, `$(cmd)`,
+  backticks, `~` and globs stay literal text (Compose itself interpolates `$VAR` in a Compose file, close to what the
+  shell would have done, but `$(cmd)` is not run). An unquoted `#` that starts a word begins a comment up to the end of
+  the line, as in a shell. Pipes, `&&` and `;` are not understood and end up as words. A newline outside quotes
+  separates words. The options read are `--name`, `-h`/`--hostname`, `-u`/`--user`, `-w`/`--workdir`, `--entrypoint`,
+  `-p`/`--publish`, `--expose`, `-v`/`--volume`, `--tmpfs`, `-e`/`--env`, `--env-file`, `-l`/`--label`,
+  `--network`/`--net`, `--add-host`, `--dns`, `--link`, `--restart`, `-i`, `-t`, `--privileged`, `--read-only`,
+  `--init`, `--cap-add`, `--cap-drop`, `--device`, `--security-opt`, `--sysctl`, `--ulimit`, `-m`/`--memory`, `--cpus`,
+  `--shm-size`, `--pid`, `--ipc`, `--platform`, `--pull`, `--log-driver` and `--log-opt`; `-d` is dropped. Not read are,
+  among others, `--mount`, `--gpus`, `-P`/`--publish-all`, `--health-*`, `--label-file`, `--cpu-*`, `--memory-*` other
+  than `-m`, `--volumes-from`, `--stop-signal`, `--stop-timeout`, `--group-add`, `--dns-search`, `--ip`, `--mac-address`
+  and `--userns`. An option outside the table written without `=` is refused with `unknown-option`, because the tool
+  cannot know whether the next word is its value; write it as `--name=value` and it is skipped and listed in
+  `ignored`, as is `--rm`. A value a typed option cannot use (`--cpus abc`, `--ulimit` without a number, an empty
+  value) is skipped and named the same way. A short option that takes a value must be the last of a combined group
+  (`-dp 80:80`), and its value is the next word (`-p80:80` and `-p=80:80` are `unknown-option` or `missing-value`).
+  A volume whose source does not start with `/`, `.` or `~` is declared as a named volume (so a Windows drive path is
+  taken for one), and a `--network` that is not `host`, `none`, `bridge` or `container:` is declared `external`. A
+  service is named after `--name`, else after the last path segment of the image, other characters becoming `-`.
+  Compose to `docker run` is not offered.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text
