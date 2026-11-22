@@ -67,14 +67,18 @@ export function summarise(suites: ReadonlyArray<{ name: string; values: readonly
     }));
   measured.sort((a, b) => a.mean - b.mean || a.order - b.order);
   const lowest = measured[0]?.mean ?? 0;
-  return measured.map(({ name, samples, mean, variance }, index) => ({
-    position: index + 1,
-    name,
-    samples,
-    mean,
-    variance,
-    ratio: lowest > 0 ? mean / lowest : null,
-  }));
+  return measured.map(({ name, samples, mean, variance }, index) => {
+    // A denormal lowest mean against a large one overflows the division; no ratio is better than "Infinityx".
+    const ratio = lowest > 0 ? mean / lowest : null;
+    return {
+      position: index + 1,
+      name,
+      samples,
+      mean,
+      variance,
+      ratio: ratio !== null && Number.isFinite(ratio) ? ratio : null,
+    };
+  });
 }
 
 /** Rounded to four decimals, trailing zeros dropped. */
@@ -97,12 +101,15 @@ function inline(text: string): string {
     .replace(/\|/g, '\\|');
 }
 
-const withUnit = (value: number, unit: string): string => {
+/** The number followed by the unit, which is trimmed; the page and the exports both write a mean this way. */
+export const formatWithUnit = (value: number, unit: string): string => {
   const text = formatNumber(value);
-  return unit === '' ? text : `${text} ${unit}`;
+  const trimmed = unit.trim();
+  return trimmed === '' ? text : `${text} ${trimmed}`;
 };
 /** The ratio as the table shows it; a dash when there is none. */
-export const formatRatio = (ratio: number | null): string => (ratio === null ? DASH : `${formatNumber(ratio)}x`);
+export const formatRatio = (ratio: number | null): string =>
+  ratio === null || !Number.isFinite(ratio) ? DASH : `${formatNumber(ratio)}x`;
 
 export function toMarkdownTable(rows: readonly SuiteRow[], unit: string): string {
   const cleanUnit = inline(unit);
@@ -111,7 +118,7 @@ export function toMarkdownTable(rows: readonly SuiteRow[], unit: string): string
     '| --- | --- | --- | --- | --- | --- |',
     ...rows.map(
       (row) =>
-        `| ${String(row.position)} | ${inline(row.name)} | ${String(row.samples)} | ${withUnit(row.mean, cleanUnit)} | ${formatNumber(row.variance)} | ${formatRatio(row.ratio)} |`,
+        `| ${String(row.position)} | ${inline(row.name)} | ${String(row.samples)} | ${formatWithUnit(row.mean, cleanUnit)} | ${formatNumber(row.variance)} | ${formatRatio(row.ratio)} |`,
     ),
   ].join('\n');
 }
@@ -121,7 +128,7 @@ export function toBulletList(rows: readonly SuiteRow[], unit: string): string {
   return rows
     .map((row) => {
       const parts = [
-        `mean ${withUnit(row.mean, cleanUnit)}`,
+        `mean ${formatWithUnit(row.mean, cleanUnit)}`,
         `variance ${formatNumber(row.variance)}`,
         `${String(row.samples)} samples`,
       ];

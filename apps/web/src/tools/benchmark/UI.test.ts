@@ -228,4 +228,20 @@ describe('Benchmark builder UI', () => {
     expect(screen.getAllByLabelText('Name der Messreihe')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Messreihe hinzufügen' })).toBeTruthy();
   });
+
+  it('keeps the exports English on the German page: a nameless suite is "Suite 1" there', async () => {
+    mount('de');
+    await type(screen.getAllByLabelText('Messwerte')[0] as HTMLElement, '5');
+    expect(tableRows()[0]?.[1]).toBe('Messreihe 1');
+    expect(pane('Markdown-Tabelle').value).toContain('| 1 | Suite 1 | 1 | 5 | 0 | 1x |');
+    expect(pane('Aufzählung').value).toBe('- 1. Suite 1: mean 5, variance 0, 1 samples, 1x');
+  });
+
+  it("names each export pane's toolbar after the pane, so the two Copy buttons can be told apart", () => {
+    mount();
+    for (const label of ['Markdown table', 'Bullet list']) {
+      const toolbar = screen.getByRole('toolbar', { name: `Output actions: ${label}` });
+      expect(within(toolbar).getByRole('button', { name: 'Copy' })).toBeTruthy();
+    }
+  });
 });

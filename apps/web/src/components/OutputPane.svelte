@@ -36,7 +36,11 @@
 <div class="flex min-w-0 flex-col gap-1" data-stale={stale}>
   <div class="flex flex-wrap items-center justify-between gap-2">
     <label for={id} class="text-sm font-medium">{label}</label>
-    <div class="flex flex-wrap items-center gap-1" role="toolbar" aria-label={m.ui_toolbar_label({}, { locale })}>
+    <div
+      class="flex flex-wrap items-center gap-1"
+      role="toolbar"
+      aria-label="{m.ui_toolbar_label({}, { locale })}: {label}"
+    >
       <CopyButton text={() => text} disabled={text === ''} />
       <DownloadButton content={() => text} {filename} disabled={text === ''} />
       <button

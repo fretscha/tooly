@@ -13,6 +13,7 @@
     MAX_VALUES_LENGTH,
     formatNumber,
     formatRatio,
+    formatWithUnit,
     parseValues,
     summarise,
     toBulletList,
@@ -41,21 +42,19 @@
 
   // The limits are also applied here because a value set by a script or a paste bypasses the fields' own limits.
   const parsed = $derived(suites.map((suite) => parseValues(suite.values.slice(0, MAX_VALUES_LENGTH))));
-  const rows = $derived(
+  const named = (label: (number: number) => string) =>
     summarise(
       suites.map((suite, index) => ({
-        name: displayName(suite, index).slice(0, MAX_NAME_LENGTH),
+        name: (suite.name.trim() || label(index + 1)).slice(0, MAX_NAME_LENGTH),
         values: parsed[index]?.values ?? [],
       })),
-    ),
-  );
+    );
+  const rows = $derived(named(suiteLabel));
+  // The exports are pasted into READMEs and stay English, so a nameless suite is "Suite N" there in every locale.
+  const exportRows = $derived(named((number) => `Suite ${String(number)}`));
   const cleanUnit = $derived(unit.slice(0, MAX_UNIT_LENGTH));
-  const markdown = $derived(toMarkdownTable(rows, cleanUnit));
-  const list = $derived(toBulletList(rows, cleanUnit));
-  const withUnit = (value: number): string => {
-    const text = formatNumber(value);
-    return cleanUnit.trim() === '' ? text : `${text} ${cleanUnit.trim()}`;
-  };
+  const markdown = $derived(toMarkdownTable(exportRows, cleanUnit));
+  const list = $derived(toBulletList(exportRows, cleanUnit));
 
   const ignoredText = (count: number): string | undefined =>
     count === 0
@@ -167,7 +166,7 @@
               <td>{row.position}</td>
               <th scope="row" class="break-words">{row.name}</th>
               <td>{row.samples}</td>
-              <td>{withUnit(row.mean)}</td>
+              <td>{formatWithUnit(row.mean, cleanUnit)}</td>
               <td>{formatNumber(row.variance)}</td>
               <td>{formatRatio(row.ratio)}</td>
             </tr>

@@ -1,7 +1,10 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import {
   MAX_MAGNITUDE,
   formatNumber,
+  formatRatio,
+  formatWithUnit,
   parseValues,
   summarise,
   toBulletList,
@@ -235,5 +238,63 @@ describe('exports', () => {
   it('writes the headings and no rows for no suites', () => {
     expect(toMarkdownTable([], '').split('\n')).toHaveLength(2);
     expect(toBulletList([], '')).toBe('');
+  });
+});
+
+describe('a ratio that is not finite', () => {
+  const denormal = `0.${'0'.repeat(320)}5`;
+
+  it('is null, never Infinity, in the rows, the table and the list', () => {
+    const { values } = parseValues(denormal);
+    expect(values).toEqual([5e-321]);
+    const rows = summarise([
+      { name: 'a', values },
+      { name: 'b', values: [MAX_MAGNITUDE] },
+    ]);
+    expect(rows.map((r) => [r.name, r.ratio])).toEqual([
+      ['a', 1],
+      ['b', null],
+    ]);
+    expect(toMarkdownTable(rows, '')).toContain('| 2 | b | 1 | 10000000000000000 | 0 | – |');
+    expect(toBulletList(rows, '')).toContain('- 2. b: mean 10000000000000000, variance 0, 1 samples');
+    expect(`${toMarkdownTable(rows, '')}${toBulletList(rows, '')}`).not.toMatch(/Infinity|NaN|–x/);
+  });
+
+  it('shows a dash from formatRatio', () => {
+    expect(formatRatio(Infinity)).toBe('–');
+    expect(formatRatio(null)).toBe('–');
+    expect(formatRatio(2)).toBe('2x');
+  });
+
+  it('leaves every numeric field of every row finite, or null for the ratio, within the accepted magnitude', () => {
+    const value = fc.oneof(
+      fc.constant(0),
+      fc.constantFrom(5e-324, -5e-324, 5e-321, MAX_MAGNITUDE, -MAX_MAGNITUDE, 1e15 + 1),
+      fc.double({ min: -MAX_MAGNITUDE, max: MAX_MAGNITUDE, noNaN: true }),
+      fc.double({ min: -1e-300, max: 1e-300, noNaN: true }),
+    );
+    const suite = fc.record({ name: fc.string({ maxLength: 10 }), values: fc.array(value, { maxLength: 40 }) });
+    fc.assert(
+      fc.property(fc.array(suite, { maxLength: 20 }), (suites) => {
+        const rows = summarise(suites);
+        for (const row of rows) {
+          expect(Number.isFinite(row.mean)).toBe(true);
+          expect(Number.isFinite(row.variance)).toBe(true);
+          expect(row.variance).toBeGreaterThanOrEqual(0);
+          expect(row.ratio === null || Number.isFinite(row.ratio)).toBe(true);
+        }
+        expect(`${toMarkdownTable(rows, '')}${toBulletList(rows, '')}`).not.toMatch(/Infinity|NaN/);
+      }),
+      { numRuns: 300 },
+    );
+  });
+});
+
+describe('formatWithUnit', () => {
+  it('appends a trimmed unit with a space, and nothing for an empty one', () => {
+    expect(formatWithUnit(12, 'ms')).toBe('12 ms');
+    expect(formatWithUnit(12, '  ms ')).toBe('12 ms');
+    expect(formatWithUnit(12, '')).toBe('12');
+    expect(formatWithUnit(12, '   ')).toBe('12');
   });
 });
