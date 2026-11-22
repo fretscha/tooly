@@ -442,7 +442,7 @@ host they report `webcrypto-unavailable`.
 - **Key codes:** runs on the page only and has no HTTP API route or CLI command (`tooly keycode watch` refuses with
   `browser-only`). It shows the `key`, `code`, location, modifiers and repeat flag of the last key pressed, and the
   deprecated `keyCode` labelled as legacy; an input method composition key shows as it comes (`Process`, 229). Keys
-  typed into a text field, the site search included, are shown too. The page never cancels a key, so Tab and browser
+  typed into a text field, the site search included, are not shown. The page never cancels a key, so Tab and browser
   shortcuts keep working. The last key is announced to screen readers once per press, not once per auto-repeat event.
   Nothing is stored or put in the URL.
 - **Screen and system info:** runs on the page only and has no HTTP API route or CLI command. It lists what this
