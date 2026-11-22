@@ -13,6 +13,8 @@ export const TOOL_UIS: Readonly<Record<string, () => Promise<ToolUiModule>>> = {
   'dns-lookup': () => import('./dns-lookup/UI.svelte'),
   'file-base64': () => import('./file-base64/UI.svelte'),
   format: () => import('./format/UI.svelte'),
+  'git-cheat-sheet': () => import('./git-cheat-sheet/UI.svelte'),
+  'http-status': () => import('./http-status/UI.svelte'),
   id: () => import('./id/UI.svelte'),
   jwt: () => import('./jwt/UI.svelte'),
   otp: () => import('./otp/UI.svelte'),

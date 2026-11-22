@@ -14,7 +14,9 @@ import { encryptTool } from './tools/encrypt/tool.ts';
 import { etaTool } from './tools/eta/tool.ts';
 import { fileBase64Tool } from './tools/file-base64/tool.ts';
 import { formatTool } from './tools/format/tool.ts';
+import { gitCheatSheetTool } from './tools/git-cheat-sheet/tool.ts';
 import { hashTool } from './tools/hash/tool.ts';
+import { httpStatusTool } from './tools/http-status/tool.ts';
 import { ibanTool } from './tools/iban/tool.ts';
 import { idTool } from './tools/id/tool.ts';
 import { ipTool } from './tools/ip/tool.ts';
@@ -24,6 +26,7 @@ import { linesTool } from './tools/lines/tool.ts';
 import { loremTool } from './tools/lorem/tool.ts';
 import { macTool } from './tools/mac/tool.ts';
 import { mathTool } from './tools/math/tool.ts';
+import { mimeTool } from './tools/mime/tool.ts';
 import { otpTool } from './tools/otp/tool.ts';
 import { passwordHashTool } from './tools/password-hash/tool.ts';
 import { passwordStrengthTool } from './tools/password-strength/tool.ts';
@@ -63,7 +66,9 @@ const tools: ToolDef[] = [
   etaTool,
   fileBase64Tool,
   formatTool,
+  gitCheatSheetTool,
   hashTool,
+  httpStatusTool,
   ibanTool,
   idTool,
   ipTool,
@@ -73,6 +78,7 @@ const tools: ToolDef[] = [
   loremTool,
   macTool,
   mathTool,
+  mimeTool,
   otpTool,
   passwordHashTool,
   passwordStrengthTool,

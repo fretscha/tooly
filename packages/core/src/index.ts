@@ -88,3 +88,8 @@ export { parseUrl } from './url/url.ts';
 export { decodeSafelink } from './url/safelink.ts';
 export { basicAuthHeader } from './auth/basic.ts';
 export { parseUserAgent } from './useragent/useragent.ts';
+export { listHttpStatus } from './reference/httpStatus.ts';
+export type { HttpStatus, HttpStatusCategory } from './reference/httpStatus.ts';
+export { listMime, mimeByExtension, mimeByType } from './mime/mime.ts';
+export { GIT_CHEAT_SHEET } from './reference/gitSheet.ts';
+export type { GitEntry, GitSection } from './reference/gitSheet.ts';

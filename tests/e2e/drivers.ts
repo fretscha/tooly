@@ -115,6 +115,14 @@ export const drivers: Record<string, Driver> = {
     return page.getByTestId('regex-count');
   },
 
+  'http-status': async ({ page, example }) => {
+    await page.getByLabel('Filter', { exact: true }).fill(text(example['query']));
+    // The example query leaves the one teapot code, in the 4xx section.
+    return page.getByRole('region', { name: '4xx Client error', exact: true });
+  },
+
+  'git-cheat-sheet': ({ page }) => Promise.resolve(page.getByRole('region', { name: 'Branches', exact: true })),
+
   stopwatch: async ({ page }) => {
     await page.getByRole('button', { name: 'Start', exact: true }).click();
     // Stopping at once could leave 00:00.000: wait for the clock to move, so the held time proves that it ran.

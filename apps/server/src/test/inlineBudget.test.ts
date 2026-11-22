@@ -114,6 +114,15 @@ const WORST_INPUT: Record<string, Row> = {
   'basic-auth/generate': accepted({ username: 'u'.repeat(255), password: 'p'.repeat(255) }),
   'random-port/generate': accepted({ min: 1, max: 65_535 }),
   'regex/cheat-sheet': accepted({}),
+  // Measured with scratchpad/2e/measure.ts (outside the repo): the reference lists cost 0.000 to 0.01 ms a call, a
+  // query of 64 letters included.
+  'http-status/list': accepted({}),
+  'git-cheat-sheet/list': accepted({}),
+  // The first MIME call reads and indexes mime-db: 3.1 ms measured; after that 0.001 to 0.1 ms. An empty query walks
+  // all 1,015 types and is the costliest list; every other query was timed at or below it. Far below the 100 ms limit.
+  'mime/by-extension': accepted({ extension: 'mp4' }),
+  'mime/by-type': accepted({ type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
+  'mime/list': accepted({}),
   // The longest numeral and its value; about 0.001 ms a call, far below the 100 ms limit for inline modes.
   'roman/to-roman': accepted({ value: 3_888 }),
   'roman/from-roman': accepted({ roman: 'MMMDCCCLXXXVIII' }),

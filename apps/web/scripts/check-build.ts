@@ -150,6 +150,9 @@ const LIBRARIES: Record<string, string> = {
   'email-normalizer': 'Invalid email',
   // The max metadata, the only set that knows number types (see PHONE_METADATA in bundleChecks.ts).
   'libphonenumber-js': PHONE_METADATA.max,
+  // A type that only the mime-db database holds. The database is a chunk of its own, fetched when a MIME lookup first
+  // runs.
+  'mime-db': 'application/vnd.3gpp.mcptt-info+xml',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);
