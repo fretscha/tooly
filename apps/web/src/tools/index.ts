@@ -9,6 +9,7 @@ type ToolUiModule = { default: Component<ToolUiProps> };
  */
 export const TOOL_UIS: Readonly<Record<string, () => Promise<ToolUiModule>>> = {
   codec: () => import('./codec/UI.svelte'),
+  'device-info': () => import('./device-info/UI.svelte'),
   diff: () => import('./diff/UI.svelte'),
   'dns-lookup': () => import('./dns-lookup/UI.svelte'),
   'file-base64': () => import('./file-base64/UI.svelte'),
@@ -17,6 +18,7 @@ export const TOOL_UIS: Readonly<Record<string, () => Promise<ToolUiModule>>> = {
   'http-status': () => import('./http-status/UI.svelte'),
   id: () => import('./id/UI.svelte'),
   jwt: () => import('./jwt/UI.svelte'),
+  keycode: () => import('./keycode/UI.svelte'),
   otp: () => import('./otp/UI.svelte'),
   regex: () => import('./regex/UI.svelte'),
   stopwatch: () => import('./stopwatch/UI.svelte'),

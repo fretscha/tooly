@@ -378,6 +378,17 @@ host they report `webcrypto-unavailable`.
   refuses `currentcolor`, a system colour, `color-mix()`, relative colour syntax, `calc()` and a number too large to
   hold, all with `invalid-color`. A colour outside sRGB is clamped into it channel by channel (not gamut-mapped), and
   every output is computed from the clamped colour.
+- **Key codes:** runs on the page only and has no HTTP API route or CLI command (`tooly keycode watch` refuses with
+  `browser-only`). It shows the `key`, `code`, location, modifiers and repeat flag of the last key pressed, and the
+  deprecated `keyCode` labelled as legacy; an input method composition key shows as it comes (`Process`, 229). Keys
+  typed into a text field, the site search included, are shown too. The page never cancels a key, so Tab and browser
+  shortcuts keep working. The last key is announced to screen readers once per press, not once per auto-repeat event.
+  Nothing is stored or put in the URL.
+- **Screen and system info:** runs on the page only and has no HTTP API route or CLI command. It lists what this
+  browser reports: screen and window size, pixel ratio, orientation, user agent, language, platform, processor count,
+  memory, touch points, cookie and online state, and time zone. A value the browser does not offer shows a dash. The
+  values are read again when the window is resized or the screen orientation changes. Nothing is sent, stored or put
+  in the URL.
 - **Chmod calculator:** the nine read, write and execute bits only; setuid, setgid and the sticky bit are not covered.
 - **Docker run to Compose:** at most 10,000 characters. The command is `docker run`, `docker container run`,
   `docker create` or `docker container create`, optionally after `sudo`; anything else is `not-docker-run`. Options come

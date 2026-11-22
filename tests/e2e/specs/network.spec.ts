@@ -82,6 +82,40 @@ test.describe('the stopwatch in the network check', () => {
   });
 });
 
+test.describe('the key code and device pages in the network check', () => {
+  for (const slug of ['keycode', 'device-info']) {
+    test(`${slug}: the driver reads the page, and nothing leaves it or lands in the URL or in storage`, async ({
+      page,
+      site,
+      requests,
+    }) => {
+      const mode = registry.getTool(slug)?.modes[0];
+      expect(mode?.runsOn, `${slug} runs in the browser`).toBe('browser');
+      expect(mode?.api, `${slug} has no API`).toBe(false);
+      await site.gotoTool(slug);
+      const before = new URL(page.url()).search;
+      const output = await driverFor({ slug })?.({
+        page,
+        mode: mode as NonNullable<typeof mode>,
+        example: {},
+      });
+      expect(output, `driver for ${slug}`).toBeDefined();
+      await expect.poll(async () => (await outputText((output ?? page.locator('body')).first())).trim()).not.toBe('');
+      if (slug === 'device-info') {
+        // The real browser answers for itself: the user agent row is the one the page reads from `navigator`.
+        const agent = await page.evaluate(() => navigator.userAgent);
+        expect(await outputText((output ?? page.locator('body')).first())).toContain(agent);
+      }
+
+      expect(new URL(page.url()).search).toBe(before);
+      expect(new URL(page.url()).hash).toBe('');
+      expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+      const origin = new URL(page.url()).origin;
+      expect(requests().filter((request) => request.origin !== origin || request.method !== 'GET')).toEqual([]);
+    });
+  }
+});
+
 test.describe('MAC vendor table', () => {
   test('a lookup loads the table from this origin and nothing else', async ({ page, site, requests }) => {
     const mode = registry.getTool('mac')?.modes.find((entry) => entry.id === 'lookup');

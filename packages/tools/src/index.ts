@@ -10,6 +10,7 @@ import { colorTool } from './tools/color/tool.ts';
 import { containersTool } from './tools/containers/tool.ts';
 import { cronTool } from './tools/cron/tool.ts';
 import { dateTimeTool } from './tools/date-time/tool.ts';
+import { deviceInfoTool } from './tools/device-info/tool.ts';
 import { diffTool } from './tools/diff/tool.ts';
 import { dnsLookupTool } from './tools/dns-lookup/tool.ts';
 import { emailNormalizeTool } from './tools/email-normalize/tool.ts';
@@ -25,6 +26,7 @@ import { idTool } from './tools/id/tool.ts';
 import { ipTool } from './tools/ip/tool.ts';
 import { jwtTool } from './tools/jwt/tool.ts';
 import { keyPairTool } from './tools/key-pair/tool.ts';
+import { keycodeTool } from './tools/keycode/tool.ts';
 import { linesTool } from './tools/lines/tool.ts';
 import { loremTool } from './tools/lorem/tool.ts';
 import { macTool } from './tools/mac/tool.ts';
@@ -69,6 +71,7 @@ const tools: ToolDef[] = [
   containersTool,
   cronTool,
   dateTimeTool,
+  deviceInfoTool,
   diffTool,
   dnsLookupTool,
   emailNormalizeTool,
@@ -84,6 +87,7 @@ const tools: ToolDef[] = [
   ipTool,
   jwtTool,
   keyPairTool,
+  keycodeTool,
   linesTool,
   loremTool,
   macTool,

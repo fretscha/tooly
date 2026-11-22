@@ -132,6 +132,19 @@ export const drivers: Record<string, Driver> = {
     return timer;
   },
 
+  keycode: async ({ page }) => {
+    const table = page.getByRole('table', { name: 'Last key', exact: true });
+    // The listener is added when the page hydrates, so a key pressed too early is lost: press until the page answers.
+    await expect(async () => {
+      await page.keyboard.press('a');
+      await expect(table).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await expect(table.getByRole('row', { name: /^Key a$/ })).toBeVisible();
+    return table;
+  },
+
+  'device-info': ({ page }) => Promise.resolve(page.getByRole('row', { name: /^User agent / })),
+
   'dns-lookup': async ({ page, example }) => {
     await page.getByLabel('Host name', { exact: true }).fill(text(example['name']));
     const wanted = Array.isArray(example['types']) ? example['types'].map(String) : [];
