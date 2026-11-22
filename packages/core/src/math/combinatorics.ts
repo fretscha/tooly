@@ -1,5 +1,5 @@
 import type { MathJsInstance } from 'mathjs';
-import { refuse } from './bounds.ts';
+import { guard, refuse } from './bounds.ts';
 
 // Allowed mathjs functions whose time grows with an argument's value rather than with the input's length, as read in
 // the mathjs 15.2.0 source. Each bound below answers at once what mathjs would answer mathematically, or refuses
@@ -13,7 +13,7 @@ import { refuse } from './bounds.ts';
 // - `isPrime` tries divisors up to the square root, about 16 million steps near 2^53 (covered by the 5 s limit), but
 //   for Infinity it never ends.
 // - `zeta` of a complex number sums a series whose length grows with the imaginary part, in time proportional to its
-//   square: zeta(1e4i) takes 13 s.
+//   square: zeta(1e4i) takes 13 s, and with a NaN part it never ends.
 // - `factorial`, `gamma` and the one-argument `permutations` return Infinity above 171 before any loop, and
 //   `multinomial` is not allowed (it takes a list), so they need no bound.
 
@@ -41,42 +41,58 @@ function checkProduct(from: number, to: number): void {
   if (to - from >= 1 && from + to > PRODUCT_SUM_LIMIT) refuse('too-large');
 }
 
+// Each bound's own checks run in `guard` like the other wrappers' (an error of ours is then reported as a bug of the
+// evaluator), and mathjs's implementation runs outside it: its errors are faults of the expression.
 const combinations: Bound = (implementation) => (n, k) => {
-  if (isCount(n) && isCount(k) && k <= n) {
-    if (Math.min(k, n - k) >= OVERFLOW_FACTORS) return Infinity;
-    if (n > Number.MAX_SAFE_INTEGER) refuse('too-large');
-  }
-  return implementation(n, k);
+  const answer = guard(() => {
+    if (isCount(n) && isCount(k) && k <= n) {
+      if (Math.min(k, n - k) >= OVERFLOW_FACTORS) return Infinity;
+      if (n > Number.MAX_SAFE_INTEGER) refuse('too-large');
+    }
+    return undefined;
+  });
+  return answer ?? implementation(n, k);
 };
 
 // C(n + k - 1, k); mathjs multiplies min(k, n - 1) factors that end at n + k - 1.
 const combinationsWithRep: Bound = (implementation) => (n, k) => {
-  if (isCount(n) && isCount(k) && n >= 1) {
-    const factors = Math.min(k, n - 1);
-    if (factors >= OVERFLOW_FACTORS) return Infinity;
-    const top = n + k - 1;
-    if (top > Number.MAX_SAFE_INTEGER) refuse('too-large');
-    checkProduct(top - factors + 1, top);
-  }
-  return implementation(n, k);
+  const answer = guard(() => {
+    if (isCount(n) && isCount(k) && n >= 1) {
+      const factors = Math.min(k, n - 1);
+      if (factors >= OVERFLOW_FACTORS) return Infinity;
+      const top = n + k - 1;
+      if (top > Number.MAX_SAFE_INTEGER) refuse('too-large');
+      checkProduct(top - factors + 1, top);
+    }
+    return undefined;
+  });
+  return answer ?? implementation(n, k);
 };
 
 // n (n - 1) ... (n - k + 1)
 const permutations: Bound = (implementation) => (n, k) => {
-  if (isCount(n) && isCount(k) && k <= n) {
-    if (k >= OVERFLOW_FACTORIAL) return Infinity;
-    if (n > Number.MAX_SAFE_INTEGER) refuse('too-large');
-    checkProduct(n - k + 1, n);
-  }
-  return implementation(n, k);
+  const answer = guard(() => {
+    if (isCount(n) && isCount(k) && k <= n) {
+      if (k >= OVERFLOW_FACTORIAL) return Infinity;
+      if (n > Number.MAX_SAFE_INTEGER) refuse('too-large');
+      checkProduct(n - k + 1, n);
+    }
+    return undefined;
+  });
+  return answer ?? implementation(n, k);
 };
 
 // No number is prime that is not finite; mathjs answers -Infinity already.
-const isPrime: Bound = (implementation) => (x) => (x === Infinity ? false : implementation(x));
+const isPrime: Bound = (implementation) => (x) => (guard(() => x === Infinity) ? false : implementation(x));
 
+// A NaN part has no size to compare and mathjs's loop then never ends, whichever part it is. It is answered with the
+// same NaN as a large imaginary part.
 const zeta: Bound = (implementation, math) => (s) => {
-  const { im } = s as { im: number };
-  return Math.abs(im) >= ZETA_NAN_IMAGINARY ? math.complex(NaN, NaN) : implementation(s);
+  const huge = guard(() => {
+    const { re, im } = s as { re: number; im: number };
+    return Number.isNaN(re) || !(Math.abs(im) < ZETA_NAN_IMAGINARY);
+  });
+  return huge ? math.complex(NaN, NaN) : implementation(s);
 };
 
 /** The bounds by function name and typed-function signature, as mathjs 15.2.0 spells the signatures. */

@@ -1,3 +1,5 @@
+import { once } from 'node:events';
+import { Worker } from 'node:worker_threads';
 import { all, create } from 'mathjs';
 import { describe, expect, test } from 'vitest';
 import { ALLOWED_FUNCTIONS, assertScalarResult, evaluateMath } from './math.ts';
@@ -521,6 +523,36 @@ describe('combinatorics and other functions that loop as long as an argument say
     expect(await evaluateMath(expression)).toBe(result);
   });
 
+  // mathjs's series length is round(19.5 + 0.9 |Im|), which is NaN for a NaN part: its loop then never ends. A
+  // synchronous loop cannot be interrupted by a test timeout, so the evaluation runs in a worker that is stopped
+  // when it overruns, and the hang then fails the test instead of blocking the run.
+  test.each(['zeta(2)', 'zeta(complex(NaN, 5))', 'zeta(complex(5, NaN))', 'zeta(complex(NaN, NaN))'])(
+    '%s ends',
+    async (expression) => {
+      const worker = new Worker(
+        `import { evaluateMath } from ${JSON.stringify(new URL('./math.ts', import.meta.url).href)};
+         import { parentPort, workerData } from 'node:worker_threads';
+         evaluateMath(workerData).then(
+           (text) => parentPort.postMessage({ text }),
+           (error) => parentPort.postMessage({ code: error.code }),
+         );`,
+        { eval: true, workerData: expression, type: 'module' } as ConstructorParameters<typeof Worker>[1],
+      );
+      const stopped = setTimeout(() => void worker.terminate(), 5_000);
+      try {
+        const outcome = await Promise.race([
+          (once(worker, 'message') as Promise<[{ text?: string; code?: string }]>).then(([message]) => message),
+          once(worker, 'exit').then(() => Promise.reject(new Error(`${expression} did not end within 5 s`))),
+        ]);
+        expect(outcome.text !== undefined || outcome.code === 'invalid-expression').toBe(true);
+      } finally {
+        clearTimeout(stopped);
+        await worker.terminate();
+      }
+    },
+    10_000,
+  );
+
   test.each([
     // Above 2^53 adding one to an integer gives the same integer, so mathjs's loop never ends.
     'combinations(9007199254740992, 2)',
@@ -536,6 +568,12 @@ describe('combinatorics and other functions that loop as long as an argument say
     'combinationsWithRep(1, 1e17)',
   ])('%s is too large for the algorithm and refused', async (expression) => {
     await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('too-large'));
+  });
+
+  test('the too-large message also fits a refused argument', async () => {
+    await expect(evaluateMath('permutations(5e9, 2)')).rejects.toThrow(
+      expect.objectContaining({ code: 'too-large', message: expect.stringContaining('arguments') as string }),
+    );
   });
 });
 

@@ -320,16 +320,18 @@ host they report `webcrypto-unavailable`.
   - **Unit spellings:** `min` and `sec` are function names, so write minutes as `minute` and seconds as `s` or
     `second`.
   - **Results:** shown with fourteen significant digits, in plain digits while the rounded value is below 10^15
-    (`1e15` is shown as `1e+15`, and so is `999999999999999`, which rounds to it). Refused with `too-large`: a unit of more than 32 factors (`cm * cm` keeps two factors, so repeated
-    products grow), units with more than 100,000 factors in total made by one evaluation, a result of more than 10,000
+    (`1e15` is shown as `1e+15`, and so is `999999999999999`, which rounds to it). Refused with `too-large`: a unit of
+    more than 32 factors (`cm * cm` keeps two factors, so repeated products grow), units with more than 100,000 factors in total made by one evaluation, a result of more than 10,000
     characters, and an evaluation that makes more than 10 million function calls.
   - **Combinatorics:** `combinations`, `combinationsWithRep` and `permutations` give `Infinity` at once for a result
     of at least 1,024 factors that are each at least 2 (or of 171 or more distinct factors for `permutations`), where
     mathjs would loop once per factor, for hours, and could end with `NaN`. Arguments that mathjs's algorithm cannot
     count, a number above 2^53 or a product whose ends add up to more than 2^31, are refused with `too-large`. A
-    result that overflows on the way to a value that would fit (`combinations(1000, 500)`) is `NaN`, as in mathjs.
-    `isPrime(Infinity)` is `false`, and `zeta` of a complex number whose imaginary part is at least 80 is
-    `NaN + NaNi` at once, which is what mathjs's series gives there after a time that grows with that part.
+    result that overflows on the way to a value that would fit (`combinations(1000, 500)` or `combinations(1e6, 1023)`)
+    is `NaN`, as in mathjs: any calculation whose intermediate result overflows can end as `NaN`, whichever function it
+    is. `isPrime(Infinity)` is `false`, and `zeta` of a complex number whose imaginary part is at least 80, or that has
+    a `NaN` part, is `NaN + NaNi` at once, which is what mathjs's series gives for a large part after a time that grows
+    with that part.
   - **Nesting:** refused with `too-deep`, at the same point in the browser, through the API and in the CLI:
     - more than 24 brackets open at once;
     - an expression of more than 250 levels, for example a sum of 251 terms written with `+` (`sum(1, 2, …)` takes a
@@ -341,8 +343,9 @@ host they report `webcrypto-unavailable`.
       `f(n) = n > 0 ? f(n - 1) : 0` can go 113 calls deep and a recursive factorial 97; a recursion without an end
       is refused at once.
   - **Other errors:** every other error, including undefined names and input without a statement (only spaces,
-    `;` or a `#` comment), is `invalid-expression`, with a fixed message that does not quote the expression. So is a stack overflow that happens in spite of the nesting limits, in an
-    engine with a much smaller stack than the ones measured (Chrome's worker and Node).
+    `;` or a `#` comment), is `invalid-expression`, with a fixed message that does not quote the expression. So is a
+    stack overflow that happens in spite of the nesting limits, in an engine with a much smaller stack than the ones
+    measured (Chrome's worker and Node).
   - **Time:** an expression that runs long, such as a recursion of slow primality tests, is stopped after 5 seconds in
     the browser and through the API. The CLI has no time limit: such an expression runs until it ends or is
     interrupted (Ctrl-C).

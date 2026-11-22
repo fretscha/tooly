@@ -17,7 +17,7 @@ const MESSAGES: Record<'invalid-expression' | RefusalCode, string> = {
   'invalid-expression': 'The expression is not valid or cannot be evaluated.',
   'function-disabled': 'The expression uses a function, a name or a syntax that is not available here.',
   'too-large':
-    'The calculation is too large: units of at most 32 factors, at most 10,000 characters of result, and a fixed number of steps and of unit factors in total.',
+    'The calculation is too large: units of at most 32 factors, at most 10,000 characters of result, a fixed number of steps and of unit factors in total, and arguments that a function can still count.',
   'too-deep': 'The expression is nested too deeply, or its functions call each other too deeply.',
 };
 
