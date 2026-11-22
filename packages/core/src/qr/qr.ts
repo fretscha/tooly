@@ -18,6 +18,8 @@ export interface WifiInput {
 // but the core is published as a package and can be called without it.
 const COLOUR = /^#[0-9a-fA-F]{6}$/;
 const MAX_SSID_BYTES = 32;
+// A WPA or WPA2 passphrase is 8 to 63 characters (IEEE 802.11i); phones refuse a shorter one when they scan the code.
+const MIN_WPA_PASSWORD = 8;
 // A quiet zone of four modules is what the QR specification asks for; scanners fail without it.
 const BORDER = 4;
 const LIBRARY_TOO_LONG = 'Data too long';
@@ -75,6 +77,11 @@ export function wifiPayload(input: WifiInput): string {
   const open = input.encryption === 'nopass';
   if (!open && input.password === '') {
     throw new ToolError('missing-password', 'A WPA or WEP network needs a password.', { field: 'password' });
+  }
+  if (input.encryption === 'WPA' && Array.from(input.password).length < MIN_WPA_PASSWORD) {
+    throw new ToolError('password-too-short', 'A WPA or WPA2 password has at least 8 characters.', {
+      field: 'password',
+    });
   }
   return (
     `WIFI:T:${input.encryption};S:${writeField(input.ssid)};` +

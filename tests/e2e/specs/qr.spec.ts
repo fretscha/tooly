@@ -39,9 +39,9 @@ test.describe('QR code generator', () => {
   test('puts the escaped Wi-Fi string next to the code', async ({ page, site }) => {
     await site.gotoTool('qr', { mode: 'wifi' });
     await page.getByLabel('Network name (SSID)', { exact: true }).fill('My;Net');
-    await page.getByLabel('Password', { exact: true }).fill('p:ss');
+    await page.getByLabel('Password', { exact: true }).fill('p:ss1234');
     await page.getByRole('button', { name: /^(Run|Generate|Submit)/ }).click();
     await expect(page.getByRole('img', { name: 'QR code (SVG)', exact: true })).toBeVisible();
-    await expect(page.getByText('WIFI:T:WPA;S:My\\;Net;P:p\\:ss;;', { exact: false }).first()).toBeVisible();
+    await expect(page.getByText('WIFI:T:WPA;S:My\\;Net;P:p\\:ss1234;;', { exact: false }).first()).toBeVisible();
   });
 });

@@ -144,6 +144,32 @@ describe('wifiPayload', () => {
     );
   });
 
+  it('refuses a WPA password under 8 characters, naming the minimum, and leaves WEP and open networks alone', () => {
+    // Seven emoji are 14 UTF-16 units but 7 characters: the passphrase is counted in characters.
+    for (const password of ['x', 'SECRET7', 'ä'.repeat(7), '😀'.repeat(7)]) {
+      expect(() => wifiPayload({ ssid: 'Home', password, encryption: 'WPA', hidden: false }), password).toThrow(
+        expect.objectContaining({
+          code: 'password-too-short',
+          field: 'password',
+          message: expect.stringMatching(/WPA.*8 characters/) as unknown,
+        }),
+      );
+    }
+    expect(() => wifiPayload({ ssid: 'Home', password: 'SECRET7', encryption: 'WPA', hidden: false })).toThrow(
+      expect.objectContaining({ message: expect.not.stringContaining('SECRET7') as unknown }),
+    );
+    expect(wifiPayload({ ssid: 'Home', password: 'secret1!', encryption: 'WPA', hidden: false })).toBe(
+      'WIFI:T:WPA;S:Home;P:secret1!;;',
+    );
+    expect(wifiPayload({ ssid: 'Home', password: 'ä'.repeat(8), encryption: 'WPA', hidden: false })).toContain('P:ää');
+    expect(wifiPayload({ ssid: 'Home', password: 'x', encryption: 'WEP', hidden: false })).toBe(
+      'WIFI:T:WEP;S:Home;P:x;;',
+    );
+    expect(wifiPayload({ ssid: 'Home', password: 'x', encryption: 'nopass', hidden: false })).toBe(
+      'WIFI:T:nopass;S:Home;;',
+    );
+  });
+
   it('refuses an SSID of more than 32 UTF-8 bytes, counting bytes and not characters', () => {
     expect(() => wifiPayload({ ssid: 'ä'.repeat(17), password: 'x', encryption: 'WPA', hidden: false })).toThrow(
       expect.objectContaining({
@@ -152,7 +178,9 @@ describe('wifiPayload', () => {
         message: expect.not.stringContaining('ä') as unknown,
       }),
     );
-    expect(wifiPayload({ ssid: 'ä'.repeat(16), password: 'x', encryption: 'WPA', hidden: false })).toContain('S:ää');
+    expect(wifiPayload({ ssid: 'ä'.repeat(16), password: 'secret12', encryption: 'WPA', hidden: false })).toContain(
+      'S:ää',
+    );
   });
 });
 
@@ -219,24 +247,25 @@ function parseWifi(payload: string): Record<string, string> {
 }
 
 describe('wifiPayload read back as a phone reads it', () => {
-  const text = (maxLength: number) =>
+  // Lengths count characters (code points): each unit below is one, the emoji included.
+  const text = (maxLength: number, minLength = 1) =>
     fc.oneof(
       fc.string({
         unit: fc.constantFrom('a', 'Z', '0', '9', 'f', 'F', ' ', '\\', ';', ',', ':', '"', 'ä', '😀'),
-        minLength: 1,
+        minLength,
         maxLength,
       }),
-      fc.stringMatching(/^[0-9a-fA-F]{1,8}$/),
+      fc.stringMatching(new RegExp(`^[0-9a-fA-F]{${String(minLength)},${String(maxLength)}}$`)),
     );
 
   it('gives back the typed SSID and password for any value, including hex, quotes, separators and spaces', () => {
     fc.assert(
       fc.property(
         text(8),
-        text(8),
-        fc.constantFrom('WPA', 'WEP'),
+        // A WPA password has at least 8 characters; WEP takes any length.
+        fc.oneof(fc.tuple(text(16, 8), fc.constant('WPA' as const)), fc.tuple(text(8), fc.constant('WEP' as const))),
         fc.boolean(),
-        (ssid, password, encryption, hidden) => {
+        (ssid, [password, encryption], hidden) => {
           const parsed = parseWifi(wifiPayload({ ssid, password, encryption, hidden }));
           expect(parsed['S']).toBe(ssid);
           expect(parsed['P']).toBe(password);

@@ -434,10 +434,11 @@ host they report `webcrypto-unavailable`.
   chosen): a text that does not fit is refused with `too-long`, and the largest, 2,953 plain letters at level L, gives
   an SVG of about 310 kB. The colours are `#rrggbb` only (`invalid-color` otherwise). The text is neither in the URL
   nor stored. The Wi-Fi mode takes a network name of 1 to 32 characters and at most 32 bytes in UTF-8
-  (`ssid-too-long`), a password of up to 63 characters (needed unless the network is `nopass`: `missing-password`),
-  and WPA, WEP or `nopass`; it can mark the network hidden. The payload escapes `\`, `;`, `,`, `:` and `"` with a
-  backslash, and a name or password made only of hex digits is put in quotes, because phones read bare hex as bytes.
-  The Wi-Fi mode is a secret mode: it stores nothing and puts nothing in the URL.
+  (`ssid-too-long`), a password of up to 63 characters (needed unless the network is `nopass`: `missing-password`;
+  for WPA at least 8 characters, as WPA and WPA2 require: `password-too-short`), and WPA, WEP or `nopass`; it can
+  mark the network hidden. The payload escapes `\`, `;`, `,`, `:` and `"` with a backslash, and a name or password
+  made only of hex digits is put in quotes, because phones read bare hex as bytes. The Wi-Fi mode is a secret mode: it
+  stores nothing and puts nothing in the URL.
 - **Key codes:** runs on the page only and has no HTTP API route or CLI command (`tooly keycode watch` refuses with
   `browser-only`). It shows the `key`, `code`, location, modifiers and repeat flag of the last key pressed, and the
   deprecated `keyCode` labelled as legacy; an input method composition key shows as it comes (`Process`, 229). Keys
