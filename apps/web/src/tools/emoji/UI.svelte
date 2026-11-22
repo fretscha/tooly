@@ -92,7 +92,7 @@
     {#key copies}<span>{message}</span>{/key}
   </p>
   {#if failed}
-    <p class="text-error">{m.tool_emoji_load_failed({}, { locale })}</p>
+    <p class="text-error" role="alert">{m.tool_emoji_load_failed({}, { locale })}</p>
   {:else if all === undefined}
     <p class="text-base-content/70" role="status">{m.tool_emoji_loading({}, { locale })}</p>
   {:else if groups.length === 0}

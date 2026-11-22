@@ -58,14 +58,14 @@ describe('Emoji picker UI', () => {
     expect(screen.queryByText('Loading the emoji…')).toBeNull();
   });
 
-  it('says so when the data cannot be loaded', async () => {
+  it('says so when the data cannot be loaded, as an alert a screen reader announces', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       render(UI, {
         props: { ...uiProps('emoji'), load: () => Promise.reject(new Error('boom')) },
         context: toolContextEntries(),
       });
-      expect(await screen.findByText('The emoji could not be loaded.')).toBeTruthy();
+      expect((await screen.findByRole('alert')).textContent).toBe('The emoji could not be loaded.');
       expect(screen.queryByText('boom')).toBeNull();
     } finally {
       warn.mockRestore();
