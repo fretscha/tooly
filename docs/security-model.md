@@ -175,6 +175,12 @@ so the web UI never writes them to the page URL or to browser storage; the phone
 A comment in each schema states the rule, and an e2e test (`tests/e2e/specs/secrets.spec.ts`) types such values into
 each page and checks the URL and browser storage after the settings are written.
 
+The web and DevOps tools of the same kind follow the rule. `basic-auth` and `qr/wifi` are secret modes (the header and
+the Wi-Fi password are credentials). The URL parser, the safelink decoder, the text of the QR code, the Markdown and the
+`docker run` command can hold credentials, tokens or private notes, so their text fields are in neither `urlFields` nor
+`persistFields`; the QR text mode remembers only its error correction level and colours. The same e2e test checks them,
+and the Basic-auth test also looks for the Base64 token the tool displays.
+
 ## Markdown to HTML
 
 The `markdown` tool turns Markdown into HTML source that the page shows as text; nothing renders it. micromark is

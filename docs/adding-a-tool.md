@@ -195,8 +195,9 @@ Say why in a comment next to the flag. "It is not useful over HTTP" is not enoug
 
 ### A tool that only works in the browser
 
-A few tools have nothing to compute that an HTTP call could return: the stopwatch reads the page's own clock, and the
-planned keyboard-event, camera and device-information tools read the user's hardware. Build them like this
+A few tools have nothing to compute that an HTTP call could return: the stopwatch reads the page's own clock, the
+key code, camera and screen-info tools read the user's keyboard, camera and device, and the emoji picker, the benchmark
+builder and the rich-text editor are pages with no server-side result. Build them like this
 (`apps/web/src/tools/stopwatch/` is the model):
 
 - One mode with `runsOn: 'browser'`, `api: false`, empty `input` and `output` schemas, `example: {}` and a `run` that
@@ -216,6 +217,12 @@ planned keyboard-event, camera and device-information tools read the user's hard
   `(web app only)` in `tooly list`, in `tooly <tool> --help`, in the message for a missing mode and in the help of the
   mode itself; `tooly list --json` keeps listing it with `"api": false`.
 - Nothing is stored and nothing goes to the URL: declare no `urlFields` or `persistFields`.
+- A library that has to run on the main thread (the editor's Tiptap and ProseMirror) belongs to the UI chunk of that one
+  page: `uiOnlyLibraryProblems` in `apps/web/scripts/bundleChecks.ts` fails the build when another chunk or page loads
+  it. Any other library runs in the worker and gets a `LIBRARIES` marker in `apps/web/scripts/check-build.ts`.
+- A page that opens the camera is tested only with a browser that has fake media devices: start it with
+  `--use-fake-device-for-media-stream` and `--use-fake-ui-for-media-stream` (`FAKE_CAMERA_ARGS` in
+  `tests/e2e/support/env.ts`), never with the machine's own camera.
 - The e2e driver in `tests/e2e/drivers.ts` operates the controls and returns the element that shows the result.
 
 ### `secret` modes

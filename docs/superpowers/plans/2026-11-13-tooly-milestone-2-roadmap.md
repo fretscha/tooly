@@ -16,7 +16,7 @@ own plan file, written when the batch before it is merged.
 | 2B | `2026-11-14-tooly-milestone-2b-crypto.md` | Crypto | done |
 | 2C | `2026-11-16-tooly-milestone-2c-network-text.md` | Network, Text, two items parked in 2B | done |
 | 2D | `2026-11-18-tooly-milestone-2d-time-numbers-validate.md` | Time, Numbers, Validate, clean-up parked in 2C (the PDF signature checker gets its own plan, 2F) | done |
-| 2E | (to write) | Web, DevOps, parity close-out | — |
+| 2E | `2026-11-20-tooly-milestone-2e-web-devops.md` | Web, DevOps, third-party notices for the web build | done |
 | 2F | (to write) | PDF signature checker (own plan: pkijs and an own /ByteRange reader) | — |
 
 ## Rules for the whole milestone
@@ -26,8 +26,8 @@ own plan file, written when the batch before it is merged.
 - **Clean room.** Behaviour comes from the tool's name, public standards and the public site's visible behaviour.
   Nobody opens it-tools source, tests or translations. Cheat-sheet content (regex, git) is written from scratch.
 - **Old slugs:** `packages/tools/src/legacySlugs.ts` (created in 2A) is the single list. A test fails when a listed slug
-  neither resolves nor is marked pending. After 2D, 22 slugs are pending: the 21 of 2E and `pdf-signature-checker`
-  (2F). The pending list must be empty at the end of 2F.
+  neither resolves nor is marked pending. After 2E, 1 slug is pending: `pdf-signature-checker` (2F). The pending list
+  must be empty at the end of 2F.
 - **UI:** a tool uses the generic form UI (2A, Task 6) unless its plan task says it needs a custom one.
 - **Dependencies:** each batch plan names its libraries. Every one is checked at the time it is added: licence on the
   allowlist, maintained, exact pin, no network use in the browser. Candidates below are proposals, not approvals.
@@ -93,33 +93,37 @@ Rabbit ciphers are dropped as insecure.
 | `phone` | parse | phone-parser-and-formatter | libphonenumber-js (MIT) |
 | `email-normalize` | normalize | email-normalizer | email-normalizer (MIT) |
 
-### 2E: Web, DevOps, close-out
+### 2E: Web, DevOps (done)
 
-| Tool | Modes | Old slugs | Library candidates |
+What was built. Twenty tools: fourteen with API modes, six browser-only (`api: false`, marked with an asterisk).
+
+| Tool | Modes | Old slugs | Libraries |
 |---|---|---|---|
 | `url` | parse | url-parser | WHATWG `URL`, no package |
 | `user-agent` | parse | user-agent-parser | bowser (MIT); not ua-parser-js 2 (AGPL) |
 | `meta-tags` | generate | og-meta-generator | — |
 | `http-status` | list | http-status-codes | — |
-| `mime` | by-extension, by-type | mime-types | mime-db (MIT) |
-| `keycode` | watch (`api: false`) | keycode-info | — |
-| `device-info` | show (`api: false`) | device-information | — |
+| `mime` | by-extension, by-type, list | mime-types | mime-db (MIT) |
+| `keycode` | watch* | keycode-info | — |
+| `device-info` | show* (shown as "Screen and system info") | device-information | — |
 | `safelink` | decode | safelink-decoder | — |
 | `basic-auth` | generate | basic-auth-generator | — |
-| `markdown` | to-html | markdown-to-html | markdown-it (MIT); preview sanitised |
-| `rich-text` | edit (`api: false`) | html-wysiwyg-editor | Tiptap (MIT), if it runs under the CSP |
-| `qr` | text, wifi | qrcode-generator, wifi-qrcode-generator | uqr (MIT) |
-| `color` | convert | color-converter | culori (MIT) |
+| `markdown` | to-html (`heavy`, 20,000 characters, two input bounds; no preview) | markdown-to-html | micromark and micromark-extension-gfm (MIT), not markdown-it |
+| `rich-text` | edit* (plain-text paste only; 25,000 characters, 800 blocks, 10 levels) | html-wysiwyg-editor | Tiptap 3.35.0 (MIT) on the main thread of its page |
+| `qr` | text, wifi | qrcode-generator, wifi-qrcode-generator | uqr (MIT), SVG only |
+| `color` | convert | color-converter | culori (MIT) through `culori/fn` |
 | `svg-placeholder` | generate | svg-placeholder-generator | — |
-| `emoji` | search | emoji-picker | unicode-emoji-json (MIT) |
-| `camera` | record (`api: false`) | camera-recorder | — |
-| `containers` | run-to-compose | docker-run-to-docker-compose-converter | composerize (MIT) |
+| `emoji` | search* | emoji-picker | unicode-emoji-json (MIT) |
+| `camera` | record* ("Stop camera" keeps the photo and clip) | camera-recorder | — (CSP gained `media-src 'self' blob:`) |
+| `containers` | run-to-compose | docker-run-to-docker-compose-converter | own code (shell-word splitter and option table), not composerize |
 | `chmod` | calculate | chmod-calculator | — |
 | `git-cheat-sheet` | list | git-memo | — |
-| `benchmark` | build (`api: false`) | benchmark-builder | — |
+| `benchmark` | build* | benchmark-builder | — |
 
-2E and 2F end with the parity close-out (2F brings the last slug, `pdf-signature-checker`): the pending list is empty,
-the e2e alias spec covers every old slug in both locales, and the README lists the mapping from old to new.
+2E also gave the web build a `THIRD_PARTY_LICENSES.txt` of its own. Left for 2F: the PDF signature checker.
+
+2F ends with the parity close-out (it brings the last slug, `pdf-signature-checker`): the pending list is empty, the e2e
+alias spec covers every old slug in both locales, and the README lists the mapping from old to new.
 
 ## Carried from Milestone 1 (all in 2A)
 

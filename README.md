@@ -24,44 +24,64 @@ pnpm build
 | ---------------------------- | ------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------- |
 | ASCII art text               | `ascii-art`         | draw (20 FIGlet fonts, printable ASCII)                                                          | browser                               |
 | Base converter               | `base`              | convert (integers in base 2 to 64)                                                               | browser                               |
+| Basic-auth header            | `basic-auth`        | generate (the Authorization header from a user name and a password)                              | browser                               |
+| Benchmark builder            | `benchmark`         | build (named suites of values to a table of means and variances)                                 | browser only, no API                  |
 | BIP39 mnemonics              | `bip39`             | generate, from-entropy, to-entropy (ten word lists, 12 to 24 words)                              | browser                               |
+| Camera recorder              | `camera`            | record (photo and clip from a camera; optional sound)                                            | browser only, no API                  |
+| Chmod calculator             | `chmod`             | calculate (octal, symbolic and a chmod command from the nine permission bits)                    | browser                               |
 | Codec                        | `codec`             | encode, decode (Base64, Base64URL, URL, HTML entities, binary, Unicode escapes, NATO alphabet)   | browser                               |
+| Colour converter             | `color`             | convert (CSS colour to hex, RGB, HSL, HWB, Lab, LCH, Oklab and Oklch)                            | browser                               |
 | Cron expression explainer    | `cron`              | explain (English description of a cron expression)                                               | browser                               |
 | Date and time converter      | `date-time`         | convert (Unix units, ISO 8601, RFC 7231, MongoDB ObjectId, Excel serial; UTC only)               | browser                               |
 | Diff                         | `diff`              | text, json                                                                                       | browser                               |
 | DNS lookup                   | `dns-lookup`        | lookup                                                                                           | server, only with `SERVER_TOOLS=true` |
+| Docker run to Compose        | `containers`        | run-to-compose (a `docker run` command to a Compose file)                                        | browser                               |
 | Email normaliser             | `email-normalize`   | normalize (Gmail, Googlemail, Live, Outlook and Hotmail rules; one address per line)             | browser                               |
+| Emoji picker                 | `emoji`             | search (1,914 emoji by name, copy on click)                                                      | browser only, no API                  |
 | Encrypt and decrypt (AES)    | `encrypt`           | encrypt, decrypt (AES-256-GCM with a passphrase; decrypt also reads OpenSSL `Salted__`)          | browser                               |
 | ETA calculator               | `eta`               | calculate                                                                                        | browser                               |
 | File to Base64               | `file-base64`       | encode, decode                                                                                   | browser                               |
 | Format Studio                | `format`            | convert (JSON, YAML, TOML, XML; CSV as output), validate                                         | browser                               |
+| Git cheat sheet              | `git-cheat-sheet`   | list (everyday commands in ten sections)                                                         | browser                               |
 | Hash and HMAC                | `hash`              | digest, hmac (MD5, SHA-1, SHA-2, SHA-3, RIPEMD-160)                                              | browser                               |
+| HTTP status codes            | `http-status`       | list (the 62 assigned codes, searchable)                                                         | browser                               |
 | IBAN validator               | `iban`              | validate (country, bank, branch and account number)                                              | browser                               |
 | ID generator                 | `id`                | generate (UUID v1/v4/v5/v6/v7, ULID, nanoid), inspect                                            | browser                               |
 | IP addresses                 | `ip`                | subnet, range, convert (IPv4), ula (IPv6 unique local prefix)                                    | browser                               |
 | JWT                          | `jwt`               | decode, verify, sign                                                                             | browser                               |
+| Key codes                    | `keycode`           | watch (key, code, location and modifiers of the last key pressed)                                | browser only, no API                  |
 | List converter               | `lines`             | convert (one item per line to a separated list: trim, de-duplicate, sort, prefixes and suffixes) | browser                               |
 | Lorem ipsum generator        | `lorem`             | generate                                                                                         | browser                               |
 | MAC addresses                | `mac`               | generate, lookup (vendor from the IEEE registries)                                               | browser                               |
+| Markdown to HTML             | `markdown`          | to-html (CommonMark and GitHub Flavored Markdown to HTML source)                                 | browser                               |
 | Math evaluator               | `math`              | evaluate (scalar expressions: numbers, units, complex numbers; allowlisted functions)            | browser                               |
+| Meta tags                    | `meta-tags`         | generate (Open Graph and Twitter tags)                                                           | browser                               |
+| MIME types                   | `mime`              | by-extension, by-type, list (from mime-db)                                                       | browser                               |
 | One-time passwords           | `otp`               | generate, verify, new-secret (TOTP, RFC 6238)                                                    | browser                               |
+| Outlook safelink decoder     | `safelink`          | decode                                                                                           | browser                               |
 | Password hashing (bcrypt)    | `password-hash`     | hash, verify                                                                                     | browser                               |
 | Password strength            | `password-strength` | analyse                                                                                          | browser                               |
 | Phone number parser          | `phone`             | parse (validity, country, type, international, national, E.164 and RFC 3966 forms)               | browser                               |
+| QR code generator            | `qr`                | text, wifi (SVG, four error correction levels, colours)                                          | browser                               |
 | Random port                  | `random-port`       | generate                                                                                         | browser                               |
 | Regex tester and cheat sheet | `regex`             | test, cheat-sheet (JavaScript flavour)                                                           | browser                               |
+| Rich-text editor             | `rich-text`         | edit (formatted text with its HTML source)                                                       | browser only, no API                  |
 | Roman numerals               | `roman`             | to-roman, from-roman (1 to 3999)                                                                 | browser                               |
 | RSA key pair generator       | `key-pair`          | generate (RSA 2048, 3072, 4096; PEM)                                                             | browser                               |
+| Screen and system info       | `device-info`       | show (what this browser reports about screen and system)                                         | browser only, no API                  |
 | SQL formatter                | `sql-format`        | format                                                                                           | browser                               |
 | Stopwatch                    | `stopwatch`         | run (start, stop, lap, reset)                                                                    | browser only, no API                  |
+| SVG placeholder generator    | `svg-placeholder`   | generate (SVG and Base64 data URI)                                                               | browser                               |
 | Text statistics              | `text-stats`        | count                                                                                            | browser                               |
 | Text transform               | `text-transform`    | case, slug, numeronym, obfuscate                                                                 | browser                               |
 | Token generator              | `token`             | generate                                                                                         | browser                               |
 | Units                        | `units`             | temperature (eight scales), percentage                                                           | browser                               |
+| URL parser                   | `url`               | parse (parts of a URL and its query parameters)                                                  | browser                               |
+| User-agent parser            | `user-agent`        | parse (browser, engine, operating system and device type)                                        | browser                               |
 
 The URLs of the old it-tools slugs that these tools replace (`json-prettify`, `text-diff`, `sql-prettify`, ...) redirect
-to the right tool and mode. Tools that are still to come are listed in `PENDING_LEGACY_SLUGS`
-(`packages/tools/src/legacySlugs.ts`).
+to the right tool and mode. The only tool still to come is the PDF signature checker (`pdf-signature-checker`), which
+is listed in `PENDING_LEGACY_SLUGS` (`packages/tools/src/legacySlugs.ts`).
 
 ### Old URLs of the crypto tools
 
@@ -130,6 +150,37 @@ to the right tool and mode. Tools that are still to come are listed in `PENDING_
 | `/iban-validator-and-parser`  | `/iban`, validate             |
 | `/email-normalizer`           | `/email-normalize`, normalize |
 | `/phone-parser-and-formatter` | `/phone`, parse               |
+
+### Old URLs of the web tools
+
+| Old URL                      | Opens                        |
+| ---------------------------- | ---------------------------- |
+| `/url-parser`                | `/url`, parse                |
+| `/user-agent-parser`         | `/user-agent`, parse         |
+| `/og-meta-generator`         | `/meta-tags`, generate       |
+| `/http-status-codes`         | `/http-status`, list         |
+| `/mime-types`                | `/mime`, by-extension        |
+| `/keycode-info`              | `/keycode`, watch            |
+| `/device-information`        | `/device-info`, show         |
+| `/safelink-decoder`          | `/safelink`, decode          |
+| `/basic-auth-generator`      | `/basic-auth`, generate      |
+| `/markdown-to-html`          | `/markdown`, to-html         |
+| `/html-wysiwyg-editor`       | `/rich-text`, edit           |
+| `/qrcode-generator`          | `/qr`, text                  |
+| `/wifi-qrcode-generator`     | `/qr`, wifi                  |
+| `/color-converter`           | `/color`, convert            |
+| `/svg-placeholder-generator` | `/svg-placeholder`, generate |
+| `/emoji-picker`              | `/emoji`, search             |
+| `/camera-recorder`           | `/camera`, record            |
+
+### Old URLs of the DevOps tools
+
+| Old URL                                   | Opens                         |
+| ----------------------------------------- | ----------------------------- |
+| `/docker-run-to-docker-compose-converter` | `/containers`, run-to-compose |
+| `/chmod-calculator`                       | `/chmod`, calculate           |
+| `/git-memo`                               | `/git-cheat-sheet`, list      |
+| `/benchmark-builder`                      | `/benchmark`, build           |
 
 ### Browser support
 
@@ -378,6 +429,15 @@ host they report `webcrypto-unavailable`.
   refuses `currentcolor`, a system colour, `color-mix()`, relative colour syntax, `calc()` and a number too large to
   hold, all with `invalid-color`. A colour outside sRGB is clamped into it channel by channel (not gamut-mapped), and
   every output is computed from the clamped colour.
+- **QR code generator:** SVG only (a quiet zone of four modules is added), made by uqr 0.1.3. The text takes 1 to 2,953
+  characters, and whether it fits is decided by its UTF-8 bytes and the error correction level (L, M, Q or H, M unless
+  chosen): a text that does not fit is refused with `too-long`, and the largest, 2,953 plain letters at level L, gives
+  an SVG of about 310 kB. The colours are `#rrggbb` only (`invalid-color` otherwise). The text is neither in the URL
+  nor stored. The Wi-Fi mode takes a network name of 1 to 32 characters and at most 32 bytes in UTF-8
+  (`ssid-too-long`), a password of up to 63 characters (needed unless the network is `nopass`: `missing-password`),
+  and WPA, WEP or `nopass`; it can mark the network hidden. The payload escapes `\`, `;`, `,`, `:` and `"` with a
+  backslash, and a name or password made only of hex digits is put in quotes, because phones read bare hex as bytes.
+  The Wi-Fi mode is a secret mode: it stores nothing and puts nothing in the URL.
 - **Key codes:** runs on the page only and has no HTTP API route or CLI command (`tooly keycode watch` refuses with
   `browser-only`). It shows the `key`, `code`, location, modifiers and repeat flag of the last key pressed, and the
   deprecated `keyCode` labelled as legacy; an input method composition key shows as it comes (`Process`, 229). Keys
@@ -511,6 +571,7 @@ More packages (CLI, server, web app) are added as the project grows.
 - The MAC address vendor table is an extract (prefix and organisation name) of the registries of the IEEE Registration
   Authority, taken from the `oui-data` package (BSD-2-Clause, by silverwind). Its licence is part of both
   `THIRD_PARTY_LICENSES.txt` files.
+- The names of the emoji picker are Unicode's emoji data, which `unicode-emoji-json` (MIT) repackages.
 - The numbering data of the phone number parser (countries, number types, formats) comes with `libphonenumber-js`
   (MIT) and derives from Google's libphonenumber, which is under the Apache License 2.0. The Apache text, from the
   package's own `LICENSE.Apache`, is a section of both `THIRD_PARTY_LICENSES.txt` files.
