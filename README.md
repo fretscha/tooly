@@ -319,10 +319,11 @@ host they report `webcrypto-unavailable`.
     symbolic algebra.
   - **Unit spellings:** `min` and `sec` are function names, so write minutes as `minute` and seconds as `s` or
     `second`.
-  - **Results:** shown with fourteen significant digits, in plain digits while the rounded value is below 10^15
-    (`1e15` is shown as `1e+15`, and so is `999999999999999`, which rounds to it). Refused with `too-large`: a unit of
-    more than 32 factors (`cm * cm` keeps two factors, so repeated products grow), units with more than 100,000 factors in total made by one evaluation, a result of more than 10,000
-    characters, and an evaluation that makes more than 10 million function calls.
+  - **Results:** shown with fourteen significant digits, in plain digits while the rounded value is below 10^15 (`1e15`
+    is shown as `1e+15`, and so is `999999999999999`, which rounds to it). Refused with `too-large`: a unit of more than
+    32 factors (`cm * cm` keeps two factors, so repeated products grow), units with more than 100,000 factors in total
+    made by one evaluation, a result of more than 10,000 characters, and an evaluation that makes more than 10 million
+    function calls.
   - **Combinatorics:** `combinations`, `combinationsWithRep` and `permutations` give `Infinity` at once for a result
     of at least 1,024 factors that are each at least 2 (or of 171 or more distinct factors for `permutations`), where
     mathjs would loop once per factor, for hours, and could end with `NaN`. Arguments that mathjs's algorithm cannot

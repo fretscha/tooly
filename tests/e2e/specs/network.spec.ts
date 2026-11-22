@@ -67,8 +67,17 @@ test.describe('the stopwatch in the network check', () => {
     expect(timer, 'driver for stopwatch').toBeDefined();
     const held = await outputText((timer ?? page.locator('body')).first());
     expect(held.trim()).not.toBe('00:00.000');
-    // Stopped: the time no longer moves.
-    await page.waitForTimeout(200);
+    // Stopped: the time no longer moves. Two animation frames pass first, so a loop that still ran would have drawn.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              resolve();
+            });
+          });
+        }),
+    );
     expect(await outputText((timer ?? page.locator('body')).first())).toBe(held);
   });
 });

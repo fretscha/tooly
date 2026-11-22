@@ -165,12 +165,12 @@ storage, not even which tab is open. The platform then guarantees:
 ## Personal-data fields
 
 An IBAN, an email address and a phone number identify a person or an account, but they are not credentials, so the
-`iban`, `email-normalize` and `phone` modes are not secret: their responses do not get the `no-store` header of
-secret modes, and a failure is logged like any other (sanitised, and never with the request body, see above). Their
-personal-data fields (`iban`, the email addresses, the phone `number`) are in neither `urlFields` nor `persistFields`, so the web UI never writes them
-to the page URL or to browser storage; the phone parser keeps only its default country. A comment in each schema
-states the rule, and an e2e test (`tests/e2e/specs/secrets.spec.ts`) types such values into each page and checks the
-URL and browser storage after the settings are written.
+`iban`, `email-normalize` and `phone` modes are not secret: their responses do not get the `no-store` header of secret
+modes, and a failure is logged like any other (sanitised, and never with the request body, see above). Their
+personal-data fields (`iban`, the email addresses, the phone `number`) are in neither `urlFields` nor `persistFields`,
+so the web UI never writes them to the page URL or to browser storage; the phone parser keeps only its default country.
+A comment in each schema states the rule, and an e2e test (`tests/e2e/specs/secrets.spec.ts`) types such values into
+each page and checks the URL and browser storage after the settings are written.
 
 ## Crypto tools
 

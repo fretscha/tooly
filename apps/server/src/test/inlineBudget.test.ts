@@ -95,8 +95,9 @@ const WORST_INPUT: Record<string, Row> = {
   }),
   'otp/new-secret': accepted({}),
   // The costliest of the shapes of up to 64 characters measured (all digits, all plus signs, brackets and dashes,
-  // letters, mixed scripts, tel: URIs with long parameters, extensions, vanity letters, padding): 0.005 to 0.027 ms a call, the
-  // most for this padded British number that is accepted and read in full. Far below the 100 ms limit for inline modes.
+  // letters, mixed scripts, tel: URIs with long parameters, extensions, vanity letters, padding): 0.005 to 0.027 ms a
+  // call, the most for this padded British number that is accepted and read in full. Far below the 100 ms limit for
+  // inline modes.
   'phone/parse': accepted({ number: `${'020 7946 0958'.padEnd(63, ' ')}0`, defaultCountry: 'GB' }),
   'random-port/generate': accepted({ min: 1, max: 65_535 }),
   'regex/cheat-sheet': accepted({}),

@@ -529,6 +529,7 @@ describe('combinatorics and other functions that loop as long as an argument say
   test.each(['zeta(2)', 'zeta(complex(NaN, 5))', 'zeta(complex(5, NaN))', 'zeta(complex(NaN, NaN))'])(
     '%s ends',
     async (expression) => {
+      // The worker imports the .ts file directly, which relies on Node's type stripping (Node 24).
       const worker = new Worker(
         `import { evaluateMath } from ${JSON.stringify(new URL('./math.ts', import.meta.url).href)};
          import { parentPort, workerData } from 'node:worker_threads';
