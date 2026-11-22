@@ -179,7 +179,9 @@ The web and DevOps tools of the same kind follow the rule. `basic-auth` and `qr/
 the Wi-Fi password are credentials). The URL parser, the safelink decoder, the text of the QR code, the Markdown and the
 `docker run` command can hold credentials, tokens or private notes, so their text fields are in neither `urlFields` nor
 `persistFields`; the QR text mode remembers only its error correction level and colours. The same e2e test checks them,
-and the Basic-auth test also looks for the Base64 token the tool displays.
+and the Basic-auth test also looks for the Base64 token the tool displays: it is allowed inside the result element
+only, and is looked for everywhere else (URL, storage, history state, attributes and the rest of the page's markup),
+and everywhere after a reload.
 
 ## Markdown to HTML
 
