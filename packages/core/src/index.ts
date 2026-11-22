@@ -85,3 +85,4 @@ export { checkIban, IBAN_ERRORS, type IbanError } from './iban/iban.ts';
 export { normalizeEmails } from './email/email.ts';
 export { parsePhone, PHONE_TYPES } from './phone/phone.ts';
 export { parseUrl } from './url/url.ts';
+export { decodeSafelink } from './url/safelink.ts';

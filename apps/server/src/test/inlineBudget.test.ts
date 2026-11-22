@@ -102,6 +102,11 @@ const WORST_INPUT: Record<string, Row> = {
   // The costliest accepted input: 600 empty-valued parameters fill most of the 2,000 characters of the URL; the
   // platform parses them in well under a millisecond.
   'url/parse': accepted({ url: `https://example.org/?${'a=&'.repeat(600)}` }),
+  // A safelink near the 8,000-character limit: the wrapped link is percent-encoded, which makes it the longest the
+  // decoder must read in full.
+  'safelink/decode': accepted({
+    url: `https://eur01.safelinks.protection.outlook.com/?url=${encodeURIComponent(`https://example.org/?${'a=1&'.repeat(980)}`)}`,
+  }),
   'random-port/generate': accepted({ min: 1, max: 65_535 }),
   'regex/cheat-sheet': accepted({}),
   // The longest numeral and its value; about 0.001 ms a call, far below the 100 ms limit for inline modes.

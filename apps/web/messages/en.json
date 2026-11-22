@@ -812,6 +812,8 @@
   "tool_phone_value_type_mobile": "Mobile",
   "tool_url_name": "URL parser",
   "tool_url_description": "Split a URL into protocol, credentials, host, port, path, query and fragment, and list the query parameters decoded and in order. Credentials stay percent-encoded and an international host name is shown in Punycode.",
+  "tool_safelink_name": "Outlook safelink decoder",
+  "tool_safelink_description": "Read the original link out of an Outlook safelink, the protection.outlook.com address that wraps links in mail. Any other address is refused.",
   "tool_url_mode_parse": "Parse",
   "tool_url_field_url": "URL",
   "tool_url_out_protocol": "Protocol",
@@ -825,5 +827,8 @@
   "tool_url_out_origin": "Origin",
   "tool_url_out_params": "Query parameters",
   "tool_url_out_key": "Name",
-  "tool_url_out_value": "Value"
+  "tool_url_out_value": "Value",
+  "tool_safelink_mode_decode": "Decode",
+  "tool_safelink_field_url": "Outlook safelink",
+  "tool_safelink_out_url": "Original link"
 }

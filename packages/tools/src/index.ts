@@ -30,6 +30,7 @@ import { phoneTool } from './tools/phone/tool.ts';
 import { randomPortTool } from './tools/random-port/tool.ts';
 import { regexTool } from './tools/regex/tool.ts';
 import { romanTool } from './tools/roman/tool.ts';
+import { safelinkTool } from './tools/safelink/tool.ts';
 import { sqlFormatTool } from './tools/sql-format/tool.ts';
 import { stopwatchTool } from './tools/stopwatch/tool.ts';
 import { textStatsTool } from './tools/text-stats/tool.ts';
@@ -76,6 +77,7 @@ const tools: ToolDef[] = [
   randomPortTool,
   regexTool,
   romanTool,
+  safelinkTool,
   sqlFormatTool,
   stopwatchTool,
   textStatsTool,

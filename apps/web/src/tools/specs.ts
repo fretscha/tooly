@@ -35,6 +35,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   'random-port': () => import('@tooly/tools/specs/random-port').then((m) => m.randomPortSpec),
   regex: () => import('@tooly/tools/specs/regex').then((m) => m.regexSpec),
   roman: () => import('@tooly/tools/specs/roman').then((m) => m.romanSpec),
+  safelink: () => import('@tooly/tools/specs/safelink').then((m) => m.safelinkSpec),
   'sql-format': () => import('@tooly/tools/specs/sql-format').then((m) => m.sqlFormatSpec),
   stopwatch: () => import('@tooly/tools/specs/stopwatch').then((m) => m.stopwatchSpec),
   'text-stats': () => import('@tooly/tools/specs/text-stats').then((m) => m.textStatsSpec),

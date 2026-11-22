@@ -338,5 +338,16 @@ test.describe('milestone 2E web tools keep credentials out of the page state', (
       needles: ['https://SENTINEL-2E-user:SENTINEL-2E-pw@Example.org/?token=SENTINEL-2E-token'],
       stored: ['SENTINEL-2E-pw', 'SENTINEL-2E-token', 'https://sentinel-2e-user:SENTINEL-2E-pw@example.org'],
     },
+    {
+      slug: 'safelink',
+      mode: 'decode',
+      fields: {
+        url: 'https://EUR01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.org%2F%3Ftoken%3DSENTINEL-2E-link&data=05',
+      },
+      needles: [
+        'https://EUR01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.org%2F%3Ftoken%3DSENTINEL-2E-link&data=05',
+      ],
+      stored: ['https://example.org/?token=SENTINEL-2E-link', 'SENTINEL-2E-link'],
+    },
   ]);
 });

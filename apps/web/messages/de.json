@@ -812,6 +812,8 @@
   "tool_phone_value_type_mobile": "Mobilfunk",
   "tool_url_name": "URL-Parser",
   "tool_url_description": "Zerlegt eine URL in Protokoll, Zugangsdaten, Host, Port, Pfad, Query und Fragment und listet die Query-Parameter dekodiert und in der Reihenfolge auf. Zugangsdaten bleiben prozentkodiert, und ein internationaler Hostname wird in Punycode angezeigt.",
+  "tool_safelink_name": "Outlook-Safelink-Dekodierer",
+  "tool_safelink_description": "Liest den ursprünglichen Link aus einem Outlook-Safelink, der protection.outlook.com-Adresse, die Links in E-Mails umhüllt. Jede andere Adresse wird abgelehnt.",
   "tool_url_mode_parse": "Zerlegen",
   "tool_url_field_url": "URL",
   "tool_url_out_protocol": "Protokoll",
@@ -825,5 +827,8 @@
   "tool_url_out_origin": "Origin",
   "tool_url_out_params": "Query-Parameter",
   "tool_url_out_key": "Name",
-  "tool_url_out_value": "Wert"
+  "tool_url_out_value": "Wert",
+  "tool_safelink_mode_decode": "Dekodieren",
+  "tool_safelink_field_url": "Outlook-Safelink",
+  "tool_safelink_out_url": "Ursprünglicher Link"
 }
