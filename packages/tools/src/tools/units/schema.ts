@@ -55,7 +55,7 @@ export const unitsSpec = defineToolSpec({
   slug: 'units',
   name: 'Units',
   description:
-    'Convert a temperature between eight scales, or work out a percentage: a percent of a number, what percent one number is of another, and the change between two numbers.',
+    'Convert a temperature between eight scales, or work out a percentage: a percent of a number, what percent one number is of another, and the change between two numbers. Results are rounded to six decimals.',
   category: 'numbers',
   keywords: [
     'units',

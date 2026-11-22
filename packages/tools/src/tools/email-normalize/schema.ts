@@ -23,7 +23,7 @@ export const emailNormalizeSpec = defineToolSpec({
   slug: 'email-normalize',
   name: 'Email normaliser',
   description:
-    'Normalise email addresses, one per line: lower case, and for Gmail, Googlemail, Live, Outlook and Hotmail the dots and plus tags that do not change the mailbox.',
+    'Normalise email addresses, one per line: lower case, and for Gmail, Googlemail, Live, Outlook and Hotmail the plus tags and, where they do not matter, the dots. A line that is not an address becomes an empty line.',
   category: 'validate',
   keywords: ['email', 'normalise', 'normalize', 'address', 'gmail', 'dedupe', 'canonical'],
   aliases: [{ slug: 'email-normalizer', mode: 'normalize' }],

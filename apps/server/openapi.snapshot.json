@@ -16,7 +16,7 @@
     },
     {
       "name": "Base converter",
-      "description": "Convert an integer of any size between number bases 2 to 64. The digits are 0-9 and a-z up to base 36, read in either case; bases 37 to 64 use 0-9, a-z, A-Z, + and /, and are case-sensitive."
+      "description": "Convert an integer of any size between number bases 2 to 64. The digits are 0-9 and a-z up to base 36, read in either case; bases 37 to 64 use 0-9, a-z, A-Z, + and /, and are case-sensitive. The value may start with a minus sign and takes at most 1,000 characters."
     },
     {
       "name": "BIP39 mnemonics",
@@ -44,7 +44,7 @@
     },
     {
       "name": "Email normaliser",
-      "description": "Normalise email addresses, one per line: lower case, and for Gmail, Googlemail, Live, Outlook and Hotmail the dots and plus tags that do not change the mailbox."
+      "description": "Normalise email addresses, one per line: lower case, and for Gmail, Googlemail, Live, Outlook and Hotmail the plus tags and, where they do not matter, the dots. A line that is not an address becomes an empty line."
     },
     {
       "name": "Encrypt and decrypt (AES)",
@@ -68,7 +68,7 @@
     },
     {
       "name": "IBAN validator",
-      "description": "Check an IBAN and read its country, bank, branch and account number."
+      "description": "Check an IBAN and read its country, bank, branch and account number. Spaces, hyphens and case are ignored."
     },
     {
       "name": "ID generator",
@@ -100,7 +100,7 @@
     },
     {
       "name": "Math evaluator",
-      "description": "Evaluate a math expression of numbers, units, complex numbers, variables and functions; lists, matrices and text are not accepted."
+      "description": "Evaluate a math expression of numbers, units, complex numbers, variables and functions, including your own; lists, matrices and text are not accepted. Results have fourteen significant digits."
     },
     {
       "name": "One-time passwords",
@@ -116,7 +116,7 @@
     },
     {
       "name": "Phone number parser",
-      "description": "Check a phone number and read its country, type and international, national and E.164 forms."
+      "description": "Check a phone number and read its country, type and its international, national, E.164 and RFC 3966 forms. A number without a plus sign and country code needs a default country."
     },
     {
       "name": "Random port",
@@ -128,7 +128,7 @@
     },
     {
       "name": "Roman numerals",
-      "description": "Write a number from 1 to 3999 as a Roman numeral, or read a Roman numeral in its standard spelling."
+      "description": "Write a number from 1 to 3999 as a Roman numeral, or read a Roman numeral in its standard spelling, in upper or lower case. Any other spelling, such as IIII, is refused."
     },
     {
       "name": "SQL formatter",
@@ -148,7 +148,7 @@
     },
     {
       "name": "Units",
-      "description": "Convert a temperature between eight scales, or work out a percentage: a percent of a number, what percent one number is of another, and the change between two numbers."
+      "description": "Convert a temperature between eight scales, or work out a percentage: a percent of a number, what percent one number is of another, and the change between two numbers. Results are rounded to six decimals."
     }
   ],
   "security": [
@@ -337,7 +337,7 @@
       "post": {
         "operationId": "base_convert",
         "summary": "Convert",
-        "description": "Convert an integer of any size between number bases 2 to 64. The digits are 0-9 and a-z up to base 36, read in either case; bases 37 to 64 use 0-9, a-z, A-Z, + and /, and are case-sensitive.",
+        "description": "Convert an integer of any size between number bases 2 to 64. The digits are 0-9 and a-z up to base 36, read in either case; bases 37 to 64 use 0-9, a-z, A-Z, + and /, and are case-sensitive. The value may start with a minus sign and takes at most 1,000 characters.",
         "tags": [
           "Base converter"
         ],
@@ -2266,7 +2266,7 @@
       "post": {
         "operationId": "email-normalize_normalize",
         "summary": "Normalize",
-        "description": "Normalise email addresses, one per line: lower case, and for Gmail, Googlemail, Live, Outlook and Hotmail the dots and plus tags that do not change the mailbox.",
+        "description": "Normalise email addresses, one per line: lower case, and for Gmail, Googlemail, Live, Outlook and Hotmail the plus tags and, where they do not matter, the dots. A line that is not an address becomes an empty line.",
         "tags": [
           "Email normaliser"
         ],
@@ -3967,7 +3967,7 @@
       "post": {
         "operationId": "iban_validate",
         "summary": "Validate",
-        "description": "Check an IBAN and read its country, bank, branch and account number.",
+        "description": "Check an IBAN and read its country, bank, branch and account number. Spaces, hyphens and case are ignored.",
         "tags": [
           "IBAN validator"
         ],
@@ -6478,7 +6478,7 @@
       "post": {
         "operationId": "math_evaluate",
         "summary": "Evaluate",
-        "description": "Evaluate a math expression of numbers, units, complex numbers, variables and functions; lists, matrices and text are not accepted.",
+        "description": "Evaluate a math expression of numbers, units, complex numbers, variables and functions, including your own; lists, matrices and text are not accepted. Results have fourteen significant digits.",
         "tags": [
           "Math evaluator"
         ],
@@ -7578,7 +7578,7 @@
       "post": {
         "operationId": "phone_parse",
         "summary": "Parse",
-        "description": "Check a phone number and read its country, type and international, national and E.164 forms.",
+        "description": "Check a phone number and read its country, type and its international, national, E.164 and RFC 3966 forms. A number without a plus sign and country code needs a default country.",
         "tags": [
           "Phone number parser"
         ],
@@ -8322,7 +8322,7 @@
       "post": {
         "operationId": "roman_to-roman",
         "summary": "To Roman",
-        "description": "Write a number from 1 to 3999 as a Roman numeral, or read a Roman numeral in its standard spelling.",
+        "description": "Write a number from 1 to 3999 as a Roman numeral, or read a Roman numeral in its standard spelling, in upper or lower case. Any other spelling, such as IIII, is refused.",
         "tags": [
           "Roman numerals"
         ],
@@ -8465,7 +8465,7 @@
       "post": {
         "operationId": "roman_from-roman",
         "summary": "From Roman",
-        "description": "Write a number from 1 to 3999 as a Roman numeral, or read a Roman numeral in its standard spelling.",
+        "description": "Write a number from 1 to 3999 as a Roman numeral, or read a Roman numeral in its standard spelling, in upper or lower case. Any other spelling, such as IIII, is refused.",
         "tags": [
           "Roman numerals"
         ],
@@ -9753,7 +9753,7 @@
       "post": {
         "operationId": "units_temperature",
         "summary": "Temperature",
-        "description": "Convert a temperature between eight scales, or work out a percentage: a percent of a number, what percent one number is of another, and the change between two numbers.",
+        "description": "Convert a temperature between eight scales, or work out a percentage: a percent of a number, what percent one number is of another, and the change between two numbers. Results are rounded to six decimals.",
         "tags": [
           "Units"
         ],
@@ -9939,7 +9939,7 @@
       "post": {
         "operationId": "units_percentage",
         "summary": "Percentage",
-        "description": "Convert a temperature between eight scales, or work out a percentage: a percent of a number, what percent one number is of another, and the change between two numbers.",
+        "description": "Convert a temperature between eight scales, or work out a percentage: a percent of a number, what percent one number is of another, and the change between two numbers. Results are rounded to six decimals.",
         "tags": [
           "Units"
         ],

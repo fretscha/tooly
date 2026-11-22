@@ -18,7 +18,7 @@ export const mathSpec = defineToolSpec({
   slug: 'math',
   name: 'Math evaluator',
   description:
-    'Evaluate a math expression of numbers, units, complex numbers, variables and functions; lists, matrices and text are not accepted.',
+    'Evaluate a math expression of numbers, units, complex numbers, variables and functions, including your own; lists, matrices and text are not accepted. Results have fourteen significant digits.',
   category: 'numbers',
   keywords: ['math', 'calculator', 'expression', 'evaluate', 'formula', 'mathjs', 'units'],
   aliases: [{ slug: 'math-evaluator', mode: 'evaluate' }],

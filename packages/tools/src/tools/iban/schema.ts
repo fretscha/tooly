@@ -37,7 +37,8 @@ export const validateModeSpec = defineModeSpec({
 export const ibanSpec = defineToolSpec({
   slug: 'iban',
   name: 'IBAN validator',
-  description: 'Check an IBAN and read its country, bank, branch and account number.',
+  description:
+    'Check an IBAN and read its country, bank, branch and account number. Spaces, hyphens and case are ignored.',
   category: 'validate',
   keywords: ['iban', 'bank', 'account', 'validate', 'parse', 'sepa', 'checksum'],
   aliases: [{ slug: 'iban-validator-and-parser', mode: 'validate' }],

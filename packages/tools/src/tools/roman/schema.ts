@@ -25,7 +25,8 @@ export const fromRomanModeSpec = defineModeSpec({
 export const romanSpec = defineToolSpec({
   slug: 'roman',
   name: 'Roman numerals',
-  description: 'Write a number from 1 to 3999 as a Roman numeral, or read a Roman numeral in its standard spelling.',
+  description:
+    'Write a number from 1 to 3999 as a Roman numeral, or read a Roman numeral in its standard spelling, in upper or lower case. Any other spelling, such as IIII, is refused.',
   category: 'numbers',
   keywords: ['roman', 'numeral', 'numerals', 'latin', 'number', 'mmxxvi'],
   aliases: [{ slug: 'roman-numeral-converter', mode: 'to-roman' }],

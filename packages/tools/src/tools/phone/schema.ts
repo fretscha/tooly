@@ -46,7 +46,8 @@ export const parseModeSpec = defineModeSpec({
 export const phoneSpec = defineToolSpec({
   slug: 'phone',
   name: 'Phone number parser',
-  description: 'Check a phone number and read its country, type and international, national and E.164 forms.',
+  description:
+    'Check a phone number and read its country, type and its international, national, E.164 and RFC 3966 forms. A number without a plus sign and country code needs a default country.',
   category: 'validate',
   keywords: ['phone', 'telephone', 'number', 'mobile', 'e164', 'international', 'format', 'parse', 'validate'],
   aliases: [{ slug: 'phone-parser-and-formatter', mode: 'parse' }],
