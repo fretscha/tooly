@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import type { ModeDef } from '@tooly/tools/contract';
+import { editorReady, richText } from './support/editor.ts';
 
 export interface DriverContext {
   page: Page;
@@ -168,6 +169,18 @@ export const drivers: Record<string, Driver> = {
     }).toPass();
     await expect(first).toHaveText(/^1\s*fast\s*3\s*12\s*4\s*1x$/);
     return first;
+  },
+
+  'rich-text': async ({ page }) => {
+    const { editor, source, button } = richText(page);
+    // The buttons are enabled once the editor exists, so what is typed before that is not lost.
+    await editorReady(page);
+    await editor.click();
+    await page.keyboard.type('word');
+    await page.keyboard.press('ControlOrMeta+A');
+    await button('Bold').click();
+    await expect(source).toHaveValue('<p><strong>word</strong></p>');
+    return source;
   },
 
   'device-info': ({ page }) => Promise.resolve(page.getByRole('row', { name: /^User agent / })),

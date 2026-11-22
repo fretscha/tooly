@@ -48,6 +48,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   qr: () => import('@tooly/tools/tools/qr').then((m) => m.qrTool),
   'random-port': () => import('@tooly/tools/tools/random-port').then((m) => m.randomPortTool),
   regex: () => import('@tooly/tools/tools/regex').then((m) => m.regexTool),
+  'rich-text': () => import('@tooly/tools/tools/rich-text').then((m) => m.richTextTool),
   roman: () => import('@tooly/tools/tools/roman').then((m) => m.romanTool),
   safelink: () => import('@tooly/tools/tools/safelink').then((m) => m.safelinkTool),
   'sql-format': () => import('@tooly/tools/tools/sql-format').then((m) => m.sqlFormatTool),

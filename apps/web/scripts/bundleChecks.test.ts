@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  EDITOR_MARKERS,
   EMOJI_DATA_MARKER,
   NEVER_SHIPPED,
   PHONE_METADATA,
@@ -15,6 +16,7 @@ import {
   phoneMetadataCopies,
   reachableChunks,
   toolUiChunks,
+  uiOnlyLibraryProblems,
 } from './bundleChecks.ts';
 
 // Shapes copied from real minified output: static imports, and dynamic imports with template literals.
@@ -306,5 +308,61 @@ describe('EMOJI_DATA_MARKER', () => {
     const require = createRequire(import.meta.url);
     const file = require.resolve('unicode-emoji-json/data-by-group.json');
     expect(readFileSync(file, 'utf8')).toContain(EMOJI_DATA_MARKER);
+  });
+});
+
+describe('uiOnlyLibraryProblems', () => {
+  const marker = 'EDITOR_ERROR';
+  const base = new Map([
+    ['_astro/UI.r1.js', 'import{a as e}from"./editor.h1.js";export{e};'],
+    ['_astro/editor.h1.js', `export const a="${marker}";`],
+    ['_astro/UI.c1.js', 'export{};'],
+    ['_astro/ToolLoader.b.js', 'N={rich:()=>M(()=>import(`./UI.r1.js`))}'],
+  ]);
+  const pages = new Map([['codec.html', '<script src="/_astro/UI.c1.js"></script>']]);
+  const check = (chunks = base, html = pages, ui: string | null = '_astro/UI.r1.js') =>
+    uiOnlyLibraryProblems('tiptap', marker, chunks, html, ui ?? undefined);
+
+  it('reports nothing when the library is in the tool UI chunk, or in a chunk only that chunk imports', () => {
+    expect(check()).toEqual([]);
+    const inline = new Map([
+      ['_astro/UI.r1.js', `export const a="${marker}";`],
+      ['_astro/ToolLoader.b.js', 'N={rich:()=>M(()=>import(`./UI.r1.js`))}'],
+    ]);
+    expect(check(inline)).toEqual([]);
+  });
+
+  it('reports a library found nowhere, so a renamed marker cannot pass silently', () => {
+    expect(check(new Map([...base].map(([file, code]) => [file, code.replace(marker, 'x')])))).toEqual([
+      'tiptap was not found in any chunk (marker changed?)',
+    ]);
+  });
+
+  it('reports a copy in a chunk the tool UI does not reach', () => {
+    const copy = new Map(base).set('_astro/shared.s1.js', marker);
+    expect(check(copy)).toEqual(['tiptap is in _astro/shared.s1.js, which _astro/UI.r1.js does not reach']);
+  });
+
+  it('reports another chunk or a page that names the library chunk', () => {
+    const shared = new Map(base).set('_astro/UI.c1.js', 'import"./editor.h1.js";');
+    expect(check(shared)).toEqual(['tiptap (_astro/editor.h1.js) is referenced by _astro/UI.c1.js']);
+    const html = new Map([['codec.html', '<link rel="modulepreload" href="/_astro/editor.h1.js">']]);
+    expect(check(base, html)).toEqual(['tiptap (_astro/editor.h1.js) is referenced by codec.html']);
+  });
+
+  it('reports a tool UI chunk that could not be found', () => {
+    expect(check(base, pages, null)).toEqual(['tiptap: the chunk of the tool UI was not found']);
+  });
+});
+
+describe('EDITOR_MARKERS', () => {
+  it('are in the installed Tiptap core and ProseMirror state packages', () => {
+    const require = createRequire(import.meta.url);
+    const read = (resolved: string): string => readFileSync(resolved, 'utf8');
+    const core = read(require.resolve('@tiptap/core'));
+    const fromPm = createRequire(require.resolve('@tiptap/pm/state'));
+    const state = read(fromPm.resolve('prosemirror-state'));
+    expect(core).toContain(EDITOR_MARKERS['tiptap']);
+    expect(state).toContain(EDITOR_MARKERS['prosemirror']);
   });
 });

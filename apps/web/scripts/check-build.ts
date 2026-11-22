@@ -9,6 +9,7 @@ import { join, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { registry } from '@tooly/tools';
 import {
+  EDITOR_MARKERS,
   EMOJI_DATA_MARKER,
   NEVER_SHIPPED,
   PHONE_METADATA,
@@ -20,6 +21,7 @@ import {
   phoneMetadataCopies,
   reachableChunks,
   toolUiChunks,
+  uiOnlyLibraryProblems,
 } from './bundleChecks.ts';
 import { PLACEHOLDER, checkCss, checkHtml, type HtmlReport } from './htmlChecks.ts';
 import { ASSET_PACKAGES } from './notices.ts';
@@ -176,7 +178,22 @@ for (const problem of phoneMetadataCopies(jsText)) problems.push(problem);
 // the packages whose code arrives without a module id (no marker can find those, so they are named directly).
 const noticePath = join(dir, 'THIRD_PARTY_LICENSES.txt');
 const notice = existsSync(noticePath) ? readFileSync(noticePath, 'utf8') : undefined;
-for (const problem of noticeProblems(notice, [...Object.keys(LIBRARIES), 'unicode-emoji-json', ...ASSET_PACKAGES]))
+// The editor of the rich-text tool runs on the main thread, so it is in no worker chunk and has no LIBRARIES marker;
+// its packages are named here, and EDITOR_MARKERS below keep its code in the tool's own chunk.
+const EDITOR_PACKAGES = [
+  '@tiptap/core',
+  '@tiptap/starter-kit',
+  'prosemirror-model',
+  'prosemirror-state',
+  'prosemirror-view',
+  'prosemirror-transform',
+];
+for (const problem of noticeProblems(notice, [
+  ...Object.keys(LIBRARIES),
+  'unicode-emoji-json',
+  ...EDITOR_PACKAGES,
+  ...ASSET_PACKAGES,
+]))
   problems.push(problem);
 // The MAC vendor table (1.6 MB) is fetched by a dynamic import when a lookup runs; a static import would make the
 // generator download it too.
@@ -208,6 +225,11 @@ for (const problem of dataChunkProblems(
   uiChunks.get('emoji'),
 ))
   problems.push(problem);
+// Tiptap and ProseMirror (a few hundred KiB) belong to the rich-text page alone: its UI chunk, or a chunk only that
+// one reaches, holds them, and no other chunk or page names such a chunk.
+for (const [name, marker] of Object.entries(EDITOR_MARKERS))
+  for (const problem of uiOnlyLibraryProblems(name, marker, jsText, pageHtml, uiChunks.get('rich-text')))
+    problems.push(problem);
 // A tool with a UI.svelte has its own chunk (src/tools/index.test.ts keeps TOOL_UIS in step with those files); the
 // others render through the shared form chunk.
 const toolsDir = join(import.meta.dirname, '..', 'src', 'tools');
@@ -280,6 +302,18 @@ const emojiData = [...jsText].find(([, code]) => code.includes(EMOJI_DATA_MARKER
 if (emojiData) {
   const { raw, gzip } = sizeOf(emojiData);
   console.log(`  emoji data chunk (loaded by the emoji picker only): ${emojiData}, ${kb(raw)} raw, ${kb(gzip)} gzip`);
+}
+const editorCarriers = [...jsText]
+  .filter(([, code]) => Object.values(EDITOR_MARKERS).some((marker) => code.includes(marker)))
+  .map(([file]) => file);
+if (editorCarriers.length > 0) {
+  const total = editorCarriers.map(sizeOf).reduce((a, b) => ({ raw: a.raw + b.raw, gzip: a.gzip + b.gzip }), {
+    raw: 0,
+    gzip: 0,
+  });
+  console.log(
+    `  editor chunks (loaded by the rich-text page only): ${editorCarriers.join(', ')}, ${kb(total.raw)} raw, ${kb(total.gzip)} gzip`,
+  );
 }
 console.log('  worker chunks (gzip):');
 for (const file of [...workerChunks].sort())

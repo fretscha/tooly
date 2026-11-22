@@ -23,6 +23,7 @@ export const TOOL_UIS: Readonly<Record<string, () => Promise<ToolUiModule>>> = {
   keycode: () => import('./keycode/UI.svelte'),
   otp: () => import('./otp/UI.svelte'),
   regex: () => import('./regex/UI.svelte'),
+  'rich-text': () => import('./rich-text/UI.svelte'),
   stopwatch: () => import('./stopwatch/UI.svelte'),
 };
 

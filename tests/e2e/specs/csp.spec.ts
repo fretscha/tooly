@@ -1,5 +1,6 @@
 import { registry } from '@tooly/tools';
 import { expect, test } from '../fixtures.ts';
+import { editorReady, paste, richText } from '../support/editor.ts';
 
 test.describe('content security policy', () => {
   test('a tool page carries a strict CSP meta first in the head, plus the frame-ancestors header', async ({
@@ -50,4 +51,34 @@ test.describe('content security policy', () => {
       expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
     });
   }
+
+  // Tiptap and ProseMirror run on the main thread. They write styles through the CSSOM (allowed) and parse pasted
+  // HTML, and a browser reports a style attribute or element in parsed HTML as a violation even in a detached
+  // document, which the editor avoids by stripping them first (pastedHtml.ts). The shared fixture also fails the
+  // test on a console error.
+  test('the rich-text editor types, formats, undoes and pastes without a violation', async ({ page, site }) => {
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor, source, button } = richText(page);
+    await editor.click();
+    await page.keyboard.type('hello world');
+    await page.keyboard.press('ControlOrMeta+A');
+    await button('Bold').click();
+    await button('Heading 2').click();
+    await expect(editor).toBeFocused();
+    await expect(source).toHaveValue('<h2><strong>hello world</strong></h2>');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('Enter');
+    await button('Bulleted list').click();
+    await expect(editor).toBeFocused();
+    await page.keyboard.type('item');
+    await expect(source).toHaveValue('<h2><strong>hello world</strong></h2><ul><li><p>item</p></li></ul>');
+    await button('Undo').click();
+    await paste(page, {
+      html: '<p style="color:red">styled <b style="x">bold</b></p><style>p{color:red}</style><ul><li onclick="x()">item</li></ul>',
+    });
+    await paste(page, { html: '<p>ok</p><img src=x onerror="window.__ran=1"><p style="position:fixed">y</p>' });
+    await expect(source).toHaveValue(/styled/);
+    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+  });
 });

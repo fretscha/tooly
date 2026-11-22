@@ -48,6 +48,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   qr: () => import('@tooly/tools/specs/qr').then((m) => m.qrSpec),
   'random-port': () => import('@tooly/tools/specs/random-port').then((m) => m.randomPortSpec),
   regex: () => import('@tooly/tools/specs/regex').then((m) => m.regexSpec),
+  'rich-text': () => import('@tooly/tools/specs/rich-text').then((m) => m.richTextSpec),
   roman: () => import('@tooly/tools/specs/roman').then((m) => m.romanSpec),
   safelink: () => import('@tooly/tools/specs/safelink').then((m) => m.safelinkSpec),
   'sql-format': () => import('@tooly/tools/specs/sql-format').then((m) => m.sqlFormatSpec),

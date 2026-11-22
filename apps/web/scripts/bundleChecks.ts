@@ -182,3 +182,44 @@ export function dataChunkProblems(
   if (!imported) problems.push(`${label} (${carrier}) is not imported by ${uiChunk}`);
   return problems;
 }
+
+/**
+ * A string from each of the editor libraries of the rich-text tool: an error text of Tiptap's core and one of
+ * ProseMirror's state module (bundleChecks.test.ts checks both against the installed packages).
+ */
+export const EDITOR_MARKERS: Readonly<Record<string, string>> = {
+  tiptap: '[tiptap error]',
+  prosemirror: 'Applying a mismatched transaction',
+};
+
+/**
+ * Problems of a library that only one tool's UI chunk may bring to a page: every chunk that holds its marker must be
+ * the UI chunk or one it reaches, and no chunk or page outside that set may name such a chunk. Another tool's page
+ * would otherwise download the editor too.
+ */
+export function uiOnlyLibraryProblems(
+  label: string,
+  marker: string,
+  chunks: ReadonlyMap<string, string>,
+  pages: ReadonlyMap<string, string>,
+  uiChunk: string | undefined,
+): string[] {
+  const carriers = [...chunks].filter(([, code]) => code.includes(marker)).map(([file]) => file);
+  if (carriers.length === 0) return [`${label} was not found in any chunk (marker changed?)`];
+  if (uiChunk === undefined) return [`${label}: the chunk of the tool UI was not found`];
+  const own = reachableChunks([uiChunk], chunks);
+  const problems: string[] = [];
+  for (const carrier of carriers) {
+    if (!own.has(carrier)) {
+      problems.push(`${label} is in ${carrier}, which ${uiChunk} does not reach`);
+      continue;
+    }
+    // The tool loader names the UI chunk itself, so that one is exempt; any other chunk the UI reaches is not named
+    // from outside the UI's own graph.
+    if (carrier === uiChunk) continue;
+    const name = carrier.slice('_astro/'.length);
+    for (const [file, code] of [...chunks, ...pages])
+      if (!own.has(file) && code.includes(name)) problems.push(`${label} (${carrier}) is referenced by ${file}`);
+  }
+  return problems;
+}

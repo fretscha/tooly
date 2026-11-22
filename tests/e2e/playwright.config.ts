@@ -83,6 +83,7 @@ const GENERIC_SPECS = [
   'qr',
   'markdown',
   'metaTags',
+  'richText',
 ].map((name) => `**/specs/${name}.spec.ts`);
 
 export default defineConfig<SiteOptions>({

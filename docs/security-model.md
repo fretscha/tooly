@@ -193,6 +193,36 @@ version and lists what to re-measure, and Dependabot proposes them in pull reque
 by the 5 second limit of the browser worker and of the server's worker pool (a call that nests quotes and lists can
 take over 7 seconds); the command line has no limit.
 
+## Rich-text editor
+
+The `rich-text` tool is the one place where the page lets a person edit formatted content, and it runs a third-party
+UI library (Tiptap on ProseMirror) on the main thread under the policy above, which has no `unsafe-inline` and no
+`unsafe-eval`. Pasted markup cannot run for three reasons. First, the editor keeps only what its schema knows:
+paragraphs, headings, lists, quotes, code, rules, line breaks, and the bold, italic, strike and code marks. Everything
+typed, pasted or dropped is parsed through that schema, so a `script`, `img`, `iframe`, link, `style` attribute or
+`on...` handler is dropped before it reaches the editing area (the link and underline extensions of the starter kit
+are switched off, and no image extension is installed). Second, the HTML the page shows is `editor.getHTML()` placed
+in a read-only text field; nothing renders that string a second time, and the page uses neither `{@html}` nor
+`innerHTML`. Third, the policy still applies to whatever a parser might have started: a pasted `<img src=...>` is
+parsed in a detached document that loads nothing, and `img-src` and `connect-src` would refuse a remote address anyway.
+An end-to-end test (`tests/e2e/specs/richText.spec.ts`) pastes a script, an image with an `onerror` handler, a
+`javascript:` link, a styled element with a handler and a frame, and checks that none of them is in the editing area
+or the source, that nothing ran (`window.__ran` stays undefined) and that no request left the origin.
+
+Two things the editor does for the policy. It is created with `injectCSS: false`, so Tiptap writes no `<style>`
+element; its stylesheet is `editor.css`, bundled with the page. And a browser reports a `style` attribute or a `style`
+element in any HTML it parses as a `style-src` violation, even in a detached document, so a paste of rich text from
+another editor would raise one for markup the schema is about to drop. `pastedHtml.ts` removes style attributes and
+style elements from the pasted string before ProseMirror parses it; the CSP is unchanged. That function is not a
+sanitiser and nothing depends on it for safety: a tag it misreads still goes through the schema and only costs a
+reported violation. ProseMirror's own inline styles are set through the CSSOM (`element.style.x = ...`), which the
+policy allows.
+
+Size bounds keep the page responsive: one paste or drop may carry at most 200,000 characters of text, 1,000,000
+characters of HTML, and 256 levels of nesting (parsing time grows with the square of the depth: 5.7 s for 20,000 nested
+lists). Above them the paste is refused before anything is parsed, with a message. The HTML source stops updating above
+200,000 characters and says so. Nothing is stored and nothing goes to the URL.
+
 ## Crypto tools
 
 The eight crypto tools (`hash`, `token`, `password-hash`, `key-pair`, `encrypt`, `bip39`, `otp`, `password-strength`)
