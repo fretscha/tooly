@@ -10,13 +10,29 @@ const BLANK = new Set([' ', '\t', '\n', '\r']);
 const DOUBLE_ESCAPES = new Set(['"', '\\', '$', '`']);
 
 /**
- * POSIX shell words: single quotes, double quotes with `\"`, `\\`, `\$` and `` \` ``, a backslash before any other
- * character outside quotes, backslash-newline as nothing. No expansion of `$`, `~` or globs. An unquoted `#` that
- * starts a word begins a comment up to the end of the line, as in a shell, because pasted commands often end in one.
+ * A word as the shell would hand it over, and the same word as it must be written into a Compose file.
+ *
+ * Compose interpolates `$VAR` in its own files, so a `$` that the shell kept literal (inside single quotes, or after a
+ * backslash) must be written as `$$` there, while a `$` the shell would have expanded is left as typed and Compose's
+ * interpolation is the nearest equivalent. `compose` is built together with `text`, so a word can be cut at `=` or
+ * `:` in either form without losing track of which dollars are literal: `$$` contains neither character.
  */
-export function splitWords(command: string): string[] {
-  const words: string[] = [];
-  let word = '';
+export interface Word {
+  text: string;
+  compose: string;
+}
+
+const literal = (text: string): string => text.replaceAll('$', '$$$$');
+
+/**
+ * POSIX shell words with their Compose form. An unquoted `#` that starts a word begins a comment up to the end of the
+ * line, as in a shell, because pasted commands often end in one. `$'...'` (ANSI-C quoting) is refused: its escapes
+ * are not read here, so the word would be wrong.
+ */
+export function splitWordsDetailed(command: string): Word[] {
+  const words: Word[] = [];
+  let text = '';
+  let compose = '';
   let inWord = false;
   let i = 0;
   const length = command.length;
@@ -26,13 +42,21 @@ export function splitWords(command: string): string[] {
     if (command[at + 1] === '\n') return 2;
     return command[at + 1] === '\r' && command[at + 2] === '\n' ? 3 : 0;
   };
+  const add = (chars: string): void => {
+    text += chars;
+    compose += chars;
+  };
+  const addLiteral = (chars: string): void => {
+    text += chars;
+    compose += literal(chars);
+  };
 
   while (i < length) {
     const char = command[i] as string;
     if (char === "'") {
       const end = command.indexOf("'", i + 1);
       if (end < 0) fail();
-      word += command.slice(i + 1, end);
+      addLiteral(command.slice(i + 1, end));
       inWord = true;
       i = end + 1;
     } else if (char === '"') {
@@ -52,15 +76,15 @@ export function splitWords(command: string): string[] {
           if (skip > 0) {
             i += skip;
           } else if (DOUBLE_ESCAPES.has(next)) {
-            word += next;
+            addLiteral(next);
             i += 2;
           } else {
-            word += '\\';
+            add('\\');
             i += 1;
           }
           continue;
         }
-        word += inner;
+        add(inner);
         i += 1;
       }
     } else if (char === '\\') {
@@ -69,24 +93,34 @@ export function splitWords(command: string): string[] {
       if (skip > 0) {
         i += skip;
       } else {
-        word += command.charAt(i + 1);
+        addLiteral(command.charAt(i + 1));
         inWord = true;
         i += 2;
       }
     } else if (BLANK.has(char)) {
-      if (inWord) words.push(word);
-      word = '';
+      if (inWord) words.push({ text, compose });
+      text = '';
+      compose = '';
       inWord = false;
       i += 1;
     } else if (char === '#' && !inWord) {
       const end = command.indexOf('\n', i);
       i = end < 0 ? length : end;
     } else {
-      word += char;
+      if (char === '$' && command[i + 1] === "'") fail();
+      add(char);
       inWord = true;
       i += 1;
     }
   }
-  if (inWord) words.push(word);
+  if (inWord) words.push({ text, compose });
   return words;
+}
+
+/**
+ * POSIX shell words: single quotes, double quotes with `\"`, `\\`, `\$` and `` \` ``, a backslash before any other
+ * character outside quotes, backslash-newline as nothing. No expansion of `$`, `~` or globs.
+ */
+export function splitWords(command: string): string[] {
+  return splitWordsDetailed(command).map((word) => word.text);
 }

@@ -271,3 +271,167 @@ describe('runToCompose', () => {
     expect(yamlOf(`docker run ${'x'.repeat(9_900)}`).services).toBeDefined();
   });
 });
+
+describe('dollar signs', () => {
+  const env = (command: string): unknown => yamlOf(command).services.app.environment;
+
+  test('a dollar the shell keeps literal is doubled, one it would expand stays as typed', () => {
+    expect(env(`docker run -e 'PW=pa$word' app`)).toEqual(['PW=pa$$word']);
+    expect(env(`docker run -e "PW=pa\\$word" app`)).toEqual(['PW=pa$$word']);
+    expect(env(`docker run -e PW=pa\\$word app`)).toEqual(['PW=pa$$word']);
+    expect(env(`docker run -e "H=$HOME" app`)).toEqual(['H=$HOME']);
+    expect(env(`docker run -e H=$HOME app`)).toEqual(['H=$HOME']);
+    expect(env(`docker run -e 'A=$$' app`)).toEqual(['A=$$$$']);
+    expect(env(`docker run --env='A=$x' app`)).toEqual(['A=$$x']);
+  });
+
+  test('the same holds for labels, command words, entrypoint, hostname, volume source and image', () => {
+    const doc = yamlOf(`docker run -l 'k=$v' --entrypoint '$e' --hostname='h$' -v '$vol:/d' '$img' '$c' "$d" \\$e`);
+    const service = doc.services['-img'];
+    expect(service.labels).toEqual(['k=$$v']);
+    expect(service.entrypoint).toEqual(['$$e']);
+    expect(service.hostname).toBe('h$$');
+    expect(service.volumes).toEqual(['$$vol:/d']);
+    expect(service.image).toBe('$$img');
+    expect(service.command).toEqual(['$$c', '$d', '$$e']);
+    expect(doc.volumes).toEqual({ $$vol: {} });
+  });
+
+  test('the service name is made from the typed text, a literal dollar becoming one dash', () => {
+    expect(Object.keys(yamlOf('docker run --name=a\\$b app').services)).toEqual(['a-b']);
+    expect(yamlOf('docker run --name=a\\$b app').services['a-b'].container_name).toBe('a$$b');
+  });
+
+  test('$ followed by a single quote (ANSI-C quoting) is refused, without echoing the command', () => {
+    expect(() => runToCompose(`docker run -e $'A=SECRETWORD' app`)).toThrow(
+      expect.objectContaining({
+        code: 'invalid-command',
+        field: 'command',
+        message: expect.not.stringContaining('SECRETWORD') as unknown,
+      }) as unknown,
+    );
+    expect(env(`docker run -e "A=$'x'" app`)).toEqual([`A=$'x'`]);
+  });
+
+  test('a value in single quotes comes back from the YAML once the doubled dollars are undone', () => {
+    const text = fc.string({ unit: 'binary' }).filter((value) => !value.includes('\0'));
+    fc.assert(
+      fc.property(text, (value) => {
+        const [entry] = env(`docker run -e ${quote(`K=${value}`)} app`) as string[];
+        expect((entry ?? '').replaceAll('$$', '$')).toBe(`K=${value}`);
+      }),
+    );
+  });
+});
+
+describe('networks', () => {
+  test('the last network option wins between a mode and named networks', () => {
+    expect(yamlOf('docker run --network x --net host app')).toEqual({
+      services: { app: { image: 'app', network_mode: 'host' } },
+    });
+    expect(yamlOf('docker run --net host --network x --network y app')).toEqual({
+      services: { app: { image: 'app', networks: ['x', 'y'] } },
+      networks: { x: { external: true }, y: { external: true } },
+    });
+    expect(yamlOf('docker run --network a --network b app').services.app.networks).toEqual(['a', 'b']);
+  });
+});
+
+describe('volumes that are paths', () => {
+  test('a Windows drive path and a UNC path are not named volumes', () => {
+    const doc = yamlOf(`docker run -v 'C:\\x:/y' -v 'd:/z:/w' -v '\\\\server\\share:/y' -v named:/n app`);
+    expect(doc.volumes).toEqual({ named: {} });
+    expect(doc.services.app.volumes).toEqual(['C:\\x:/y', 'd:/z:/w', '\\\\server\\share:/y', 'named:/n']);
+  });
+});
+
+describe('cpus', () => {
+  test('.5 and 1. are numbers, a second dot or a bare dot is skipped', () => {
+    expect(yamlOf('docker run --cpus .5 app').services.app.cpus).toBe(0.5);
+    expect(yamlOf('docker run --cpus 1. app').services.app.cpus).toBe(1);
+    expect(runToCompose('docker run --cpus 1.2.3 --cpus . app').ignored).toEqual(['--cpus']);
+  });
+});
+
+describe('YAML 1.1 readers', () => {
+  const hostile = [
+    'yes',
+    'no',
+    'on',
+    'off',
+    'y',
+    'n',
+    'Yes',
+    '1:30',
+    '12:30:45',
+    '2001-01-01',
+    '1_000',
+    '0b11',
+    '=',
+    '<<',
+  ];
+  const reading = [{}, { version: '1.1' as const }];
+
+  test('strings a 1.1 reader would misread are quoted wherever input becomes a scalar', () => {
+    for (const value of hostile) {
+      const command = `docker run -e ${quote(value)} -l ${quote(value)} --dns ${quote(value)} --restart ${quote(value)} --hostname ${quote(value)} -u ${quote(value)} --name ${quote(value)} ${quote(value)} ${quote(value)}`;
+      const { compose } = runToCompose(command);
+      for (const options of reading) {
+        const doc = parse(compose, options);
+        const key = value.replace(/[^a-zA-Z0-9._-]/g, '-');
+        const service = doc.services[key];
+        expect(service, value).toBeDefined();
+        expect(service.image, value).toBe(value);
+        expect(service.container_name, value).toBe(value);
+        expect(service.restart, value).toBe(value);
+        expect(service.hostname, value).toBe(value);
+        expect(service.user, value).toBe(value);
+        for (const key of ['environment', 'labels', 'dns', 'command'])
+          expect(service[key], `${key} ${value}`).toEqual([value]);
+      }
+      expect(compose, value).toMatch(/^ {4}restart: ["']/m);
+      expect(compose, value).toMatch(/^ {4}container_name: ["']/m);
+      expect(compose, value).toMatch(/^ {4}image: ["']/m);
+      expect(compose, value).toMatch(/^ {6}- ["']/m);
+      // The service key is the value with odd characters turned into dashes; where that changed nothing, it is quoted.
+      if (value.replace(/[^a-zA-Z0-9._-]/g, '-') === value) expect(compose, value).toMatch(/^ {2}["']/m);
+    }
+    expect(runToCompose('docker run --restart no app').compose).toMatch(/restart: ["']no["']/);
+  });
+
+  test('numbers, booleans and ports written on purpose stay what they are', () => {
+    const { compose } = runToCompose(
+      'docker run -it --cpus 1.5 --ulimit nofile=1024:2048 --ulimit nproc=5 -p 8080:80 -p 22:22 app',
+    );
+    expect(compose).toMatch(/^ {4}tty: true$/m);
+    expect(compose).toMatch(/^ {4}cpus: 1\.5$/m);
+    expect(compose).toMatch(/^ {6}nproc: 5$/m);
+    expect(compose).toContain('- "8080:80"');
+    expect(compose).toContain('- "22:22"');
+    expect(compose).not.toMatch(/%YAML/);
+    for (const options of reading) {
+      const service = parse(compose, options).services.app;
+      expect(service).toMatchObject({
+        tty: true,
+        stdin_open: true,
+        cpus: 1.5,
+        ports: ['8080:80', '22:22'],
+        ulimits: { nofile: { soft: 1024, hard: 2048 }, nproc: 5 },
+      });
+    }
+  });
+});
+
+describe('merge key and value tag as keys', () => {
+  test('<< as a key of a map from the input is quoted and stays a plain key', () => {
+    const { compose } = runToCompose(`docker run --log-opt '<<=x' --ulimit '<<=1' -v '<<:/d' --network '<<' app`);
+    expect(compose).toContain('"<<": x');
+    for (const options of [{}, { version: '1.1' as const }]) {
+      const doc = parse(compose, options);
+      expect(Object.keys(doc.services.app.logging.options)).toEqual(['<<']);
+      expect(Object.keys(doc.services.app.ulimits)).toEqual(['<<']);
+      expect(Object.keys(doc.volumes)).toEqual(['<<']);
+      expect(Object.keys(doc.networks)).toEqual(['<<']);
+    }
+  });
+});

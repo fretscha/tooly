@@ -117,9 +117,9 @@ const WORST_INPUT: Record<string, Row> = {
   'color/convert': accepted({ color: `oklch(0.5 0.2 120 / 0.${'1'.repeat(77)})` }),
   // Nine booleans and three short strings: well under a millisecond.
   'chmod/calculate': accepted({ ownerRead: true, groupWrite: true, otherExecute: true }),
-  // The costliest of 14 shapes of up to 10,000 characters measured with scratchpad/2e/measure-containers.ts (outside
-  // the repo; raw output in the task report): 5,000 words after the image 4.3 ms a call, 1,300 distinct volumes or 900
-  // networks about 3.4 ms, 1,400 -e options 1.8 ms, 2,500 one-letter flags 0.4 ms, one 9,900-character quoted word
+  // The costliest of 16 shapes of up to 10,000 characters measured with scratchpad/2e/measure-containers.ts (outside
+  // the repo; raw output in the task report): 5,000 words after the image 5.3 ms a call, 1,300 distinct volumes or 900
+  // networks about 4 ms, 1,400 -e options 2.3 ms, 2,500 one-letter flags 0.4 ms, one 9,900-character quoted word
   // 0.05 ms. Far below the 100 ms limit for inline modes.
   'containers/run-to-compose': accepted({ command: `docker run app ${'a '.repeat(4_990)}` }),
   'basic-auth/generate': accepted({ username: 'u'.repeat(255), password: 'p'.repeat(255) }),

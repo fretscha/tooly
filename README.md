@@ -383,8 +383,11 @@ host they report `webcrypto-unavailable`.
   `docker create` or `docker container create`, optionally after `sudo`; anything else is `not-docker-run`. Options come
   before the image and everything after it is the `command`. Words are split like a POSIX shell (single and double
   quotes, backslash escapes, a backslash-newline continues the line) but nothing is expanded: `$VAR`, `$(cmd)`,
-  backticks, `~` and globs stay literal text (Compose itself interpolates `$VAR` in a Compose file, close to what the
-  shell would have done, but `$(cmd)` is not run). An unquoted `#` that starts a word begins a comment up to the end of
+  backticks, `~` and globs stay literal text. Compose interpolates `$VAR` in its own files, so a `$` the shell would
+  have kept literal (inside single quotes, or after a backslash) is written as `$$`, and one the shell would have
+  expanded (bare, or inside double quotes) is written as typed and left to Compose's interpolation, which is close to
+  what the shell would have done; `$(cmd)` is not run. `$'...'` (ANSI-C quoting) is refused with `invalid-command`.
+  An unquoted `#` that starts a word begins a comment up to the end of
   the line, as in a shell. Pipes, `&&` and `;` are not understood and end up as words. A newline outside quotes
   separates words. The options read are `--name`, `-h`/`--hostname`, `-u`/`--user`, `-w`/`--workdir`, `--entrypoint`,
   `-p`/`--publish`, `--expose`, `-v`/`--volume`, `--tmpfs`, `-e`/`--env`, `--env-file`, `-l`/`--label`,
@@ -398,10 +401,15 @@ host they report `webcrypto-unavailable`.
   `ignored`, as is `--rm`. A value a typed option cannot use (`--cpus abc`, `--ulimit` without a number, an empty
   value) is skipped and named the same way. A short option that takes a value must be the last of a combined group
   (`-dp 80:80`), and its value is the next word (`-p80:80` and `-p=80:80` are `unknown-option` or `missing-value`).
-  A volume whose source does not start with `/`, `.` or `~` is declared as a named volume (so a Windows drive path is
-  taken for one), and a `--network` that is not `host`, `none`, `bridge` or `container:` is declared `external`. A
-  service is named after `--name`, else after the last path segment of the image, other characters becoming `-`.
-  Compose to `docker run` is not offered.
+  A volume whose source does not start with `/`, `.`, `~` or `\` is declared as a named volume, and a `--network`
+  that is not `host`, `none`, `bridge` or `container:` is declared `external`. A service is named after `--name`,
+  else after the last path segment of the image, other characters becoming `-`.
+  The text is written with YAML 1.1 quoting rules, so values such as `yes`, `no`, `on`, `1:30` and `2001-01-01` are
+  quoted. A `--network` mode and a named network replace each other, the last one given wins, as in Docker. Global
+  options before `run` (`docker --context x run ...`) give `not-docker-run`; `--` and an image that starts with `-`
+  are not supported; the service name falls back to `app` when nothing usable is left of the name or image; an
+  unquoted `#` that starts a word drops the rest of the line. A UNC or Windows drive path as a volume source is a
+  path, not a named volume. Compose to `docker run` is not offered.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

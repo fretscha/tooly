@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, test } from 'vitest';
-import { splitWords } from './words.ts';
+import { splitWords, splitWordsDetailed } from './words.ts';
 
 const invalid = expect.objectContaining({ code: 'invalid-command', field: 'command' }) as unknown;
 
@@ -68,5 +68,18 @@ describe('splitWords', () => {
         expect(splitWords(line)).toEqual(words);
       }),
     );
+  });
+});
+
+describe('splitWordsDetailed', () => {
+  test('compose doubles the dollars the shell kept literal and leaves the others', () => {
+    const words = splitWordsDetailed(`'a$b' "c\\$d" e\\$f "g$h" i$j '$$'`);
+    expect(words.map((word) => word.text)).toEqual(['a$b', 'c$d', 'e$f', 'g$h', 'i$j', '$$']);
+    expect(words.map((word) => word.compose)).toEqual(['a$$b', 'c$$d', 'e$$f', 'g$h', 'i$j', '$$$$']);
+  });
+
+  test('$ and a single quote together is invalid, inside double quotes it is plain text', () => {
+    expect(() => splitWordsDetailed(`a $'b'`)).toThrow(invalid);
+    expect(splitWords(`"$'b'"`)).toEqual([`$'b'`]);
   });
 });

@@ -49,8 +49,15 @@ function childOf(parent: Record<string, unknown>, key: string): Record<string, u
 
 const NETWORK_MODES = new Set(['host', 'none', 'bridge']);
 const network = (values: Values, text: string): boolean => {
-  if (NETWORK_MODES.has(text) || text.startsWith('container:')) values.set('network_mode', text);
-  else listOf(values, 'networks').push(text);
+  // Docker keeps the last --network, and Compose refuses network_mode together with networks, so each kind clears
+  // the other; several named networks in a row still accumulate.
+  if (NETWORK_MODES.has(text) || text.startsWith('container:')) {
+    values.delete('networks');
+    values.set('network_mode', text);
+  } else {
+    values.delete('network_mode');
+    listOf(values, 'networks').push(text);
+  }
   return true;
 };
 
@@ -65,7 +72,8 @@ const ulimit = (values: Values, text: string): boolean => {
   return true;
 };
 
-const CPUS = /^\d{1,15}(?:\.\d{1,15})?$/;
+// Digits with an optional single dot and at least one digit: 1.5, .5 and 1. are all valid for Docker.
+const CPUS = /^(?:\d{1,15}\.?\d{0,15}|\.\d{1,15})$/;
 const cpus = (values: Values, text: string): boolean => {
   if (!CPUS.test(text)) return false;
   values.set('cpus', Number(text));

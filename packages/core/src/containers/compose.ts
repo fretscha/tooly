@@ -1,8 +1,7 @@
-import { Scalar } from 'yaml';
+import { Document, Scalar, visit } from 'yaml';
 import { ToolError } from '../errors.ts';
-import { stringifyYaml } from '../format/yaml.ts';
 import { BY_NAME, SERVICE_KEYS, listOf, plainMap, takesValue, type OptionDef, type Values } from './options.ts';
-import { splitWords } from './words.ts';
+import { splitWordsDetailed, type Word } from './words.ts';
 
 function fail(code: string, message: string): never {
   throw new ToolError(code, message, { field: 'command' });
@@ -20,11 +19,32 @@ function quoted(text: string): Scalar {
   return scalar;
 }
 
-function serviceName(values: Values, image: string): string {
-  const named = values.get('container_name');
+// Taken from the words as typed, not their Compose form, so a literal dollar becomes one `-` and not two.
+function serviceName(name: string | undefined, image: string): string {
   const derived = (image.split('@')[0] as string).split('/').pop()?.split(':')[0] ?? '';
-  const base = typeof named === 'string' && named !== '' ? named : derived;
+  const base = name !== undefined && name !== '' ? name : derived;
   return base.replace(/[^a-zA-Z0-9._-]/g, '-') || 'app';
+}
+
+// Version 1.1 makes the writer quote nearly every string that a YAML 1.1 reader would take for something else (yes, no,
+// on, off, y, n, 1:30, 2001-01-01, 1_000, 0b11), which Compose files meet in PyYAML-based tools. Numbers and booleans
+// written on purpose stay as they are, and no %YAML line is written. The library leaves `=` (the value tag) and `<<`
+// (the merge key) plain, so those are quoted by hand, as keys as well as values.
+const QUOTED_ALWAYS = new Set(['=', '<<']);
+
+function write(document: unknown): string {
+  // The 1.1 merge tag would write a string `<<` plain whatever its style, so it is left out of the writer's tags.
+  const tree = new Document(document, {
+    version: '1.1',
+    aliasDuplicateObjects: false,
+    customTags: (tags) => tags.filter((tag) => typeof tag === 'string' || tag.tag !== 'tag:yaml.org,2002:merge'),
+  });
+  visit(tree, {
+    Scalar(_key, node) {
+      if (typeof node.value === 'string' && QUOTED_ALWAYS.has(node.value)) node.type = Scalar.QUOTE_DOUBLE;
+    },
+  });
+  return tree.toString({ indent: 2, lineWidth: 0 });
 }
 
 function finalise(key: string, value: unknown): unknown {
@@ -40,19 +60,23 @@ function finalise(key: string, value: unknown): unknown {
 }
 
 export function runToCompose(command: string): { compose: string; ignored: string[] } {
-  const words = splitWords(command);
+  const words = splitWordsDetailed(command);
+  const is = (word: Word | undefined, text: string): boolean => word?.text === text;
   let at = 0;
-  if (words[at] === 'sudo') at += 1;
-  if (words[at] !== 'docker') notDockerRun();
+  if (is(words[at], 'sudo')) at += 1;
+  if (!is(words[at], 'docker')) notDockerRun();
   at += 1;
-  if (words[at] === 'container') at += 1;
-  if (words[at] !== 'run' && words[at] !== 'create') notDockerRun();
+  if (is(words[at], 'container')) at += 1;
+  if (!is(words[at], 'run') && !is(words[at], 'create')) notDockerRun();
   at += 1;
 
   const values: Values = new Map();
   const ignored = new Set<string>();
 
-  const apply = (option: OptionDef, name: string, text: string): void => {
+  // Options are recognised on the typed text, and every value that is written is the Compose form of its word.
+  let nameText: string | undefined;
+  const apply = (option: OptionDef, name: string, text: string, typed: string): void => {
+    if (option.kind === 'value' && option.key === 'container_name' && text !== '') nameText = typed;
     if (text === '') {
       ignored.add(name);
     } else if (option.kind === 'value') {
@@ -63,22 +87,26 @@ export function runToCompose(command: string): { compose: string; ignored: strin
       ignored.add(name);
     }
   };
-  const next = (): string => {
+  const next = (): Word => {
     const word = words[at];
     if (word === undefined) missingValue();
     at += 1;
-    return word as string;
+    return word as Word;
   };
 
   let image: string | undefined;
+  let imageText = '';
   while (at < words.length) {
-    const word = words[at] as string;
+    const current = words[at] as Word;
+    const word = current.text;
     at += 1;
     if (!word.startsWith('-') || word === '-') {
-      image = word;
+      image = current.compose;
+      imageText = word;
       break;
     }
     if (word.startsWith('--')) {
+      // The first `=` is the same character in both forms, and the part before it holds no dollar that matters.
       const equals = word.indexOf('=');
       const name = equals < 0 ? word : word.slice(0, equals);
       const option = BY_NAME.get(name);
@@ -86,7 +114,12 @@ export function runToCompose(command: string): { compose: string; ignored: strin
         if (equals < 0) unknownOption();
         ignored.add(name);
       } else if (takesValue(option)) {
-        apply(option, name, equals < 0 ? next() : word.slice(equals + 1));
+        if (equals < 0) {
+          const value = next();
+          apply(option, name, value.compose, value.text);
+        } else {
+          apply(option, name, current.compose.slice(current.compose.indexOf('=') + 1), word.slice(equals + 1));
+        }
       } else if (option.kind === 'flag') {
         const given = equals < 0 ? 'true' : word.slice(equals + 1);
         if (given === 'true') values.set(option.key, true);
@@ -103,7 +136,8 @@ export function runToCompose(command: string): { compose: string; ignored: strin
       if (!option) unknownOption();
       else if (takesValue(option)) {
         if (index < letters.length - 1) missingValue();
-        apply(option, name, next());
+        const value = next();
+        apply(option, name, value.compose, value.text);
       } else if (option.kind === 'flag') values.set(option.key, true);
     });
   }
@@ -112,19 +146,21 @@ export function runToCompose(command: string): { compose: string; ignored: strin
   const service = plainMap();
   service['image'] = image;
   for (const key of SERVICE_KEYS) if (values.has(key)) service[key] = finalise(key, values.get(key));
-  const rest = words.slice(at);
+  const rest = words.slice(at).map((word) => word.compose);
   if (rest.length > 0) service['command'] = rest;
 
   const document = plainMap();
   const services = plainMap();
-  services[serviceName(values, image)] = service;
+  services[serviceName(nameText, imageText)] = service;
   document['services'] = services;
 
   const volumes = plainMap();
   for (const spec of (values.get('volumes') as string[] | undefined) ?? []) {
     const colon = spec.indexOf(':');
     const source = colon < 0 ? '' : spec.slice(0, colon);
-    if (source !== '' && !/^[/.~]/.test(source)) volumes[source] = {};
+    // A Windows drive (C:\x) or UNC (\\server\share) path is a path, whatever the colon after the letter suggests.
+    const isPath = /^[/.~\\]/.test(source) || /^[A-Za-z]:[\\/]/.test(spec);
+    if (source !== '' && !isPath) volumes[source] = {};
   }
   if (Object.keys(volumes).length > 0) document['volumes'] = volumes;
 
@@ -132,5 +168,5 @@ export function runToCompose(command: string): { compose: string; ignored: strin
   for (const name of (values.get('networks') as string[] | undefined) ?? []) networks[name] = { external: true };
   if (Object.keys(networks).length > 0) document['networks'] = networks;
 
-  return { compose: stringifyYaml(document, 2), ignored: [...ignored] };
+  return { compose: write(document), ignored: [...ignored] };
 }
