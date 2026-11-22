@@ -201,8 +201,8 @@ failure at a 64 MB heap). The result is checked against `MAX_WRITTEN_LENGTH` aft
 result in the measurements was 8.9 million characters. The bounds rest on one release of micromark and of
 micromark-extension-gfm: both are pinned, `packages/core/src/markdown/markdownVersion.test.ts` fails on any other
 version and lists what to re-measure, and Dependabot proposes them in pull requests of their own. Time is bounded only
-by the 5 second limit of the browser worker and of the server's worker pool (a call that nests quotes and lists can
-take over 7 seconds); the command line has no limit.
+by the 5 second limit of the browser worker and of the server's worker pool (the slowest accepted text found, `- `
+repeated 9,999 times and one line of text, took 7.5 to 9.8 seconds); the command line has no limit.
 
 ## Rich-text editor
 

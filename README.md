@@ -413,7 +413,7 @@ host they report `webcrypto-unavailable`.
   was 8.9 million characters (a destination of ideographic spaces, which are written as nine characters each, used as
   an image just under the reference bound). The time is not bounded by the cap: the parser takes time that grows with
   the square of the input or worse for deeply nested quotes and lists, and the slowest accepted text found (`- `
-  repeated 9,999 times and one line of text) took 7.5 to 10 seconds. The web app and the server stop a call after 5
+  repeated 9,999 times and one line of text) took 7.5 to 9.8 seconds. The web app and the server stop a call after 5
   seconds (the server runs it in its worker pool, so other requests are not held up); the command line has no time
   limit. The two bounds were measured against micromark 4.0.3 and micromark-extension-gfm 3.0.0, which are pinned: a
   test fails when either changes and says to re-measure first, and Dependabot proposes them on their own. Raw HTML in
