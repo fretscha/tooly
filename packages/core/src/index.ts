@@ -101,3 +101,4 @@ export type { QrOptions, WifiInput } from './qr/qr.ts';
 export { MAX_REFERENCE_UNITS, MAX_TABLE_CELLS, markdownToHtml } from './markdown/markdown.ts';
 export { generateMetaTags } from './metatags/metatags.ts';
 export type { MetaTagsInput } from './metatags/metatags.ts';
+export { convertColor, type ColorOutput } from './color/color.ts';

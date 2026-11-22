@@ -373,6 +373,11 @@ host they report `webcrypto-unavailable`.
   that the URL written is the URL checked; anything else is refused with `invalid-url`. They are written as typed. A
   line break inside any other value becomes a space, so that a tag stays on one line, and control characters other than
   a tab are dropped.
+- **Colour converter:** at most 100 characters. The text is trimmed and read as a CSS colour by culori 4.0.2: a name,
+  hex of 3, 4, 6 or 8 digits, `rgb()`, `hsl()`, `hwb()`, `lab()`, `lch()`, `oklab()`, `oklch()` or `color()`. It
+  refuses `currentcolor`, a system colour, `color-mix()`, relative colour syntax, `calc()` and a number too large to
+  hold, all with `invalid-color`. A colour outside sRGB is clamped into it channel by channel (not gamut-mapped), and
+  every output is computed from the clamped colour.
 - **Output size:** a result above 16 Mi characters (`MAX_WRITTEN_LENGTH` in `packages/core/src/format/limits.ts`) is
   refused with `output-too-large`. Format Studio estimates the size from the parsed document and refuses before it
   writes anything. The regex tester counts the text of its matches as it collects them and stops there. The SQL formatter and the text

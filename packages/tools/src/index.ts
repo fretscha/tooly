@@ -5,6 +5,7 @@ import { baseTool } from './tools/base/tool.ts';
 import { basicAuthTool } from './tools/basic-auth/tool.ts';
 import { bip39Tool } from './tools/bip39/tool.ts';
 import { codecTool } from './tools/codec/tool.ts';
+import { colorTool } from './tools/color/tool.ts';
 import { cronTool } from './tools/cron/tool.ts';
 import { dateTimeTool } from './tools/date-time/tool.ts';
 import { diffTool } from './tools/diff/tool.ts';
@@ -61,6 +62,7 @@ const tools: ToolDef[] = [
   basicAuthTool,
   bip39Tool,
   codecTool,
+  colorTool,
   cronTool,
   dateTimeTool,
   diffTool,

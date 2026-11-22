@@ -1065,5 +1065,17 @@
   "tool_meta_tags_option_type_website": "Website",
   "tool_meta_tags_option_type_article": "Artikel",
   "tool_meta_tags_option_twitterCard_summary": "Zusammenfassung",
-  "tool_meta_tags_option_twitterCard_summary_large_image": "Zusammenfassung mit großem Bild"
+  "tool_meta_tags_option_twitterCard_summary_large_image": "Zusammenfassung mit großem Bild",
+  "tool_color_name": "Farbkonverter",
+  "tool_color_description": "Wandelt eine CSS-Farbe (einen Namen, Hex, rgb(), hsl(), hwb(), lab(), lch(), oklab(), oklch() oder color()) in Hex, RGB, HSL, HWB, LCH, OKLCH und CMYK um und nennt ihren Namen, wenn sie genau einem der CSS-Farbnamen entspricht. Eine Farbe außerhalb des sRGB-Farbraums wird zuerst in ihn hineingeklemmt, ein Alphawert wird auf zwei Dezimalstellen geschrieben.",
+  "tool_color_mode_convert": "Umwandeln",
+  "tool_color_field_color": "Farbe",
+  "tool_color_out_hex": "Hex",
+  "tool_color_out_rgb": "RGB",
+  "tool_color_out_hsl": "HSL",
+  "tool_color_out_hwb": "HWB",
+  "tool_color_out_lch": "LCH",
+  "tool_color_out_oklch": "OKLCH",
+  "tool_color_out_cmyk": "CMYK",
+  "tool_color_out_name": "CSS-Farbname"
 }

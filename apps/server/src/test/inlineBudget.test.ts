@@ -110,6 +110,10 @@ const WORST_INPUT: Record<string, Row> = {
   // 21 shapes of 1,000 characters were timed (each of ( / ; space 0 ) a . _ repeated, 'Mozilla/5.0 (' followed by each,
   // a real user agent repeated, and two repeated fragments); 1,000 opening parentheses were slowest: 2.1 ms on the first
   // call, 0.12 ms after it, far below the 100 ms limit for inline modes.
+  // The costliest of 25 shapes of 100 characters measured (long numbers, nested functions, long runs of spaces, chains
+  // of units and signs; scripts and raw output in the task report): every one took 0.003 to 0.02 ms a call, the
+  // accepted ones slowest with a long alpha. Far below the 100 ms limit.
+  'color/convert': accepted({ color: `oklch(0.5 0.2 120 / 0.${'1'.repeat(77)})` }),
   'user-agent/parse': accepted({ userAgent: '('.repeat(1_000) }),
   'basic-auth/generate': accepted({ username: 'u'.repeat(255), password: 'p'.repeat(255) }),
   'random-port/generate': accepted({ min: 1, max: 65_535 }),

@@ -11,6 +11,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   'basic-auth': () => import('@tooly/tools/tools/basic-auth').then((m) => m.basicAuthTool),
   bip39: () => import('@tooly/tools/tools/bip39').then((m) => m.bip39Tool),
   codec: () => import('@tooly/tools/tools/codec').then((m) => m.codecTool),
+  color: () => import('@tooly/tools/tools/color').then((m) => m.colorTool),
   cron: () => import('@tooly/tools/tools/cron').then((m) => m.cronTool),
   'date-time': () => import('@tooly/tools/tools/date-time').then((m) => m.dateTimeTool),
   diff: () => import('@tooly/tools/tools/diff').then((m) => m.diffTool),

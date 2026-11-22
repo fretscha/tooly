@@ -1065,5 +1065,17 @@
   "tool_meta_tags_option_type_website": "Website",
   "tool_meta_tags_option_type_article": "Article",
   "tool_meta_tags_option_twitterCard_summary": "Summary",
-  "tool_meta_tags_option_twitterCard_summary_large_image": "Summary with a large image"
+  "tool_meta_tags_option_twitterCard_summary_large_image": "Summary with a large image",
+  "tool_color_name": "Colour converter",
+  "tool_color_description": "Convert a CSS colour (a name, hex, rgb(), hsl(), hwb(), lab(), lch(), oklab(), oklch() or color() value) to hex, RGB, HSL, HWB, LCH, OKLCH and CMYK, and name it when it is exactly one of the CSS colour names. A colour outside the sRGB gamut is clamped into it first, and an alpha is written to two decimals.",
+  "tool_color_mode_convert": "Convert",
+  "tool_color_field_color": "Colour",
+  "tool_color_out_hex": "Hex",
+  "tool_color_out_rgb": "RGB",
+  "tool_color_out_hsl": "HSL",
+  "tool_color_out_hwb": "HWB",
+  "tool_color_out_lch": "LCH",
+  "tool_color_out_oklch": "OKLCH",
+  "tool_color_out_cmyk": "CMYK",
+  "tool_color_out_name": "CSS colour name"
 }

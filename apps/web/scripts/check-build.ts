@@ -144,6 +144,8 @@ const LIBRARIES: Record<string, string> = {
   figlet: 'Invalid font file: missing header',
   'lorem-ipsum': 'Minimum number of sentences per paragraph',
   bowser: 'UserAgent should be a string',
+  // culori brings no message of its own; its table of the CSS colour names is in no other library.
+  culori: 'lightgoldenrodyellow',
   cronstrue: 'Expression contains invalid values',
   mathjs: 'Factory, Object, or Array expected',
   uqr: 'uqr only supports encoding string and binary data',

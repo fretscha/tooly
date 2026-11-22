@@ -11,6 +11,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   'basic-auth': () => import('@tooly/tools/specs/basic-auth').then((m) => m.basicAuthSpec),
   bip39: () => import('@tooly/tools/specs/bip39').then((m) => m.bip39Spec),
   codec: () => import('@tooly/tools/specs/codec').then((m) => m.codecSpec),
+  color: () => import('@tooly/tools/specs/color').then((m) => m.colorSpec),
   cron: () => import('@tooly/tools/specs/cron').then((m) => m.cronSpec),
   'date-time': () => import('@tooly/tools/specs/date-time').then((m) => m.dateTimeSpec),
   diff: () => import('@tooly/tools/specs/diff').then((m) => m.diffSpec),
