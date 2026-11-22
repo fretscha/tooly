@@ -151,3 +151,34 @@ export function noticeProblems(notice: string | undefined, libraries: readonly s
   }
   return problems;
 }
+
+/** A string only the emoji data holds (the slug of one entry of unicode-emoji-json's grouped file). */
+export const EMOJI_DATA_MARKER = 'grinning_face_with_big_eyes';
+
+/**
+ * Problems of a data file that one tool's page loads by a dynamic import and nobody else may: its marker must be in
+ * exactly one chunk, which only the tool's UI chunk (`uiChunk`) references, and no page names it.
+ */
+export function dataChunkProblems(
+  label: string,
+  marker: string,
+  chunks: ReadonlyMap<string, string>,
+  pages: ReadonlyMap<string, string>,
+  uiChunk: string | undefined,
+): string[] {
+  const carriers = [...chunks].filter(([, code]) => code.includes(marker)).map(([file]) => file);
+  if (carriers.length === 0) return [`${label} was not found in any chunk (marker changed?)`];
+  const [carrier] = carriers;
+  if (carriers.length > 1 || carrier === undefined)
+    return [`${label} is in ${String(carriers.length)} chunks, expected 1`];
+  if (uiChunk === undefined) return [`${label}: the chunk of the tool UI was not found`];
+  const name = carrier.slice('_astro/'.length);
+  const references = (code: string): boolean => code.includes(name);
+  const problems = [...chunks, ...pages]
+    .filter(([file, code]) => file !== carrier && file !== uiChunk && references(code))
+    .map(([file]) => `${label} (${carrier}) is referenced by ${file}`);
+  const ui = chunks.get(uiChunk) ?? '';
+  const imported = new RegExp(`(?:from|import)\\s*\\(?\\s*["'\`]\\./${name.replaceAll('.', '\\.')}["'\`]`).test(ui);
+  if (!imported) problems.push(`${label} (${carrier}) is not imported by ${uiChunk}`);
+  return problems;
+}

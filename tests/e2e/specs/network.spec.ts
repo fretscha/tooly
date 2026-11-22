@@ -116,6 +116,39 @@ test.describe('the key code and device pages in the network check', () => {
   }
 });
 
+test.describe('the emoji picker', () => {
+  test('loads its data from this origin only, copies the emoji, and stores nothing or puts nothing in the URL', async ({
+    page,
+    site,
+    requests,
+  }) => {
+    const mode = registry.getTool('emoji')?.modes[0];
+    expect(mode?.runsOn, 'emoji runs in the browser').toBe('browser');
+    expect(mode?.api, 'emoji has no API').toBe(false);
+    await site.gotoTool('emoji');
+    const before = new URL(page.url()).search;
+    const output = await driverFor({ slug: 'emoji' })?.({ page, mode: mode as NonNullable<typeof mode>, example: {} });
+    expect(output, 'driver for emoji').toBeDefined();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('🚀');
+    // The data chunk was fetched by this page, from this origin.
+    expect(requests().some((request) => /\/data-by-group[.-][\w-]+\.js$/.test(request.url))).toBe(true);
+
+    expect(new URL(page.url()).search).toBe(before);
+    expect(new URL(page.url()).hash).toBe('');
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+    const origin = new URL(page.url()).origin;
+    expect(requests().filter((request) => request.origin !== origin || request.method !== 'GET')).toEqual([]);
+  });
+
+  test('the German page shows the German group names and says the names are English', async ({ page, site }) => {
+    await site.gotoTool('emoji', {}, { locale: 'de' });
+    await expect(page.getByRole('heading', { level: 2, name: 'Smileys & Emotionen' })).toBeVisible();
+    await expect(page.locator('#tool-root').getByRole('heading', { level: 2 })).toHaveCount(9);
+    await expect(page.getByText('Die Namen der Emoji sind englisch.')).toBeVisible();
+  });
+});
+
 test.describe('MAC vendor table', () => {
   test('a lookup loads the table from this origin and nothing else', async ({ page, site, requests }) => {
     const mode = registry.getTool('mac')?.modes.find((entry) => entry.id === 'lookup');

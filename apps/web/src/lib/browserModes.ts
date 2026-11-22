@@ -19,6 +19,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   'device-info': () => import('@tooly/tools/tools/device-info').then((m) => m.deviceInfoTool),
   diff: () => import('@tooly/tools/tools/diff').then((m) => m.diffTool),
   'email-normalize': () => import('@tooly/tools/tools/email-normalize').then((m) => m.emailNormalizeTool),
+  emoji: () => import('@tooly/tools/tools/emoji').then((m) => m.emojiTool),
   encrypt: () => import('@tooly/tools/tools/encrypt').then((m) => m.encryptTool),
   eta: () => import('@tooly/tools/tools/eta').then((m) => m.etaTool),
   'file-base64': () => import('@tooly/tools/tools/file-base64').then((m) => m.fileBase64Tool),

@@ -389,6 +389,12 @@ host they report `webcrypto-unavailable`.
   memory, touch points, cookie and online state, and time zone. A value the browser does not offer shows a dash. The
   values are read again when the window is resized or the screen orientation changes. Nothing is sent, stored or put
   in the URL.
+- **Emoji picker:** runs on the page only and has no HTTP API route or CLI command (`tooly emoji search` refuses with
+  `browser-only`). It lists the 1,914 emoji of the Unicode emoji data in `unicode-emoji-json` 0.9.0 (without skin tone
+  variants) under their nine groups, and a click copies one to the clipboard and names its code points. The search box
+  takes at most 100 characters; every word must occur in an emoji's name. The data is a chunk of its own, loaded when
+  the page opens; no other page fetches it. Group names and labels are translated, the emoji names are English. The
+  glyphs come from the system's emoji font. Nothing is stored or put in the URL.
 - **Chmod calculator:** the nine read, write and execute bits only; setuid, setgid and the sticky bit are not covered.
 - **Docker run to Compose:** at most 10,000 characters. The command is `docker run`, `docker container run`,
   `docker create` or `docker container create`, optionally after `sudo`; anything else is `not-docker-run`. Options come

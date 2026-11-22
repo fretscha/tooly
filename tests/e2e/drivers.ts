@@ -143,6 +143,17 @@ export const drivers: Record<string, Driver> = {
     return table;
   },
 
+  emoji: async ({ page }) => {
+    // Without this a headless browser refuses the clipboard write, and the page rightly says so.
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+    // The data is a lazy chunk, so the search box is there before the emoji are.
+    await page.getByLabel('Search emoji by name', { exact: true }).fill('rocket');
+    await page.getByRole('button', { name: 'rocket', exact: true }).click();
+    const status = page.getByTestId('emoji-status');
+    await expect(status).toContainText('Copied');
+    return status;
+  },
+
   'device-info': ({ page }) => Promise.resolve(page.getByRole('row', { name: /^User agent / })),
 
   'dns-lookup': async ({ page, example }) => {

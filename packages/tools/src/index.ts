@@ -14,6 +14,7 @@ import { deviceInfoTool } from './tools/device-info/tool.ts';
 import { diffTool } from './tools/diff/tool.ts';
 import { dnsLookupTool } from './tools/dns-lookup/tool.ts';
 import { emailNormalizeTool } from './tools/email-normalize/tool.ts';
+import { emojiTool } from './tools/emoji/tool.ts';
 import { encryptTool } from './tools/encrypt/tool.ts';
 import { etaTool } from './tools/eta/tool.ts';
 import { fileBase64Tool } from './tools/file-base64/tool.ts';
@@ -75,6 +76,7 @@ const tools: ToolDef[] = [
   diffTool,
   dnsLookupTool,
   emailNormalizeTool,
+  emojiTool,
   encryptTool,
   etaTool,
   fileBase64Tool,

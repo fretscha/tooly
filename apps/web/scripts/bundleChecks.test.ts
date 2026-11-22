@@ -4,8 +4,10 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  EMOJI_DATA_MARKER,
   NEVER_SHIPPED,
   PHONE_METADATA,
+  dataChunkProblems,
   forbiddenLibraries,
   formToolChunk,
   librariesOutside,
@@ -249,5 +251,60 @@ describe('noticeProblems', () => {
 
   it('fails when the file holds no package section at all', () => {
     expect(noticeProblems('Third-party software in X.\n', [])).toEqual(['THIRD_PARTY_LICENSES.txt names no package']);
+  });
+});
+
+describe('dataChunkProblems', () => {
+  const marker = 'DATA_ROW';
+  const base = new Map([
+    ['_astro/data.h1.js', `var e=JSON.parse(\`[{"x":"${marker}"}]\`);export{e as default};`],
+    ['_astro/UI.e1.js', 'const load=()=>import(`./data.h1.js`);'],
+    ['_astro/UI.c1.js', 'export{};'],
+  ]);
+  const pages = new Map([['codec.html', '<script src="/_astro/UI.c1.js"></script>']]);
+  const check = (chunks = base, html = pages, ui: string | null = '_astro/UI.e1.js') =>
+    dataChunkProblems('emoji data', marker, chunks, html, ui ?? undefined);
+
+  it('reports nothing when only the chunk of the tool UI imports the data chunk', () => {
+    expect(check()).toEqual([]);
+  });
+
+  it('reports data found nowhere, so a renamed marker cannot pass silently', () => {
+    expect(check(new Map([...base].map(([file, code]) => [file, code.replace(marker, 'x')])))).toEqual([
+      'emoji data was not found in any chunk (marker changed?)',
+    ]);
+  });
+
+  it('reports a copy in a second chunk', () => {
+    const copy = new Map(base).set('_astro/other.js', marker);
+    expect(check(copy)).toEqual(['emoji data is in 2 chunks, expected 1']);
+  });
+
+  it('reports a chunk other than the tool UI that imports it, statically or dynamically', () => {
+    const shared = new Map(base).set('_astro/ToolLoader.b.js', 'import{default as d}from"./data.h1.js";');
+    expect(check(shared)).toEqual(['emoji data (_astro/data.h1.js) is referenced by _astro/ToolLoader.b.js']);
+    const lazy = new Map(base).set('_astro/UI.c1.js', 'const f=()=>import(`./data.h1.js`);');
+    expect(check(lazy)).toEqual(['emoji data (_astro/data.h1.js) is referenced by _astro/UI.c1.js']);
+  });
+
+  it('reports a page that references it', () => {
+    const html = new Map([['codec.html', '<link rel="modulepreload" href="/_astro/data.h1.js">']]);
+    expect(check(base, html)).toEqual(['emoji data (_astro/data.h1.js) is referenced by codec.html']);
+  });
+
+  it('reports a tool UI chunk that could not be found, and one that does not import the data', () => {
+    expect(check(base, pages, null)).toContain('emoji data: the chunk of the tool UI was not found');
+    expect(check(base, pages, '_astro/UI.c1.js')).toEqual([
+      'emoji data (_astro/data.h1.js) is referenced by _astro/UI.e1.js',
+      'emoji data (_astro/data.h1.js) is not imported by _astro/UI.c1.js',
+    ]);
+  });
+});
+
+describe('EMOJI_DATA_MARKER', () => {
+  it('is in the grouped data file of the installed package, and in no other file of the web app source', () => {
+    const require = createRequire(import.meta.url);
+    const file = require.resolve('unicode-emoji-json/data-by-group.json');
+    expect(readFileSync(file, 'utf8')).toContain(EMOJI_DATA_MARKER);
   });
 });

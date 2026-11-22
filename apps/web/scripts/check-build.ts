@@ -9,8 +9,10 @@ import { join, relative, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { registry } from '@tooly/tools';
 import {
+  EMOJI_DATA_MARKER,
   NEVER_SHIPPED,
   PHONE_METADATA,
+  dataChunkProblems,
   forbiddenLibraries,
   formToolChunk,
   librariesOutside,
@@ -174,7 +176,8 @@ for (const problem of phoneMetadataCopies(jsText)) problems.push(problem);
 // the packages whose code arrives without a module id (no marker can find those, so they are named directly).
 const noticePath = join(dir, 'THIRD_PARTY_LICENSES.txt');
 const notice = existsSync(noticePath) ? readFileSync(noticePath, 'utf8') : undefined;
-for (const problem of noticeProblems(notice, [...Object.keys(LIBRARIES), ...ASSET_PACKAGES])) problems.push(problem);
+for (const problem of noticeProblems(notice, [...Object.keys(LIBRARIES), 'unicode-emoji-json', ...ASSET_PACKAGES]))
+  problems.push(problem);
 // The MAC vendor table (1.6 MB) is fetched by a dynamic import when a lookup runs; a static import would make the
 // generator download it too.
 for (const [file, code] of jsText)
@@ -194,6 +197,17 @@ for (const font of fontChunks) {
   }
 }
 const uiChunks = toolUiChunks(jsText);
+// The emoji data (about 1,900 entries) is a chunk of its own that only the emoji picker's UI chunk imports, when the
+// page has loaded; no other page may fetch or preload it.
+const pageHtml = new Map(htmlFiles.map((f) => [f, readFileSync(join(dir, f), 'utf8')]));
+for (const problem of dataChunkProblems(
+  'unicode-emoji-json',
+  EMOJI_DATA_MARKER,
+  jsText,
+  pageHtml,
+  uiChunks.get('emoji'),
+))
+  problems.push(problem);
 // A tool with a UI.svelte has its own chunk (src/tools/index.test.ts keeps TOOL_UIS in step with those files); the
 // others render through the shared form chunk.
 const toolsDir = join(import.meta.dirname, '..', 'src', 'tools');
@@ -261,6 +275,11 @@ if (formChunk) {
   const formTools = registry.tools.filter((tool) => !uiChunks.has(tool.slug)).map((tool) => tool.slug);
   console.log(`    ${'(form)'.padEnd(20)} ${formChunk.padEnd(40)} ${kb(sizeOf(formChunk).gzip).padStart(10)}`);
   console.log(`      used by: ${formTools.length > 0 ? formTools.join(', ') : '(no tool yet)'}`);
+}
+const emojiData = [...jsText].find(([, code]) => code.includes(EMOJI_DATA_MARKER))?.[0];
+if (emojiData) {
+  const { raw, gzip } = sizeOf(emojiData);
+  console.log(`  emoji data chunk (loaded by the emoji picker only): ${emojiData}, ${kb(raw)} raw, ${kb(gzip)} gzip`);
 }
 console.log('  worker chunks (gzip):');
 for (const file of [...workerChunks].sort())

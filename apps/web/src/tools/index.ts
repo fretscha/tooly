@@ -12,6 +12,7 @@ export const TOOL_UIS: Readonly<Record<string, () => Promise<ToolUiModule>>> = {
   'device-info': () => import('./device-info/UI.svelte'),
   diff: () => import('./diff/UI.svelte'),
   'dns-lookup': () => import('./dns-lookup/UI.svelte'),
+  emoji: () => import('./emoji/UI.svelte'),
   'file-base64': () => import('./file-base64/UI.svelte'),
   format: () => import('./format/UI.svelte'),
   'git-cheat-sheet': () => import('./git-cheat-sheet/UI.svelte'),

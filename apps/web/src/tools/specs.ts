@@ -19,6 +19,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   'device-info': () => import('@tooly/tools/specs/device-info').then((m) => m.deviceInfoSpec),
   diff: () => import('@tooly/tools/specs/diff').then((m) => m.diffSpec),
   'email-normalize': () => import('@tooly/tools/specs/email-normalize').then((m) => m.emailNormalizeSpec),
+  emoji: () => import('@tooly/tools/specs/emoji').then((m) => m.emojiSpec),
   encrypt: () => import('@tooly/tools/specs/encrypt').then((m) => m.encryptSpec),
   eta: () => import('@tooly/tools/specs/eta').then((m) => m.etaSpec),
   'file-base64': () => import('@tooly/tools/specs/file-base64').then((m) => m.fileBase64Spec),
