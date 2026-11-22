@@ -1,6 +1,11 @@
 import { fileURLToPath } from 'node:url';
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+// Every test spawns type-aware eslint work, and the first one also pays for loading the project. Alone the slowest test
+// takes about 2.2 s; in a full `pnpm test`, with 200 other files competing for the CPU, it took 5.2 to 7.1 s and
+// tripped vitest's 5 s default. The timeout is ten times the slowest figure measured, so only a hang fails.
+vi.setConfig({ testTimeout: 90_000 });
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
 const eslint = new ESLint({ cwd: repoRoot });
