@@ -56,7 +56,7 @@ const FUNCTIONAL_CHECKS: Record<
   },
 };
 
-// The browser-only modes of milestone 2E (and of the stopwatch of 2D): neither contract test runs them.
+// The browser-only modes of milestone 2E: neither contract test runs them.
 const BROWSER_ONLY_2E = [
   'keycode/watch',
   'device-info/show',
