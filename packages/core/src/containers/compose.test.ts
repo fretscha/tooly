@@ -257,10 +257,32 @@ describe('runToCompose', () => {
       'docker run --SECRETWORD x nginx',
       'docker run -e SECRETWORD',
       "docker run 'SECRETWORD",
+      'docker run nginx && SECRETWORD',
     ])
       expect(() => runToCompose(command), command).toThrow(
         expect.objectContaining({ message: expect.not.stringContaining('SECRETWORD') as unknown }) as unknown,
       );
+  });
+
+  test('an unquoted &&, ||, | or ; is refused, since the rest is another command; a quoted one is a word', () => {
+    for (const command of [
+      'docker run -d --name web nginx && docker logs -f web',
+      'docker run nginx || true',
+      'docker run nginx | tee log',
+      'docker run nginx ; echo done',
+      'docker run nginx; echo done',
+      'docker run -e A=b;c nginx',
+      'docker run nginx&&x',
+    ])
+      expect(() => runToCompose(command), command).toThrow(code('shell-operator'));
+    expect(yamlOf(`docker run nginx '&&' "||" \\| ';' a\\;b`).services.nginx.command).toEqual([
+      '&&',
+      '||',
+      '|',
+      ';',
+      'a;b',
+    ]);
+    expect(yamlOf('docker run nginx # then && docker logs').services.nginx).toEqual({ image: 'nginx' });
   });
 
   test('a comment at the end of a pasted command is dropped', () => {

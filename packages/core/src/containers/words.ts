@@ -25,6 +25,8 @@ export interface Word {
    * backslash. Compose runs no commands, and `compose` alone cannot tell such a backtick from a literal one.
    */
   substitution: boolean;
+  /** The shell would end the command inside this word: an unquoted, unescaped `;`, `|` or `&&`. */
+  operator: boolean;
 }
 
 const literal = (text: string): string => text.replaceAll('$', '$$$$');
@@ -39,6 +41,7 @@ export function splitWordsDetailed(command: string): Word[] {
   let text = '';
   let compose = '';
   let substitution = false;
+  let operator = false;
   let inWord = false;
   let i = 0;
   const length = command.length;
@@ -110,10 +113,11 @@ export function splitWordsDetailed(command: string): Word[] {
         i += 2;
       }
     } else if (BLANK.has(char)) {
-      if (inWord) words.push({ text, compose, substitution });
+      if (inWord) words.push({ text, compose, substitution, operator });
       text = '';
       compose = '';
       substitution = false;
+      operator = false;
       inWord = false;
       i += 1;
     } else if (char === '#' && !inWord) {
@@ -121,12 +125,13 @@ export function splitWordsDetailed(command: string): Word[] {
       i = end < 0 ? length : end;
     } else {
       if (char === '$' && command[i + 1] === "'") fail();
+      if (char === ';' || char === '|' || (char === '&' && command[i + 1] === '&')) operator = true;
       addActive(i);
       inWord = true;
       i += 1;
     }
   }
-  if (inWord) words.push({ text, compose, substitution });
+  if (inWord) words.push({ text, compose, substitution, operator });
   return words;
 }
 

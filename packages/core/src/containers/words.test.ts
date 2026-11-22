@@ -96,6 +96,25 @@ describe('splitWordsDetailed', () => {
     ]);
   });
 
+  test('a word holds an operator when the shell would end the command in it', () => {
+    const words = splitWordsDetailed(`&& a;b x|y || ; ';' "&&" \\; \\| a\\&\\& & a&b "a;b"`);
+    expect(words.map((word) => word.operator)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
   test('$ and a single quote together is invalid, inside double quotes it is plain text', () => {
     expect(() => splitWordsDetailed(`a $'b'`)).toThrow(invalid);
     expect(splitWords(`"$'b'"`)).toEqual([`$'b'`]);

@@ -63,6 +63,15 @@ function finalise(key: string, value: unknown): unknown {
 
 export function runToCompose(command: string): { compose: string; ignored: string[] } {
   const words = splitWordsDetailed(command);
+  // What follows an operator is another command, which a Compose service cannot hold; writing it into `command:`
+  // would be wrong output that looks right.
+  if (words.some((word) => word.operator)) {
+    fail(
+      'shell-operator',
+      'The command joins several commands with &&, ||, | or ;. Paste the docker run command alone, or quote the ' +
+        'character where it belongs to a value.',
+    );
+  }
   const is = (word: Word | undefined, text: string): boolean => word?.text === text;
   let at = 0;
   if (is(words[at], 'sudo')) at += 1;

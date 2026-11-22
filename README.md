@@ -504,8 +504,9 @@ host they report `webcrypto-unavailable`.
   expanded (bare, or inside double quotes) is written as typed and left to Compose's interpolation, which is close to
   what the shell would have done; `$(cmd)` is not run. `$'...'` (ANSI-C quoting) is refused with `invalid-command`.
   An unquoted `#` that starts a word begins a comment up to the end of
-  the line, as in a shell. Pipes, `&&` and `;` are not understood and end up as words. A newline outside quotes
-  separates words. The options read are `--name`, `-h`/`--hostname`, `-u`/`--user`, `-w`/`--workdir`, `--entrypoint`,
+  the line, as in a shell. An unquoted `&&`, `||`, `|` or `;` would start another command, so it is refused with
+  `shell-operator`; quoted or after a backslash it is part of a word. A newline outside quotes separates words. The
+  options read are `--name`, `-h`/`--hostname`, `-u`/`--user`, `-w`/`--workdir`, `--entrypoint`,
   `-p`/`--publish`, `--expose`, `-v`/`--volume`, `--tmpfs`, `-e`/`--env`, `--env-file`, `-l`/`--label`,
   `--network`/`--net`, `--add-host`, `--dns`, `--link`, `--restart`, `-i`, `-t`, `--privileged`, `--read-only`,
   `--init`, `--cap-add`, `--cap-drop`, `--device`, `--security-opt`, `--sysctl`, `--ulimit`, `-m`/`--memory`, `--cpus`,
