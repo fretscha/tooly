@@ -263,7 +263,10 @@ line feed. Text the document could not hold is refused at once, so a clipboard o
 without counting: bare line breaks add no text, so they passed the count, and ProseMirror's `pasteText` then threw
 "Maximum call stack size exceeded" (uncaught, with no message) at 10 MB (seen in the e2e browser before
 the limit existed). Exactly 1,000,000 line breaks, the largest accepted size, are taken: consecutive breaks make one
-paragraph break, so the document holds two blocks and no text, and the page answered in 35 to 40 ms. The
+paragraph break, so the document holds two blocks and no text, and the page answered in 32 to 38 ms. That is the
+weakest input of its size. The heaviest one that passes both checks is `'a\n'` repeated 25,000 times (50,000 raw
+characters, 25,000 counted): ProseMirror builds 25,000 paragraphs, about 31 times the block cap, and the document
+cap then refuses the paste whole, with its message and the document unchanged; the page answered in 71 ms. The
 counting reads ProseMirror's own sizes (a textblock's content size is its text plus its line breaks) and remembers the
 measures of each unchanged list or quote, so a keystroke costs the filter about 16 µs at 800 blocks and 10 levels;
 `doc.textContent` would copy the whole text on each one.

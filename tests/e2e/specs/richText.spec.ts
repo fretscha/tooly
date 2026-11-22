@@ -521,7 +521,8 @@ test.describe('the rich-text editor', () => {
     await editorReady(page);
     const { editor } = richText(page);
     await editor.click();
-    // 1,000,000 is the raw limit: it passes that check and counts as no text, the worst case for what ProseMirror builds.
+    // The largest accepted raw size. It is the weakest input of its size, not the heaviest: consecutive breaks collapse
+    // to one paragraph break, so it builds two blocks (the heaviest is the test below).
     const elapsed = await editor.evaluate(async (element) => {
       const transfer = new DataTransfer();
       transfer.setData('text/plain', '\n'.repeat(1_000_000));
@@ -547,6 +548,42 @@ test.describe('the rich-text editor', () => {
     await page.keyboard.type('still works');
     await expect(editor).toContainText('still works');
     expect(errors).toEqual([]);
+  });
+
+  test('the heaviest accepted-by-length paste builds 25,000 blocks, is refused whole, and the page stays quick', async ({
+    page,
+    site,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor, status } = richText(page);
+    await editor.click();
+    const html = () => editor.evaluate((root) => root.innerHTML);
+    const before = await html();
+    // 50,000 raw characters and 25,000 counted: both under their limits, yet ProseMirror builds a paragraph for each
+    // line (about 31 times the block cap) before the document cap refuses the paste.
+    const elapsed = await editor.evaluate(async (element) => {
+      const transfer = new DataTransfer();
+      transfer.setData('text/plain', 'a\n'.repeat(25_000));
+      const started = performance.now();
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => {
+          resolve(undefined);
+        }),
+      );
+      return performance.now() - started;
+    });
+    expect(elapsed).toBeLessThan(2000);
+    await expect(status).toContainText('It can hold up to 25,000 characters and 800 paragraphs');
+    expect(await html()).toBe(before);
+    expect(errors).toEqual([]);
+    await page.keyboard.type('still works');
+    await expect(editor).toContainText('still works');
+    expect(errors).toEqual([]);
+    test.info().annotations.push({ type: 'measured', description: `${elapsed.toFixed(0)} ms to the next frame` });
   });
 
   test('nesting a list by keyboard stops at the cap, with no error, the focus kept and the page in step', async ({
