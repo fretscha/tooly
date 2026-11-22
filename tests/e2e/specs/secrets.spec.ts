@@ -187,10 +187,12 @@ interface SecretCase {
   mode: string;
   fields: Record<string, unknown>;
   needles: string[];
+  /** What the tool shows as its result (the credential it builds): allowed in the page's text, nowhere else. */
+  shown?: string[];
 }
 
 function secretModeTests(cases: SecretCase[]): void {
-  for (const { slug, mode: modeId, fields, needles } of cases) {
+  for (const { slug, mode: modeId, fields, needles, shown = [] } of cases) {
     test(`${slug}/${modeId}: typed credentials reach neither the URL, storage, history nor the DOM`, async ({
       page,
       site,
@@ -210,15 +212,16 @@ function secretModeTests(cases: SecretCase[]): void {
         .not.toBe('');
 
       await waitForSettingsWrite(page);
-      for (const needle of needles) expect(page.url()).not.toContain(encodeURIComponent(needle));
+      for (const needle of [...needles, ...shown]) expect(page.url()).not.toContain(encodeURIComponent(needle));
       expect(queryKeys(page.url()), 'a secret mode writes nothing to the URL').toEqual([]);
-      expect(await findLeaks(page, needles)).toEqual([]);
+      expect(await findLeaks(page, needles, shown)).toEqual([]);
       expect(await page.evaluate(() => history.length), 'history entries').toBe(historyLength);
 
       await page.reload();
       await expect(page.locator('#tool-root [data-tool-ui]')).toBeVisible();
       await waitForSettingsWrite(page);
-      expect(await findLeaks(page, needles), 'leaks after a reload').toEqual([]);
+      // The result is gone after a reload, so now the shown values may be nowhere at all.
+      expect(await findLeaks(page, [...needles, ...shown]), 'leaks after a reload').toEqual([]);
     });
   }
 }
@@ -330,7 +333,7 @@ test.describe('milestone 2D validate tools keep personal data out of the page st
 // tokens in their userinfo and query, so their modes are not secret but declare no urlFields and no persistFields.
 const AUTH_MARKER = 'SENTINEL-2E-e2e-password';
 const AUTH_USER = 'SENTINEL-2E-e2e-user';
-// The token is the credential the tool displays, so it is looked for like the typed values.
+// The token is the credential the tool displays: it may be shown as the result, but is kept nowhere.
 const AUTH_TOKEN = Buffer.from(`${AUTH_USER}:${AUTH_MARKER}`).toString('base64');
 
 test.describe('milestone 2E web tools keep credentials out of the page state', () => {
@@ -339,7 +342,8 @@ test.describe('milestone 2E web tools keep credentials out of the page state', (
       slug: 'basic-auth',
       mode: 'generate',
       fields: { username: AUTH_USER, password: AUTH_MARKER },
-      needles: [AUTH_MARKER, AUTH_USER, AUTH_TOKEN],
+      needles: [AUTH_MARKER, AUTH_USER],
+      shown: [AUTH_TOKEN],
     },
   ]);
 
