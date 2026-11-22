@@ -1,13 +1,13 @@
 import * as micromarkModule from 'micromark';
 import { ToolError } from '../errors.ts';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
-import { MAX_REFERENCE_UNITS, MAX_TABLE_CELLS, markdownToHtml } from './markdown.ts';
+import { MAX_REFERENCE_UNITS, MAX_TABLE_CELLS, longestDefinitionOf, markdownToHtml } from './markdown.ts';
 
-// The bounds are checked before the parser runs, so a test that wants to prove "refused without parsing" counts the
+// A refused text must never reach `compile`, the step that writes the output: a test that wants to prove it counts the
 // calls of the real function through a spy.
 vi.mock('micromark', async (importOriginal) => {
   const actual = await importOriginal<typeof import('micromark')>();
-  return { ...actual, micromark: vi.fn(actual.micromark) };
+  return { ...actual, compile: vi.fn(actual.compile) };
 });
 
 describe('markdownToHtml', () => {
@@ -90,7 +90,7 @@ function reference(definition: string, use: string): string {
 }
 
 describe('bounds checked before parsing', () => {
-  const parser = vi.mocked(micromarkModule.micromark);
+  const parser = vi.mocked(micromarkModule.compile);
   beforeEach(() => {
     parser.mockClear();
   });
@@ -120,7 +120,7 @@ describe('bounds checked before parsing', () => {
     ['astral characters', reference(`[a]: <${'😀'.repeat(4_000)}>`, '[a] ')],
     ['a definition in a block quote', reference(`> [a]: <${'é'.repeat(9_000)}>`, '[a] ')],
   ];
-  test.each(refusedReferences)('refuses %s as too-many-references, without parsing', (_name, markdown) => {
+  test.each(refusedReferences)('refuses %s as too-many-references, and never writes output', (_name, markdown) => {
     expect(() => markdownToHtml(markdown)).toThrow(
       expect.objectContaining({ code: 'too-many-references', field: 'markdown' }),
     );
@@ -175,10 +175,10 @@ describe('bounds checked before parsing', () => {
     });
   });
 
-  describe('the reference bound: [ x longest block that holds "]:"', () => {
-    // One block of exactly `length` units that holds a definition, and a second one that only adds brackets.
-    const block = (length: number): string => `[a]: /x${'y'.repeat(length - 7)}`;
-    const brackets = (total: number, length: number): string => `${block(length)}\n\n${'['.repeat(total - 1)}`;
+  describe('the reference bound: every [ x the longest link reference definition', () => {
+    // One definition of exactly `length` units, and a second block that only adds brackets.
+    const definition = (length: number): string => `[a]: /x${'y'.repeat(length - 7)}`;
+    const brackets = (total: number, length: number): string => `${definition(length)}\n\n${'['.repeat(total - 1)}`;
 
     test('is 1,000,000', () => {
       expect(MAX_REFERENCE_UNITS).toBe(1_000_000);
@@ -192,22 +192,86 @@ describe('bounds checked before parsing', () => {
         expect.objectContaining({ code: 'too-many-references' }),
       );
     });
-    test('refuses one unit more in the block', () => {
+    test('refuses one unit more in the definition', () => {
       expect(() => markdownToHtml(brackets(1_000, 1_001))).toThrow(
         expect.objectContaining({ code: 'too-many-references' }),
       );
     });
-    test('does not count a block without "]:", however long', () => {
+    test('does not count text without a definition, however many brackets', () => {
       expect(() => markdownToHtml(`${'x'.repeat(10_000)}\n\n${'['.repeat(5_000)}`)).not.toThrow();
+      expect(() => markdownToHtml('['.repeat(20_000))).not.toThrow();
     });
-    test('a blank line, even one with spaces, ends the block', () => {
-      const text = `[a]: /x\n   \n${'y'.repeat(9_000)}\n\n${'['.repeat(9_000)}`;
-      expect(() => markdownToHtml(text)).not.toThrow();
+  });
+
+  // The bound reads the definition tokens micromark itself produces, so these pin the token name and what a token
+  // spans, for the pinned release (markdownVersion.test.ts says to re-measure before an upgrade).
+  describe('the longest definition, as micromark reads it', () => {
+    test.each([
+      ['no definition', 'a [b] c', 0],
+      ['a plain definition', '[a]: /x', 7],
+      ['a definition and its line break', '[a]: /x\n\n[a]', 7],
+      ['a destination and a title', '[a]: /x "t"', 11],
+      ['a multi-line title', '[a]: /x "t\nu"\n', 13],
+      ['an angle destination', '[a]: <é é>', 10],
+      ['a destination on the next line', '[a]:\n/x\n\n[a]', 7],
+      ['a definition in a block quote (the longer of two)', '> [a]: /x\n> [b]: /yy', 8],
+      ['a definition in a list item', '- [a]: /x\n- b', 7],
+      ['an indented definition', '   [a]: /x', 7],
+      ['the longer of two definitions', '[a]: /x\n[b]: /yy\n', 8],
+      ['a footnote definition does not count', '[^a]: x\n    y\n\n[^a]', 0],
+      ['a footnote definition beside a reference definition', '[^a]: x\n    y\n\n[a]: /z', 7],
+      ['a destination of ideographic spaces on its own line', `[a]:\n${'\u3000'.repeat(10)}\n\n[a]`, 15],
+    ] as const)('%s', (_name, markdown, expected) => {
+      expect(longestDefinitionOf(markdown)).toBe(expected);
+    });
+  });
+
+  // `\s` in JavaScript counts these as blank, micromark does not: a scan for blank lines took the definition below for
+  // a short one and let 20,000 characters write 225 million.
+  describe('whitespace that is not blank to micromark', () => {
+    const NOT_BLANK = [
+      ['U+3000', '\u3000'],
+      ['a no-break space', '\u00a0'],
+      ['a form feed', '\f'],
+      ['a vertical tab', '\v'],
+      ['U+FEFF', '\ufeff'],
+      ['U+2028', '\u2028'],
+    ] as const;
+    const destination = (space: string): string => {
+      const text = `[a]:\n${space.repeat(10_000)}\n\n`;
+      return text + fill('[a] ', CAP - text.length);
+    };
+    const title = (space: string): string => {
+      const text = `[a]: /x '${fill(`${'&'.repeat(200)}\n${space}\n`, 10_000)}'\n\n`;
+      return text + fill('[a] ', CAP - text.length);
+    };
+
+    test.each(NOT_BLANK.filter(([, space]) => space !== '\f' && space !== '\v'))(
+      'refuses a destination of %s, and never writes output',
+      (_name, space) => {
+        expect(() => markdownToHtml(destination(space))).toThrow(
+          expect.objectContaining({ code: 'too-many-references', field: 'markdown' }),
+        );
+        expect(parser).not.toHaveBeenCalled();
+      },
+    );
+    // A form feed and a vertical tab are control characters, which a raw destination may not hold: micromark reads no
+    // definition, so the uses stay text and nothing is repeated.
+    test.each(['\f', '\v'])('a destination of %j is no definition, and nothing is repeated', (space) => {
+      const input = destination(space);
+      expect(longestDefinitionOf(input)).toBe(0);
+      expect(markdownToHtml(input).length).toBeLessThan(input.length * 2);
+    });
+    test.each(NOT_BLANK)('refuses a multi-line title split by %s, and never writes output', (_name, space) => {
+      expect(() => markdownToHtml(title(space))).toThrow(
+        expect.objectContaining({ code: 'too-many-references', field: 'markdown' }),
+      );
+      expect(parser).not.toHaveBeenCalled();
     });
   });
 
   test('refuses a result above MAX_WRITTEN_LENGTH after parsing', () => {
-    parser.mockReturnValueOnce('x'.repeat(16_777_217));
+    parser.mockReturnValueOnce(() => 'x'.repeat(16_777_217));
     expect(() => markdownToHtml('a')).toThrow(expect.objectContaining({ code: 'output-too-large' }));
   });
 
@@ -228,6 +292,52 @@ describe('bounds checked before parsing', () => {
       const uses = Array.from({ length: 150 }, (_, i) => `[link][r${String(i % 40)}]`).join(' ');
       const html = markdownToHtml(`${uses}\n\n${definitions.join('\n')}\n`);
       expect(html).toContain('<a href="https://example.org/page/0" title="Title 0">link</a>');
+    });
+
+    // The documents the first bound refused: it counted every `[` against the whole block of definitions.
+    const words = 'the quick brown fox jumps over the lazy dog and keeps going'.split(' ');
+    const prose = (n: number): string => Array.from({ length: n }, (_, i) => words[i % words.length]).join(' ');
+    const readme = (refsPerParagraph: number, definitions: number): string => {
+      const out = ['# Project', ''];
+      for (let p = 0; out.length < 330; p += 1) {
+        out.push(`## Section ${String(p)}`, '');
+        const refs = Array.from(
+          { length: refsPerParagraph },
+          (_, k) => `[ref ${String(k)}][r${String((p + k) % definitions)}]`,
+        );
+        out.push(
+          `${prose(12)} [inline link](https://example.org/docs/${String(p)}) ${prose(6)} ${refs.join(' ')}.`,
+          '',
+        );
+        out.push(`- [ ] task ${String(p)}`, `- [x] done ${String(p)}`, '');
+      }
+      for (let d = 0; d < definitions; d += 1) {
+        out.push(`[r${String(d)}]: https://example.org/reference/page-${String(d)}.html "Reference ${String(d)}"`);
+      }
+      return out.join('\n');
+    };
+    const changelog = (versions: number): string => {
+      const out = ['# Changelog', '', 'All notable changes to this project are documented in this file.', ''];
+      for (let v = versions; v > 0; v -= 1) {
+        const n = String(v);
+        out.push(`## [1.${n}.0] - 2026-01-01`, '', '### Fixed', '');
+        out.push(`- Fix the ${prose(5)} ([#${n}](https://github.com/org/repo/pull/${n}))`, '');
+      }
+      for (let v = versions; v > 0; v -= 1) {
+        out.push(`[1.${String(v)}.0]: https://github.com/org/repo/compare/v1.${String(v - 1)}.0...v1.${String(v)}.0`);
+      }
+      return out.join('\n');
+    };
+
+    test.each([
+      ['a README of about 370 lines and 40 definitions', readme(2, 40).slice(0, CAP)],
+      ['a README of about 390 lines and 60 definitions', readme(2, 60).slice(0, CAP)],
+      ['a changelog of 80 versions', changelog(80)],
+    ])('%s', (_name, markdown) => {
+      expect(markdown.length).toBeLessThanOrEqual(CAP);
+      const html = markdownToHtml(markdown);
+      expect(html).toContain('<h1>');
+      expect(html).toContain('href="https://');
     });
   });
 });

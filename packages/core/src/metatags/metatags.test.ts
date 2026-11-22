@@ -130,6 +130,21 @@ describe('generateMetaTags', () => {
       ['url', 'HTTPS:e.org'],
       ['image', 'http:e.org/a.png'],
       // What is written must be what was validated: no whitespace or control character anywhere.
+      // Three slashes or a backslash after the scheme: the URL class reads another host than the one typed.
+      ['url', 'https:///e.org'],
+      ['url', 'https://\\e.org'],
+      ['url', 'http://\\e.org'],
+      // What escapeValue would change or drop: the URL written must be the URL validated.
+      ['url', 'https://e.org/a\u2028b'],
+      ['url', 'https://e.org/a\u2029b'],
+      ['url', 'https://e.org/a\x85b'],
+      ['url', 'https://e.org/a\x9fb'],
+      ['url', 'https://e.org/a\u00a0b'],
+      ['url', 'https://e.org/a\u3000b'],
+      ['url', 'https://e.org/a\u2003b'],
+      ['url', 'https://e.org/a\ufeffb'],
+      ['image', 'https://e.org/a\x01b.png'],
+      ['url', 'https://e.org/ \u2028x'],
       ['url', 'https://e.org/a b'],
       ['url', ' https://e.org/'],
       ['url', 'https://e.org/ '],

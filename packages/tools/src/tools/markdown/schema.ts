@@ -10,8 +10,9 @@ export const toHtmlModeSpec = defineModeSpec({
   // micromark is quadratic or worse in nested containers: the slowest accepted input found, `- ` repeated 9,999 times
   // and then one line of text, takes about 10 s (scratchpad/2e/measure-slowest.ts). The time is bounded by the 5 s
   // limit of the server's pool and of the browser worker, as for math/evaluate (the command line has none), not by
-  // the cap. The cap and two bounds counted in the input (MAX_TABLE_CELLS and MAX_REFERENCE_UNITS in core) bound
-  // memory and output. The mode is far above the 100 ms limit for inline modes, so the server runs it in the pool.
+  // the cap. The cap and two bounds (MAX_TABLE_CELLS, counted on the text, and MAX_REFERENCE_UNITS, every `[` times the
+  // longest link reference definition the parser read, both in core) bound memory and output. The mode is far above
+  // the 100 ms limit for inline modes, so the server runs it in the pool.
   heavy: true,
   // Markdown may hold private notes: no urlFields and no persistFields, so it reaches neither the URL nor storage.
   example: { markdown: '# Hello\n\nSome *emphasis*, `code` and a [link](https://example.org).' },

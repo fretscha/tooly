@@ -379,6 +379,28 @@ describe('markdown on the real registry', () => {
     await next();
   }, 30_000);
 
+  // A destination of U+3000 or no-break spaces on its own line: JavaScript calls such a line blank, micromark reads it
+  // as the destination, and a scan for definitions that trusted `\s` let 20,000 characters write 225 million (the
+  // worker died of its heap, and once in twenty runs the whole process with it).
+  const spaces = (space: string) => {
+    const text = `[a]:\n${space.repeat(10_000)}\n\n`;
+    return text + fill('[a] ', CAP - text.length);
+  };
+  it.each([
+    ['U+3000', '\u3000'],
+    ['a no-break space', '\u00a0'],
+  ])(
+    'refuses a destination of %s with a 422 and keeps answering',
+    async (_name, space) => {
+      const { post } = buildApp(real, {}, realRegistry);
+      const res = await post('/api/v1/markdown/to-html', { markdown: spaces(space) });
+      expect(res.status).toBe(422);
+      expect(await res.json()).toMatchObject({ code: 'too-many-references', field: 'markdown' });
+      await next();
+    },
+    30_000,
+  );
+
   // Empty list items stay cheap, but each item that holds a text is re-read by every container around it: this is
   // the slowest accepted input found (about 10 s with no time limit, scratchpad/2e/review8-*.ts). The limit of the
   // pool is what bounds it, as it does for math/evaluate.

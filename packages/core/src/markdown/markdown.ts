@@ -1,5 +1,5 @@
 import { gfm, gfmHtml } from 'micromark-extension-gfm';
-import { micromark } from 'micromark';
+import { compile, parse, postprocess, preprocess } from 'micromark';
 import { ToolError } from '../errors.ts';
 import { assertWithinLimit } from '../format/limits.ts';
 
@@ -14,16 +14,19 @@ import { assertWithinLimit } from '../format/limits.ts';
 export const MAX_TABLE_CELLS = 50_000;
 
 /**
- * Most uses of definitions the input may be able to make: `[` characters x the longest run of lines (between blank
- * lines) that holds `]:`. WHY: a definition cannot span a blank line, and every use writes the destination and the
- * title again, at up to 6 output characters per input unit (a percent-encoded `é`), so a 10,000-character destination
- * used 5,000 times wrote 150 million characters. An honest text (150 links, 40 definitions of 60 characters) is
- * about 400,000.
+ * Most uses of definitions the input may be able to make: `[` characters x the longest link reference definition, as
+ * micromark itself parsed it. WHY: every use writes the definition's destination and title again, at up to 9 output
+ * characters per input unit (an ideographic space is percent-encoded to 9), so a 10,000-character destination used
+ * 2,500 times wrote 225 million characters. The parser is asked where a definition ends because a scan for it cannot be
+ * trusted: JavaScript counts a no-break space or U+3000 as a blank line, micromark reads them as the destination.
+ * Every use needs a `[`, so the brackets bound the uses. An honest text is far below: a README of 390 lines with 60
+ * definitions of about 100 characters has about 450 brackets, 45,000 in all; a changelog of 80 versions about 15,000.
+ * The limit lets 1,000,000 x 9 reach the output limit's order, and anything that does is refused after at most about
+ * 10 million characters were written, by assertWithinLimit.
  */
 export const MAX_REFERENCE_UNITS = 1_000_000;
 
 const LINE_BREAK = /\r\n|\n|\r/;
-const BLANK_LINE = /^\s*$/;
 
 function checkTableBound(lines: string[]): void {
   let widest = 0;
@@ -41,33 +44,47 @@ function checkTableBound(lines: string[]): void {
   }
 }
 
-function checkReferenceBound(lines: string[]): void {
-  let brackets = 0;
-  let longestDefinitionBlock = 0;
-  let block = 0;
-  let holdsDefinition = false;
-  const close = (): void => {
-    if (holdsDefinition) longestDefinitionBlock = Math.max(longestDefinitionBlock, block);
-    block = 0;
-    holdsDefinition = false;
-  };
-  for (const line of lines) {
-    if (BLANK_LINE.test(line)) {
-      close();
-      continue;
+type Events = ReturnType<typeof postprocess>;
+
+// micromark(value, options) is compile(options)(postprocess(parse(options).document().write(preprocess()(value,
+// undefined, true)))) in micromark 4.0.3 (lib/index.js): the same options object serves both steps, here a fresh one
+// per call.
+const options = () => ({ extensions: [gfm()], htmlExtensions: [gfmHtml()] });
+
+function parseEvents(markdown: string, settings = options()): Events {
+  return postprocess(
+    parse(settings)
+      .document()
+      .write(preprocess()(markdown, undefined, true)),
+  );
+}
+
+/**
+ * The span, in input units, of the longest link reference definition among the events; 0 without one. A footnote
+ * definition is another token (`gfmFootnoteDefinition`) and is not counted: its content is written once, in the
+ * footnote section, however often it is referenced.
+ */
+function longestDefinition(events: Events): number {
+  let longest = 0;
+  for (const [kind, token] of events) {
+    if (kind === 'enter' && token.type === 'definition') {
+      longest = Math.max(longest, token.end.offset - token.start.offset);
     }
+  }
+  return longest;
+}
+
+/** The number the reference bound uses, for a text; for tests of the token name and span. */
+export function longestDefinitionOf(markdown: string): number {
+  return longestDefinition(parseEvents(markdown));
+}
+
+function countBrackets(lines: string[]): number {
+  let brackets = 0;
+  for (const line of lines) {
     for (let i = line.indexOf('['); i !== -1; i = line.indexOf('[', i + 1)) brackets += 1;
-    block = block === 0 ? line.length : block + 1 + line.length;
-    if (line.includes(']:')) holdsDefinition = true;
   }
-  close();
-  if (brackets * longestDefinitionBlock > MAX_REFERENCE_UNITS) {
-    throw new ToolError(
-      'too-many-references',
-      'The text uses links to long definitions too often. Use fewer links, or shorten the definitions.',
-      { field: 'markdown' },
-    );
-  }
+  return brackets;
 }
 
 // The output is HTML source that the page shows as text, but people paste it into their own pages. So neither
@@ -75,12 +92,21 @@ function checkReferenceBound(lines: string[]): void {
 // image whose protocol is not http, https, irc, ircs, mailto or xmpp (and not a relative address) gets an empty URL.
 // The GFM HTML extension is called without its options for the same reason.
 export function markdownToHtml(markdown: string): string {
-  // Both bounds are counted in input units and checked before the parser runs: what the parser would build cannot be
-  // seen afterwards, as a worker may run out of memory while building it.
+  // The table bound is counted in input units and checked before the parser runs. The reference bound needs the
+  // parsed definitions, so it is checked between parsing and writing: parsing alone is linear in time and memory
+  // (measured, see markdownVersion.test.ts for what an upgrade must repeat), while the writing is what multiplies.
   const lines = markdown.split(LINE_BREAK);
   checkTableBound(lines);
-  checkReferenceBound(lines);
-  const html = micromark(markdown, { extensions: [gfm()], htmlExtensions: [gfmHtml()] });
+  const settings = options();
+  const events = parseEvents(markdown, settings);
+  if (countBrackets(lines) * longestDefinition(events) > MAX_REFERENCE_UNITS) {
+    throw new ToolError(
+      'too-many-references',
+      'The text uses links to long definitions too often. Use fewer links, or shorten the definitions.',
+      { field: 'markdown' },
+    );
+  }
+  const html = compile(settings)(events);
   assertWithinLimit(html.length);
   return html;
 }

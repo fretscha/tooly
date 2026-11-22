@@ -177,14 +177,21 @@ each page and checks the URL and browser storage after the settings are written.
 The `markdown` tool turns Markdown into HTML source that the page shows as text; nothing renders it. micromark is
 called without `allowDangerousHtml` and without `allowDangerousProtocol`: raw HTML in the input comes out as escaped
 text, and a link or image whose protocol is not http, https, irc, ircs, mailto or xmpp gets an empty address. Tests
-fail if either option is switched on. Two things are refused before the parser runs, because the parser's work cannot
-be seen afterwards: GFM pads each table row to the width of its header, and a reference definition's destination and
-title are written again at every use, so 20,000 characters could write over 100 million characters and end a worker
-with its heap, and with it the server process. `table-too-large` bounds lines times the most pipes in a line (50,000);
-`too-many-references` bounds `[` characters times the longest run of lines without a blank line that holds `]:`
-(1,000,000). Both count input units, so the same input gives the same answer everywhere. The result is checked against
-`MAX_WRITTEN_LENGTH` after parsing. Time is bounded only by the 5 second limit of the browser worker and of the
-server's worker pool (a call that nests quotes and lists can take over 7 seconds); the command line has no limit.
+fail if either option is switched on. Two bounds keep the output and the worker's memory in proportion to the input,
+because GFM pads each table row to the width of its header and a link reference definition's destination and title are
+written again at every use, so 20,000 characters could write over 200 million characters and end a worker with its
+heap, and once in twenty runs the server process with it. `table-too-large` bounds lines times the most pipes in a
+line (50,000), counted on the text before parsing. `too-many-references` bounds `[` characters times the longest link
+reference definition (1,000,000), and the length comes from micromark's own `definition` tokens, checked between
+parsing and writing: an earlier version scanned the text for the end of a definition and was bypassed with characters
+that JavaScript treats as blank and micromark does not (U+3000, a no-break space). Parsing alone was measured on 283
+shapes to be linear in memory (at most 6 events per input character, about 57 MB of old generation after parsing, no
+failure at a 64 MB heap). The result is checked against `MAX_WRITTEN_LENGTH` after writing; the largest accepted
+result in the measurements was 8.9 million characters. The bounds rest on one release of micromark and of
+micromark-extension-gfm: both are pinned, `packages/core/src/markdown/markdownVersion.test.ts` fails on any other
+version and lists what to re-measure, and Dependabot proposes them in pull requests of their own. Time is bounded only
+by the 5 second limit of the browser worker and of the server's worker pool (a call that nests quotes and lists can
+take over 7 seconds); the command line has no limit.
 
 ## Crypto tools
 
