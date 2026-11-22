@@ -30,7 +30,7 @@ pnpm build
 | Camera recorder              | `camera`            | record (photo and clip from a camera; optional sound)                                            | browser only, no API                  |
 | Chmod calculator             | `chmod`             | calculate (octal, symbolic and a chmod command from the nine permission bits)                    | browser                               |
 | Codec                        | `codec`             | encode, decode (Base64, Base64URL, URL, HTML entities, binary, Unicode escapes, NATO alphabet)   | browser                               |
-| Colour converter             | `color`             | convert (CSS colour to hex, RGB, HSL, HWB, Lab, LCH, Oklab and Oklch)                            | browser                               |
+| Colour converter             | `color`             | convert (CSS colour to hex, RGB, HSL, HWB, LCH, OKLCH, CMYK and its CSS name)                    | browser                               |
 | Cron expression explainer    | `cron`              | explain (English description of a cron expression)                                               | browser                               |
 | Date and time converter      | `date-time`         | convert (Unix units, ISO 8601, RFC 7231, MongoDB ObjectId, Excel serial; UTC only)               | browser                               |
 | Diff                         | `diff`              | text, json                                                                                       | browser                               |
