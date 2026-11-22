@@ -6,14 +6,7 @@
   import { logWarning } from '../../lib/log.ts';
   import { getAnnouncer, getToolEnv } from '../../lib/toolContext.ts';
   import type { ToolUiProps } from '../types.ts';
-  import {
-    MAX_PASTE_TAGS,
-    MAX_PASTE_HTML,
-    MAX_PASTE_TEXT,
-    createEditor,
-    type EditorCommand,
-    type EditorHandle,
-  } from './editor.ts';
+  import { MAX_PASTE_TEXT, createEditor, type EditorCommand, type EditorHandle } from './editor.ts';
   import './editor.css';
 
   /** The editor is a prop so tests hand in their own; the default is the real one. */
@@ -100,14 +93,7 @@
   }
 
   function pasteRefused(): void {
-    refused = m.tool_rich_text_paste_refused(
-      {
-        text: MAX_PASTE_TEXT.toLocaleString(locale),
-        html: MAX_PASTE_HTML.toLocaleString(locale),
-        tags: MAX_PASTE_TAGS.toLocaleString(locale),
-      },
-      { locale },
-    );
+    refused = m.tool_rich_text_paste_refused({ text: MAX_PASTE_TEXT.toLocaleString(locale) }, { locale });
     announce(refused);
   }
 

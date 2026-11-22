@@ -197,41 +197,38 @@ take over 7 seconds); the command line has no limit.
 
 The `rich-text` tool is the one place where the page lets a person edit formatted content, and it runs a third-party
 UI library (Tiptap on ProseMirror) on the main thread under the policy above, which has no `unsafe-inline` and no
-`unsafe-eval`. Pasted markup cannot run for three reasons. First, the editor keeps only what its schema knows:
-paragraphs, headings, lists, quotes, code, rules, line breaks, and the bold, italic, strike and code marks. Everything
-typed, pasted or dropped is parsed through that schema, so a `script`, `img`, `iframe`, link, `style` attribute or
-`on...` handler is dropped before it reaches the editing area (the link and underline extensions of the starter kit
-are switched off, and no image extension is installed). Second, the HTML the page shows is `editor.getHTML()` placed
-in a read-only text field; nothing renders that string a second time, and the page uses neither `{@html}` nor
-`innerHTML`. Third, the policy still applies to whatever a parser might have started: a pasted `<img src=...>` is
-parsed in a detached document that loads nothing, and `img-src` and `connect-src` would refuse a remote address anyway.
-An end-to-end test (`tests/e2e/specs/richText.spec.ts`) pastes a script, an image with an `onerror` handler, a
-`javascript:` link, a styled element with a handler and a frame, and checks that none of them is in the editing area
-or the source, that nothing ran (`window.__ran` stays undefined) and that no request left the origin.
+`unsafe-eval`. The editor reads no HTML from outside. A paste inserts the clipboard's `text/plain` flavour only, and a
+drop from outside the editor inserts its `text/plain` only; a dropped file, or a clipboard that holds nothing but
+`text/html`, inserts nothing. The HTML flavour is never read, never parsed, and never handed to ProseMirror, so no
+parser, schema or hook ever sees it. That closes the whole class of paste problems at once, and it replaced an earlier
+design that parsed the HTML and bounded it. That design was measured in a browser and could not be made safe:
+Chrome's HTML parser is quadratic in the number of tags once nesting passes its cap of 512 (200,000 tags took 83 s),
+it creates elements that have no tag in the input (formatting elements reopened after each paragraph make about
+k x m elements from k + m tags), template contents are parsed twice, and every check made on the string was
+bypassed by a shape the browser reads differently. Plain text has none of these costs.
 
-What survives is what the schema keeps, including attributes the kit knows: `class` on a code block (`language-...`),
-and `start` and `type` on an ordered list. They come through a paste with their values, and the source shows them
-escaped like all text.
+How the text goes in: the editor's `paste` and `drop` handlers run before ProseMirror's own (`handleDOMEvents`; the
+`handlePaste` and `handleDrop` props run only after the clipboard has been parsed), prevent the browser's default, read
+`text/plain`, and call `view.pasteText`, ProseMirror's own plain-text path. It builds one paragraph per line from DOM
+nodes it creates (a run of line breaks counts as one), one text node in a code block, and goes through undo like typed
+text. Text that looks like markup (`<b>x</b>`) is inserted as that text, and the HTML source below the editor shows it
+escaped. A drag that starts inside the editor (a selection moved by the mouse) is left to ProseMirror: it carries a
+slice of the document and no HTML. Copying out of the editor still writes HTML to the clipboard; pasting it back keeps
+the text only.
 
-Two things the editor does for the policy. It is created with `injectCSS: false`, so Tiptap writes no `<style>`
-element; its stylesheet is `editor.css`, bundled with the page. And a browser reports a `style` attribute, a `style`
-element or a `base` element in any HTML it parses as a CSP violation, even in a detached document, so a paste of rich
-text from another editor would raise one for markup the schema is about to drop. `pastedHtml.ts` removes them from the
-pasted string before it is parsed, leaving one space for each cut. That is noise suppression only and not a security
-boundary: what keeps hostile markup out is the editor's schema and the inert parse that every paste goes through
-(`DOMParser` and ProseMirror's own detached parse run no script and load nothing), and a tag the scanner reads
-differently from the browser costs one logged CSP violation and nothing else. The policy is unchanged. ProseMirror's own
-inline styles are set through the CSSOM (`element.style.x = ...`), which the policy allows.
+What the editor accepts is what its schema keeps (paragraphs, headings, lists, quotes, code, rules, line breaks, and the
+bold, italic, strike and code marks), and the page uses neither `{@html}` nor `innerHTML`: the HTML source is
+`editor.getHTML()` in a read-only text field. The link and underline extensions of the starter kit are switched off and
+no image extension is installed. `editor.css` is a stylesheet of the page, and the editor is created with
+`injectCSS: false`, so Tiptap writes no `<style>` element; ProseMirror's own inline styles are set through the CSSOM
+(`element.style.x = ...`), which the policy allows. One paste or drop may carry at most 200,000 characters of text;
+above that it is refused with a message (100,000 two-character lines take about 0.8 s). The HTML source stops updating
+above 200,000 characters and says so. Nothing is stored and nothing goes to the URL.
 
-Size bounds keep the page responsive, and they are measured on what the browser does, not on what a string looks like
-(an unmatched end tag closes nothing, a slash does not close a `div`, `<!-->` is a whole comment, and `rt` elements
-nest, so a depth counted on the string was bypassed four ways). The browser's own HTML parser turned out to be the
-slow part: once nesting passes its cap of 512 it is quadratic in the number of tags (about 0.8 s for 20,000 nested
-tags, 3 s for 40,000, 83 s for 200,000). A paste or drop is therefore refused, before anything is parsed, above 200,000
-characters of text, 1,000,000 characters of HTML or 16,000 tags counted on the string; what passes is parsed once in
-an inert document and refused above 20,000 elements or 256 levels of nesting, before ProseMirror sees it. The worst
-paste that is accepted blocks the page for about half a second. A refused paste shows a message. The HTML source stops
-updating above 200,000 characters and says so. Nothing is stored and nothing goes to the URL.
+End-to-end tests (`tests/e2e/specs/richText.spec.ts`, payloads in `tests/e2e/support/hostilePastes.ts` and
+`freezePayloads.ts`) paste and drop every payload of two adversarial reviews, 29 hostile and 67 freeze and
+amplification shapes, as `text/html` with and without a plain-text flavour: each returns at once, `window.__ran` stays
+undefined, no request leaves the origin, there is no CSP report, and the editor holds only the plain text.
 
 ## Crypto tools
 

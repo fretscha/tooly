@@ -1,14 +1,6 @@
 import type { Editor } from '@tiptap/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  MAX_PASTE_DEPTH,
-  MAX_PASTE_HTML,
-  MAX_PASTE_TAGS,
-  MAX_PASTE_TEXT,
-  createEditor,
-  type EditorCommand,
-  type EditorHandle,
-} from './editor.ts';
+import { MAX_PASTE_TEXT, createEditor, type EditorCommand, type EditorHandle } from './editor.ts';
 
 /** Tiptap leaves its editor on the editing element, which is how a test sets content and selections by hand. */
 const tiptapOf = (host: HTMLElement): Editor =>
@@ -183,91 +175,146 @@ function paste(host: HTMLElement, data: { text?: string; html?: string }): Event
   return event;
 }
 
-describe('pasting', () => {
-  it('takes the paste as the editor parses it, dropping style attributes and elements first', () => {
-    const { host, tiptap } = mount('<p></p>');
+describe('pasting takes the plain text and nothing else', () => {
+  it('inserts the text/plain flavour and ignores the text/html flavour', () => {
+    const { host, tiptap, onPasteRefused } = mount('<p></p>');
     tiptap.commands.focus();
-    paste(host, { html: '<style>p{color:red}</style><p style="color:red">styled <b style="x">bold</b></p>' });
-    expect(tiptap.getHTML()).toBe('<p>styled <strong>bold</strong></p>');
-    expect(tiptap.view.someProp('transformPastedHTML', (f) => f('<p style="a">b</p>', tiptap.view))).toBe('<p >b</p>');
+    const event = paste(host, {
+      html: '<p style="color:red">styled <b>bold</b></p><script>1</script>',
+      text: 'just text',
+    });
+    expect(event.defaultPrevented).toBe(true);
+    expect(tiptap.getHTML()).toBe('<p>just text</p>');
+    expect(onPasteRefused).not.toHaveBeenCalled();
   });
 
-  it('refuses text above the limit, before parsing, and says so', () => {
+  it('inserts nothing, and prevents the browser default, when only text/html is on the clipboard', () => {
+    const { host, tiptap } = mount('<p>keep</p>');
+    tiptap.commands.focus();
+    const event = paste(host, { html: '<p>html only</p><img src=x onerror=alert(1)>' });
+    expect(event.defaultPrevented).toBe(true);
+    expect(tiptap.getHTML()).toBe('<p>keep</p>');
+  });
+
+  it('never reads text/html, parses HTML, or hands it to ProseMirror', () => {
+    const { host, tiptap } = mount('<p></p>');
+    tiptap.commands.focus();
+    const reads: string[] = [];
+    const event = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'clipboardData', {
+      value: {
+        getData: (type: string) => {
+          reads.push(type);
+          return type === 'text/plain' ? 'x' : '<p>y</p>';
+        },
+      },
+    });
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+    try {
+      host.querySelector('.ProseMirror')?.dispatchEvent(event);
+      expect(reads).toEqual(['text/plain']);
+      expect(parse).not.toHaveBeenCalled();
+    } finally {
+      parse.mockRestore();
+    }
+    // Tiptap installs an identity `transformPastedHTML` of its own; nothing here sets one, a clipboard parser, or a
+    // paste or drop prop, and the handlers above never call a path that would reach them.
+    const given = Object.keys(tiptap.options.editorProps);
+    for (const hook of ['transformPastedHTML', 'clipboardParser', 'handlePaste', 'handleDrop'])
+      expect(given, hook).not.toContain(hook);
+  });
+
+  it('keeps text that looks like markup as that text', () => {
+    const { host, tiptap } = mount('<p></p>');
+    tiptap.commands.focus();
+    paste(host, { text: '<b>x</b> & <img src=x onerror=alert(1)>' });
+    expect(tiptap.getHTML()).toBe('<p>&lt;b&gt;x&lt;/b&gt; &amp; &lt;img src=x onerror=alert(1)&gt;</p>');
+  });
+
+  it('turns lines into paragraphs, and keeps them as lines in a code block', () => {
+    const { host, handle, tiptap } = mount('<p></p>');
+    tiptap.commands.focus();
+    paste(host, { text: 'one\ntwo' });
+    expect(tiptap.getHTML()).toBe('<p>one</p><p>two</p>');
+    handle.command('codeBlock');
+    paste(host, { text: 'a\n  b' });
+    expect(tiptap.getHTML()).toContain('<pre><code>');
+    expect(tiptap.getText()).toContain('a\n  b');
+  });
+
+  it('puts the text in a list item, and as one undo step', () => {
+    const { host, handle, tiptap } = mount('<ul><li><p>item</p></li></ul>');
+    tiptap.commands.focus('end');
+    paste(host, { text: ' more' });
+    expect(tiptap.getHTML()).toBe('<ul><li><p>item more</p></li></ul>');
+    handle.command('undo');
+    expect(tiptap.getHTML()).toBe('<ul><li><p>item</p></li></ul>');
+  });
+
+  it('refuses text above the limit, says so, and prevents the default', () => {
     const { host, tiptap, onPasteRefused } = mount();
-    const parse = vi.spyOn(tiptap.view.state.schema, 'text');
     const event = paste(host, { text: 'a'.repeat(MAX_PASTE_TEXT + 1) });
     expect(event.defaultPrevented).toBe(true);
     expect(onPasteRefused).toHaveBeenCalledTimes(1);
     expect(tiptap.getHTML()).toBe('<p>hello world</p>');
-    expect(parse).not.toHaveBeenCalled();
   });
 
-  it('refuses HTML above the limit', () => {
-    const { host, tiptap, onPasteRefused } = mount();
-    paste(host, { html: `<p>${'a'.repeat(MAX_PASTE_HTML)}</p>` });
-    expect(onPasteRefused).toHaveBeenCalledTimes(1);
-    expect(tiptap.getHTML()).toBe('<p>hello world</p>');
-  });
-
-  it('refuses a string with too many tags before the browser parses it', () => {
-    const { host, tiptap, onPasteRefused } = mount('<p></p>');
-    tiptap.commands.focus();
-    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
-    try {
-      // The shapes that sent a browser's own parser into tens of seconds: whatever they do to the tree, the tags are
-      // counted on the string, so none of them reaches the parser.
-      const shapes = ['<div>', '<div/>', '<div></x>', '<rt>', '<ul/><li/>', '<!--><div>'];
-      for (const shape of shapes) {
-        const event = paste(host, { html: shape.repeat(MAX_PASTE_TAGS + 1), text: 'x' });
-        expect(event.defaultPrevented, shape).toBe(true);
-      }
-      expect(onPasteRefused).toHaveBeenCalledTimes(shapes.length);
-      expect(parse).not.toHaveBeenCalled();
-      expect(tiptap.getText()).toBe('');
-    } finally {
-      parse.mockRestore();
-    }
-  });
-
-  it('refuses a tree nested deeper than the limit, measured on the parsed document', () => {
-    const { host, tiptap, onPasteRefused } = mount('<p></p>');
-    tiptap.commands.focus();
-    const nested = (depth: number) => '<blockquote>'.repeat(depth) + 'deep' + '</blockquote>'.repeat(depth);
-    expect(paste(host, { html: nested(MAX_PASTE_DEPTH), text: 'deep' }).defaultPrevented).toBe(true);
-    expect(onPasteRefused).toHaveBeenCalledTimes(1);
-    expect(tiptap.getText()).toBe('');
-    // ProseMirror also prevents the default of a paste it takes, so the refusal callback is the signal.
-    paste(host, { html: nested(MAX_PASTE_DEPTH - 3), text: 'deep' });
-    expect(onPasteRefused).toHaveBeenCalledTimes(1);
-    expect(tiptap.getText()).toContain('deep');
-  });
-
-  it('takes an ordinary styled paste, with the styles dropped and nothing reported', () => {
-    const { host, tiptap, onPasteRefused } = mount('<p></p>');
-    tiptap.commands.focus();
-    paste(host, { html: '<style>p{}</style><p style="color:red">styled <b style="x">bold</b></p>', text: 'x' });
-    expect(onPasteRefused).not.toHaveBeenCalled();
-    expect(tiptap.getHTML()).toBe('<p>styled <strong>bold</strong></p>');
-  });
-
-  it('takes a paste of exactly the limit', () => {
+  it('takes text of exactly the limit', () => {
     const { host, tiptap, onPasteRefused } = mount('<p></p>');
     tiptap.commands.focus();
     paste(host, { text: 'a'.repeat(MAX_PASTE_TEXT) });
     expect(onPasteRefused).not.toHaveBeenCalled();
     expect(tiptap.getText()).toHaveLength(MAX_PASTE_TEXT);
   });
+});
 
-  it('refuses a drop above the limit in the same way', () => {
-    const { host, tiptap, onPasteRefused } = mount();
+describe('dropping', () => {
+  // jsdom has no layout, so ProseMirror cannot map the pointer to a position: the editor refuses the HTML and the
+  // files before it asks for one, which is what is tested here. Inserting dropped text is covered in the e2e spec.
+  const drop = (host: HTMLElement, transfer: { text?: string; html?: string; files?: number }): Event => {
     const event = new Event('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'dataTransfer', {
-      value: { getData: (type: string) => (type === 'text/plain' ? 'a'.repeat(MAX_PASTE_TEXT + 1) : '') },
+      value: {
+        getData: (type: string) =>
+          (type === 'text/html' ? transfer.html : type === 'text/plain' ? transfer.text : '') ?? '',
+        files: Array.from({ length: transfer.files ?? 0 }),
+      },
     });
+    Object.assign(event, { clientX: 5, clientY: 5 });
     host.querySelector('.ProseMirror')?.dispatchEvent(event);
+    return event;
+  };
+
+  it('takes over a drop from outside, so no HTML is read, and inserts nothing for a file or HTML alone', () => {
+    const { host, tiptap } = mount('<p>keep</p>');
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => null });
+    try {
+      expect(drop(host, { html: '<p>x</p><img src=x onerror=alert(1)>' }).defaultPrevented).toBe(true);
+      expect(drop(host, { files: 1 }).defaultPrevented).toBe(true);
+    } finally {
+      Reflect.deleteProperty(document, 'elementFromPoint');
+    }
+    expect(tiptap.getHTML()).toBe('<p>keep</p>');
+  });
+
+  it('refuses dropped text above the limit and says so', () => {
+    const { host, onPasteRefused } = mount();
+    const event = drop(host, { text: 'a'.repeat(MAX_PASTE_TEXT + 1) });
     expect(event.defaultPrevented).toBe(true);
     expect(onPasteRefused).toHaveBeenCalledTimes(1);
-    expect(tiptap.getHTML()).toBe('<p>hello world</p>');
+  });
+
+  it('leaves ProseMirror its own drag of a selection inside the editor', () => {
+    const { host, tiptap } = mount('<p>move me</p>');
+    // `dragging` is what ProseMirror sets when a drag starts in the editor; the drop then uses its slice, not HTML.
+    (tiptap.view as unknown as { dragging: unknown }).dragging = { slice: null, move: false };
+    Object.defineProperty(document, 'elementFromPoint', { configurable: true, value: () => null });
+    try {
+      expect(drop(host, { html: '<p>x</p>' }).defaultPrevented).toBe(false);
+    } finally {
+      Reflect.deleteProperty(document, 'elementFromPoint');
+      (tiptap.view as unknown as { dragging: unknown }).dragging = null;
+    }
   });
 });
 

@@ -194,10 +194,9 @@ describe('Rich text UI', () => {
     mount(editor.create, 'en', announce);
     editor.options().onPasteRefused?.();
     await waitFor(() => {
-      expect(screen.getByTestId('rich-text-status').textContent).toContain('too large or too complex');
+      expect(screen.getByTestId('rich-text-status').textContent).toContain('too large');
     });
-    expect(screen.getByTestId('rich-text-status').textContent).toContain('200,000 characters of text');
-    expect(screen.getByTestId('rich-text-status').textContent).toContain('1,000,000 of HTML and 16,000 tags');
+    expect(screen.getByTestId('rich-text-status').textContent).toContain('The limit is 200,000 characters.');
     expect(announce).toHaveBeenCalledTimes(1);
     editor.html('<p>next</p>');
     await waitFor(() => {

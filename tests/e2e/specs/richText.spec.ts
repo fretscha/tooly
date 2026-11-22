@@ -1,21 +1,9 @@
 import { registry } from '@tooly/tools';
 import { driverFor } from '../formDriver.ts';
 import { expect, test } from '../fixtures.ts';
-import { editorReady, paste, richText } from '../support/editor.ts';
+import { drop, dropFile, editorReady, paste, richText } from '../support/editor.ts';
+import { FREEZE_PASTES } from '../support/freezePayloads.ts';
 import { HOSTILE_PASTES } from '../support/hostilePastes.ts';
-
-// A hostile paste: a script, an image with a handler, a javascript: link, a styled element with a handler, and a
-// frame. The editor keeps only what its schema knows.
-const HOSTILE =
-  '<p>ok</p><script>window.__ran=1</script><img src=x onerror="window.__ran=1"><a href="javascript:window.__ran=1">x</a>' +
-  '<p style="position:fixed" onclick="window.__ran=1">y</p><iframe src="https://example.org"></iframe>';
-const FORBIDDEN_TAGS = /<\/?(script|img|iframe|a|style|link|object|video|svg)[\s>/]/i;
-const FORBIDDEN_ATTRIBUTES = /href|\bstyle\s*=|\bon[a-z]+\s*=|src\s*=/i;
-
-const noMarkup = (html: string): void => {
-  expect(html).not.toMatch(FORBIDDEN_TAGS);
-  expect(html).not.toMatch(FORBIDDEN_ATTRIBUTES);
-};
 
 test.describe('the rich-text editor', () => {
   test('is a browser-only tool with no API', () => {
@@ -23,55 +11,6 @@ test.describe('the rich-text editor', () => {
     expect(mode?.runsOn).toBe('browser');
     expect(mode?.api).toBe(false);
     expect(driverFor({ slug: 'rich-text' })).toBeDefined();
-  });
-
-  test('keeps only what its schema knows from a hostile paste, and nothing runs or leaves the page', async ({
-    page,
-    site,
-    requests,
-  }) => {
-    await site.gotoTool('rich-text');
-    await editorReady(page);
-    const { editor, source } = richText(page);
-    await editor.click();
-    await paste(page, { html: HOSTILE, text: 'ok x y' });
-
-    await expect(source).toHaveValue('<p>ok</p><p>x</p><p>y</p>');
-    noMarkup(await editor.innerHTML());
-    noMarkup(await source.inputValue());
-    expect(await page.evaluate(() => (window as unknown as { __ran?: number }).__ran)).toBeUndefined();
-    // Giving the page time to start a request that a loaded image or frame would make.
-    await page.waitForTimeout(500);
-    const origin = new URL(page.url()).origin;
-    expect(requests().filter((request) => request.origin !== origin)).toEqual([]);
-    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
-  });
-
-  test('drops remote resources, style elements and styled markup from other editors without a violation', async ({
-    page,
-    site,
-    requests,
-  }) => {
-    await site.gotoTool('rich-text');
-    await editorReady(page);
-    const { editor, source } = richText(page);
-    await editor.click();
-    const cases: string[] = [
-      '<p>remote</p><img src="https://example.org/pixel.png"><link rel="stylesheet" href="https://example.org/a.css">' +
-        '<video poster="https://example.org/p.png" src="https://example.org/v.mp4"></video>' +
-        '<object data="https://example.org/o"></object><svg><image href="https://example.org/s.png"/></svg>',
-      '<html><head><style>p.MsoNormal{margin:0}</style></head><body><p class=MsoNormal style="margin:0cm">word</p></body></html>',
-      '<meta charset="utf-8"><b style="font-weight:normal"><p style="color:red">docs <i style="x">style</i></p></b>',
-      '<STYLE>p{color:red}</STYLE><p STYLE = "color:red" >upper</p>',
-    ];
-    for (const html of cases) {
-      await paste(page, { html });
-      noMarkup(await source.inputValue());
-    }
-    await page.waitForTimeout(500);
-    const origin = new URL(page.url()).origin;
-    expect(requests().filter((request) => request.origin !== origin)).toEqual([]);
-    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
   });
 
   test('shows pasted plain text with <b> as text', async ({ page, site }) => {
@@ -197,158 +136,106 @@ test.describe('the rich-text editor', () => {
     await expect(status).toBeHidden();
   });
 
-  // The reviewer's payloads that sent Chrome's HTML parser into 4 to 80 seconds before the tags were counted on the
-  // string: a comment form that hides the nesting, end tags that close nothing, a slash that does not close a div, rt
-  // elements, and style elements by the tens of thousands. Each is refused, and the page answers a click afterwards.
-  const FREEZERS: Record<string, string> = {
-    commentBypass: '<!-->' + '<div>'.repeat(150_000) + 'deep-->',
-    unmatchedEndTags: '<div></x>'.repeat(100_000) + 'deep',
-    slashOnDivs: '<div/>'.repeat(150_000) + 'deep',
-    rtElements: '<rt>'.repeat(200_000) + 'deep',
-    slashOnLists: '<ul/><li/>'.repeat(20_000) + 'deep',
-    nestedLists: '<ul><li>'.repeat(20_000) + 'deep' + '</li></ul>'.repeat(20_000),
-    stylePairs: '<style></style>'.repeat(66_665),
+  // Every payload of the two adversarial reviews, as the HTML flavour of a paste and of a drop (with and without a
+  // plain-text flavour). The editor never reads it: the page answers at once, nothing runs, nothing leaves the origin,
+  // no CSP report, and the editor holds the plain-text flavour only (or nothing). The two reviews' freeze shapes took
+  // 4 to 580 seconds in a browser's HTML parser before; each test is held to the normal test timeout.
+  const PAYLOADS: Record<string, () => string> = {
+    ...Object.fromEntries(Object.entries(HOSTILE_PASTES).map(([name, html]) => [`hostile ${name}`, () => html])),
+    ...Object.fromEntries(Object.entries(FREEZE_PASTES).map(([name, make]) => [`freeze ${name}`, make])),
   };
-  for (const [name, html] of Object.entries(FREEZERS)) {
-    test(`refuses ${name} before it can freeze the page, and the page stays usable`, async ({ page, site }) => {
+  for (const [name, make] of Object.entries(PAYLOADS)) {
+    test(`HTML on the clipboard is never read: ${name}`, async ({ page, site, requests }) => {
       await site.gotoTool('rich-text');
       await editorReady(page);
-      const { editor, source, status, button } = richText(page);
+      const { editor, button } = richText(page);
       await editor.click();
-      await page.keyboard.type('keep');
-      const started = Date.now();
-      await paste(page, { html, text: 'deep' });
-      await expect(status).toContainText('too large or too complex');
-      // Not an assertion on time: a freeze of seconds would fail the click below on its own timeout.
-      expect(Date.now() - started).toBeGreaterThan(0);
-      await expect(source).toHaveValue('<p>keep</p>');
+      const html = make();
+      await paste(page, { html, text: 'plain' });
+      await paste(page, { html });
+      await drop(page, { html, text: 'plain' });
+      await drop(page, { html });
+      // The page answers a click right after, and nothing but the plain text is in the editor.
       await page.keyboard.press('ControlOrMeta+A');
       await button('Bold').click();
-      await expect(source).toHaveValue('<p><strong>keep</strong></p>');
-    });
-  }
-
-  test('takes pastes at the limits: a chain at the depth limit, and as many tags as it allows', async ({
-    page,
-    site,
-  }) => {
-    await site.gotoTool('rich-text');
-    await editorReady(page);
-    const { editor, source, status } = richText(page);
-    await editor.click();
-    await paste(page, { html: '<blockquote>'.repeat(250) + 'deep' + '</blockquote>'.repeat(250), text: 'x' });
-    await expect(source).toHaveValue(/deep/);
-    await expect(status).toBeHidden();
-    await page.keyboard.press('ControlOrMeta+A');
-    await page.keyboard.press('Delete');
-    await paste(page, { html: '<p>a</p>'.repeat(8_000), text: 'x' });
-    await expect(status).toBeHidden();
-    expect((await editor.locator('p').count()) >= 8_000).toBe(true);
-  });
-
-  const SCHEMA_TAGS = new Set([
-    'p',
-    'h1',
-    'h2',
-    'h3',
-    'ul',
-    'ol',
-    'li',
-    'blockquote',
-    'pre',
-    'code',
-    'strong',
-    'em',
-    's',
-    'hr',
-    'br',
-  ]);
-  const SCHEMA_ATTRIBUTES = new Set(['class', 'start', 'type']);
-
-  for (const [name, html] of Object.entries(HOSTILE_PASTES)) {
-    test(`hostile paste ${name}: nothing runs, loads, or stays outside the schema`, async ({
-      page,
-      site,
-      requests,
-    }) => {
-      await site.gotoTool('rich-text');
-      await editorReady(page);
-      const { editor, source } = richText(page);
-      await editor.click();
-      await paste(page, { html, text: 'plain' });
-      await page.waitForTimeout(150);
+      await expect(button('Bold')).toHaveAttribute('aria-pressed', 'true');
       expect(await page.evaluate(() => (window as unknown as { __ran?: number }).__ran)).toBeUndefined();
+      const found = await editor.evaluate((root) => [...root.querySelectorAll('*')].map((element) => element.tagName));
+      expect(found.filter((tag) => tag !== 'P' && tag !== 'BR' && tag !== 'STRONG')).toEqual([]);
+      // Each drop lands inside the text before it, so the letters of "plain" are what is checked, not the word.
+      expect((await editor.textContent())?.replaceAll(/[plain]/g, '')).toBe('');
       const origin = new URL(page.url()).origin;
       expect(requests().filter((request) => request.origin !== origin)).toEqual([]);
-      const found = await editor.evaluate((root) =>
-        [...root.querySelectorAll('*')].map((element) => ({
-          tag: element.tagName.toLowerCase(),
-          attributes: element.getAttributeNames(),
-        })),
-      );
-      for (const { tag, attributes } of found) {
-        expect(SCHEMA_TAGS.has(tag), `${tag} in the editor`).toBe(true);
-        for (const attribute of attributes)
-          expect(SCHEMA_ATTRIBUTES.has(attribute), `${attribute} on ${tag}`).toBe(true);
-      }
-      const written = await source.inputValue();
-      for (const [, tag] of written.matchAll(/<\/?([a-z][a-z0-9]*)/gi))
-        expect(SCHEMA_TAGS.has((tag ?? '').toLowerCase())).toBe(true);
-      for (const [, attribute] of written.matchAll(/\s([a-z][\w-]*)=/gi))
-        expect(SCHEMA_ATTRIBUTES.has(attribute ?? '')).toBe(true);
-      // Not one CSP report either: the stripper keeps the ordinary and the odd shapes from raising any.
       expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
     });
   }
 
-  test('hostile drops: nothing runs, loads, or stays outside the schema, and a dropped file does nothing', async ({
+  test('a paste takes the plain text and drops the formatting, a file or HTML alone does nothing', async ({
     page,
     site,
-    requests,
   }) => {
     await site.gotoTool('rich-text');
     await editorReady(page);
     const { editor, source } = richText(page);
     await editor.click();
-    const drop = (payload: { html?: string; file?: boolean }) =>
-      editor.evaluate((element, data) => {
-        const transfer = new DataTransfer();
-        if (data.html !== undefined) transfer.setData('text/html', data.html);
-        if (data.file)
-          transfer.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'x.png', { type: 'image/png' }));
-        const box = element.getBoundingClientRect();
-        element.dispatchEvent(
-          new DragEvent('drop', {
-            dataTransfer: transfer,
-            bubbles: true,
-            cancelable: true,
-            clientX: box.x + 5,
-            clientY: box.y + 5,
-          }),
-        );
-      }, payload);
-    await drop({ html: HOSTILE_PASTES['brief'] as string });
-    await drop({ html: '<p style="color:red">styled</p>' });
-    await drop({ file: true });
-    await expect(source).toHaveValue(/styled/);
-    expect(await editor.locator('img, script, iframe, a, [style]').count()).toBe(0);
-    expect(await page.evaluate(() => (window as unknown as { __ran?: number }).__ran)).toBeUndefined();
-    const origin = new URL(page.url()).origin;
-    expect(requests().filter((request) => request.origin !== origin)).toEqual([]);
-    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+    await paste(page, { html: '<h1 style="color:red">Title</h1><p><b>bold</b></p>', text: 'Title\nbold' });
+    await expect(source).toHaveValue('<p>Title</p><p>bold</p>');
+    await dropFile(page);
+    await paste(page, { html: '<p>only html</p>' });
+    await expect(source).toHaveValue('<p>Title</p><p>bold</p>');
   });
 
-  test('an ordinary styled paste and a Word-like fragment raise no CSP report', async ({ page, site }) => {
+  test('a drop of plain text from outside inserts it, and a drag inside the editor still moves text', async ({
+    page,
+    site,
+  }) => {
     await site.gotoTool('rich-text');
     await editorReady(page);
     const { editor, source } = richText(page);
     await editor.click();
-    await paste(page, { html: '<p style="color:red">x</p>' });
-    await paste(page, {
-      html: '<html><head><style>p.MsoNormal{margin:0}</style></head><body><p class=MsoNormal style="margin:0cm">word</p></body></html>',
+    await page.keyboard.type('start');
+    await drop(page, { text: 'dropped ', html: '<b>dropped</b>' });
+    await expect(source).toHaveValue(/dropped/);
+    expect(await editor.locator('strong, b').count()).toBe(0);
+    // A drag that starts in the editor carries a slice: ProseMirror moves the text, and nothing is read as HTML.
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Delete');
+    await page.keyboard.type('one two');
+    const moved = await editor.evaluate((root) => {
+      const tiptap = (root as HTMLElement & { editor: { commands: { setTextSelection(range: object): void } } }).editor;
+      tiptap.commands.setTextSelection({ from: 1, to: 4 });
+      const transfer = new DataTransfer();
+      const box = root.getBoundingClientRect();
+      root.dispatchEvent(new DragEvent('dragstart', { dataTransfer: transfer, bubbles: true, cancelable: true }));
+      root.dispatchEvent(
+        new DragEvent('drop', {
+          dataTransfer: transfer,
+          bubbles: true,
+          cancelable: true,
+          clientX: box.x + box.width - 2,
+          clientY: box.y + 5,
+        }),
+      );
+      return root.textContent;
     });
-    await expect(source).toHaveValue('<p>xword</p>');
-    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+    expect(moved).toBe(' twoone');
+    await expect(source).toHaveValue('<p> twoone</p>');
+  });
+
+  test('refuses plain text above the limit as a drop, says so, and keeps working', async ({ page, site }) => {
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor, source, status, button } = richText(page);
+    await editor.click();
+    await page.keyboard.type('keep');
+    await drop(page, { text: 'x'.repeat(200_001) });
+    await expect(status).toContainText('The limit is 200,000 characters.');
+    await expect(source).toHaveValue('<p>keep</p>');
+    await page.keyboard.type('!');
+    await expect(status).toBeHidden();
+    await page.keyboard.press('ControlOrMeta+A');
+    await button('Bold').click();
+    await expect(button('Bold')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('a click in the empty area below the text puts the caret at its end, where the toolbar can act', async ({

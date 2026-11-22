@@ -29,3 +29,40 @@ export async function paste(page: Page, data: { html?: string; text?: string }):
     element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
   }, data);
 }
+
+/** A drop from outside the editor: the data a browser delivers for dropped text or HTML, at the editor's top left. */
+export async function drop(page: Page, data: { html?: string; text?: string }): Promise<void> {
+  await richText(page).editor.evaluate((element, payload) => {
+    const transfer = new DataTransfer();
+    if (payload.html !== undefined) transfer.setData('text/html', payload.html);
+    if (payload.text !== undefined) transfer.setData('text/plain', payload.text);
+    const box = element.getBoundingClientRect();
+    element.dispatchEvent(
+      new DragEvent('drop', {
+        dataTransfer: transfer,
+        bubbles: true,
+        cancelable: true,
+        clientX: box.x + 5,
+        clientY: box.y + 5,
+      }),
+    );
+  }, data);
+}
+
+/** A drop of a file, which the editor must ignore. */
+export async function dropFile(page: Page): Promise<void> {
+  await richText(page).editor.evaluate((element) => {
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'x.png', { type: 'image/png' }));
+    const box = element.getBoundingClientRect();
+    element.dispatchEvent(
+      new DragEvent('drop', {
+        dataTransfer: transfer,
+        bubbles: true,
+        cancelable: true,
+        clientX: box.x + 5,
+        clientY: box.y + 5,
+      }),
+    );
+  });
+}

@@ -52,10 +52,9 @@ test.describe('content security policy', () => {
     });
   }
 
-  // Tiptap and ProseMirror run on the main thread. They write styles through the CSSOM (allowed) and parse pasted
-  // HTML, and a browser reports a style attribute or element in parsed HTML as a violation even in a detached
-  // document, which the editor avoids by stripping them first (pastedHtml.ts). The shared fixture also fails the
-  // test on a console error.
+  // Tiptap and ProseMirror run on the main thread and write styles through the CSSOM, which the policy allows. The
+  // editor reads no HTML from the clipboard (a browser reports a style attribute in any HTML it parses as a
+  // violation), so a rich paste raises none. The shared fixture also fails the test on a console error.
   test('the rich-text editor types, formats, undoes and pastes without a violation', async ({ page, site }) => {
     await site.gotoTool('rich-text');
     await editorReady(page);
@@ -76,9 +75,10 @@ test.describe('content security policy', () => {
     await button('Undo').click();
     await paste(page, {
       html: '<p style="color:red">styled <b style="x">bold</b></p><style>p{color:red}</style><ul><li onclick="x()">item</li></ul>',
+      text: 'styled text',
     });
     await paste(page, { html: '<p>ok</p><img src=x onerror="window.__ran=1"><p style="position:fixed">y</p>' });
-    await expect(source).toHaveValue(/styled/);
+    await expect(source).toHaveValue(/styled text/);
     expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
   });
 });

@@ -1,7 +1,7 @@
 import { Editor, Extension } from '@tiptap/core';
+import { Selection } from '@tiptap/pm/state';
+import type { EditorView } from '@tiptap/pm/view';
 import StarterKit from '@tiptap/starter-kit';
-import { countTags, htmlShape } from './htmlShape.ts';
-import { withoutInlineStyles } from './pastedHtml.ts';
 
 export type EditorCommand =
   | 'bold'
@@ -31,22 +31,10 @@ export interface EditorHandle {
 }
 
 /**
- * What one paste or drop may carry. A megabyte of text in two-character lines is 500,000 paragraphs and froze the page
- * for over three seconds; 200,000 characters of it (100,000 paragraphs) takes 0.8 s. HTML is allowed more characters
- * because it carries markup that the text does not; what bounds its cost is the number of tags (below).
+ * The most plain text one paste or drop may carry. A megabyte in two-character lines is 500,000 paragraphs and froze
+ * the page for over three seconds; 200,000 characters of it take about 0.8 s.
  */
 export const MAX_PASTE_TEXT = 200_000;
-export const MAX_PASTE_HTML = 1_000_000;
-/**
- * The browser's own HTML parser is quadratic in the number of tags once nesting passes its depth cap of 512 (measured
- * in the task report: 5,000 nested tags 46 ms, 20,000 about 0.8 s, 40,000 about 3 s), and a string says little about
- * how deep it nests (an unmatched end tag, a slash on a div and every comment form change it). The tags are counted on
- * the string, before anything is parsed, which bounds the parse whatever the nesting.
- */
-export const MAX_PASTE_TAGS = 16_000;
-/** After the parse: what ProseMirror then has to turn into a document (283 ms for a chain of 6,400 elements). */
-export const MAX_PASTE_ELEMENTS = 20_000;
-export const MAX_PASTE_DEPTH = 256;
 
 export interface EditorOptions {
   /** The accessible name of the editing area. */
@@ -55,7 +43,7 @@ export interface EditorOptions {
   describedBy?: string;
   /** Called after every transaction (typing, selection, formatting), so a toolbar can read `isActive` again. */
   onState?: () => void;
-  /** Called when a paste or drop was refused for its size or nesting, before anything of it was parsed. */
+  /** Called when a paste or drop was refused for its size. */
   onPasteRefused?: () => void;
   /** Called when Escape is pressed in the editing area, so the page can move focus out of it. */
   onEscape?: () => void;
@@ -83,23 +71,45 @@ const leaveWithEscape = (onEscape: () => void) =>
     }),
   });
 
-function refuseLargePayload(event: Event, data: DataTransfer | null, onRefused: (() => void) | undefined): boolean {
-  if (!data) return false;
-  const html = data.getData('text/html');
-  if (data.getData('text/plain').length > MAX_PASTE_TEXT || html.length > MAX_PASTE_HTML)
-    return refuse(event, onRefused);
-  if (countTags(html) > MAX_PASTE_TAGS) return refuse(event, onRefused);
-  if (html !== '') {
-    // The tree the browser makes of the string, parsed inertly, decides how much ProseMirror has to build.
-    const { elements, depth } = htmlShape(withoutInlineStyles(html));
-    if (elements > MAX_PASTE_ELEMENTS || depth > MAX_PASTE_DEPTH) return refuse(event, onRefused);
+/**
+ * The editor never reads HTML from outside. A paste or a drop from outside the editor inserts the `text/plain` flavour
+ * and nothing else: the HTML flavour is not read, not parsed and not handed to ProseMirror, so no parser, schema or
+ * hook ever sees it. It has to run before ProseMirror's own handlers (`handleDOMEvents`), because its `handlePaste`
+ * and `handleDrop` props run after the clipboard has been parsed. `view.pasteText` is ProseMirror's own plain-text
+ * path: it builds one paragraph per line (several line breaks in a row count as one) from DOM nodes it creates, one
+ * text node in a code block, and goes through undo like typed text. A bare event is passed on, so the kit's paste hooks
+ * (they read the clipboard of the event) find none.
+ */
+function insertPlainText(view: EditorView, text: string, onRefused: (() => void) | undefined): void {
+  if (text.length > MAX_PASTE_TEXT) {
+    onRefused?.();
+    return;
   }
-  return false;
+  // A bare event, not the clipboard event: the kit's paste hooks read the clipboard of the event they are given.
+  if (text !== '') view.pasteText(text, new Event('paste') as ClipboardEvent);
 }
 
-function refuse(event: Event, onRefused: (() => void) | undefined): true {
+function handlePaste(view: EditorView, event: ClipboardEvent, onRefused: (() => void) | undefined): boolean {
   event.preventDefault();
-  onRefused?.();
+  insertPlainText(view, event.clipboardData?.getData('text/plain') ?? '', onRefused);
+  return true;
+}
+
+function handleDrop(view: EditorView, event: DragEvent, onRefused: (() => void) | undefined): boolean {
+  // A drag that started inside the editor carries a slice of the document and no HTML that is read: ProseMirror's own
+  // handling moves it.
+  if (view.dragging) return false;
+  event.preventDefault();
+  const text = event.dataTransfer?.getData('text/plain') ?? '';
+  if (text === '') return true;
+  if (text.length > MAX_PASTE_TEXT) {
+    onRefused?.();
+    return true;
+  }
+  const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
+  if (!at) return true;
+  view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(at.pos))));
+  insertPlainText(view, text, onRefused);
   return true;
 }
 
@@ -159,12 +169,10 @@ export function createEditor(
     // The stylesheet is editor.css, bundled with the page: an injected <style> element would need a CSP hash.
     injectCSS: false,
     editorProps: {
-      // Before ProseMirror's own handler, which parses the whole payload before any later hook could refuse it.
       handleDOMEvents: {
-        paste: (_view, event) => refuseLargePayload(event, event.clipboardData, options.onPasteRefused),
-        drop: (_view, event) => refuseLargePayload(event, event.dataTransfer, options.onPasteRefused),
+        paste: (view, event) => handlePaste(view, event, options.onPasteRefused),
+        drop: (view, event) => handleDrop(view, event, options.onPasteRefused),
       },
-      transformPastedHTML: withoutInlineStyles,
       attributes: {
         role: 'textbox',
         'aria-multiline': 'true',

@@ -1216,8 +1216,8 @@
   "tool_rich_text_cmd_redo": "Wiederholen",
   "tool_rich_text_hint": "Mit Escape im Text springen Sie zu den Formatierungsschaltflächen. Tab führt zum nächsten Bedienelement.",
   "tool_rich_text_source": "HTML-Quelltext",
-  "tool_rich_text_note": "Der Quelltext ist das, was der Editor schreibt. Eingefügte Links, Bilder, Stile und alles andere Markup, das er nicht kennt, werden verworfen.",
+  "tool_rich_text_note": "Der Quelltext ist das, was der Editor schreibt. Beim Einfügen bleibt der Text erhalten, die Formatierung wird verworfen.",
   "tool_rich_text_frozen": "Das HTML ist länger als {limit} Zeichen, deshalb wird der Quelltext darunter nicht mehr aktualisiert. Kürzen Sie den Text, um ihn wieder zu sehen.",
-  "tool_rich_text_paste_refused": "Diese Einfügung ist zu groß oder zu komplex und wurde nicht übernommen. Die Grenzen sind {text} Zeichen Text, {html} HTML und {tags} Tags.",
+  "tool_rich_text_paste_refused": "Diese Einfügung ist zu groß und wurde nicht übernommen. Die Grenze liegt bei {text} Zeichen.",
   "tool_rich_text_failed": "Der Editor konnte nicht gestartet werden."
 }
