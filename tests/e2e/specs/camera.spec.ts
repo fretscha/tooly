@@ -80,9 +80,6 @@ test.describe('camera recorder with a fake camera', () => {
     // Metadata loaded from the blob: URL, which only `media-src 'self' blob:` allows.
     await expect.poll(() => clip.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThanOrEqual(1);
     expect(await clip.evaluate((video: HTMLVideoElement) => video.error)).toBeNull();
-    const clipDownload = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Download clip', exact: true }).click();
-    expect((await clipDownload).suggestedFilename()).toBe('clip.webm');
 
     await page.getByRole('button', { name: 'Stop camera', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Start camera', exact: true })).toBeFocused();
@@ -91,6 +88,17 @@ test.describe('camera recorder with a fake camera', () => {
     expect(states.length).toBeGreaterThan(0);
     expect(states.every((state) => state === 'ended')).toBe(true);
     expect(await preview.evaluate((video: HTMLVideoElement) => video.srcObject)).toBeNull();
+
+    // The camera is off, the clip and the photo stay: loading the clip again works, so its blob: URL is still live.
+    await clip.evaluate((video: HTMLVideoElement) => {
+      video.load();
+    });
+    await expect.poll(() => clip.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThanOrEqual(1);
+    expect(await clip.evaluate((video: HTMLVideoElement) => video.error)).toBeNull();
+    await expect(photo).toBeVisible();
+    const clipDownload = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download clip', exact: true }).click();
+    expect((await clipDownload).suggestedFilename()).toBe('clip.webm');
 
     expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
     expect(sameOriginGets(page, requests())).toEqual([]);

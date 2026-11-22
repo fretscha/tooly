@@ -427,6 +427,27 @@ describe('Camera UI: photos', () => {
     expect(screen.queryByRole('img')).toBeNull();
   });
 
+  it('a photo that fails only after "Stop camera" shows no photo error', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { capture } = mount();
+    let fail: (error: Error) => void = () => undefined;
+    capture.mockImplementationOnce(
+      () =>
+        new Promise<Blob>((_resolve, reject) => {
+          fail = reject;
+        }),
+    );
+    await start();
+    await fireEvent.click(button('Take photo'));
+    await settle();
+    await fireEvent.click(button('Stop camera'));
+    await settle();
+    fail(new Error('gone'));
+    await settle();
+    expect(status().textContent).toBe('Camera stopped.');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('starts with the browser default device again after "Stop camera"', async () => {
     const { camera } = mount();
     await start();
@@ -477,6 +498,21 @@ describe('Camera UI: recording', () => {
     expect(clicked).toEqual(['clip.webm']);
     expect(downloads[0]?.type).toBe('video/webm');
     expect(await downloads[0]?.text()).toBe('firstlast');
+  });
+
+  it('the clip takes the type the recorder actually used, not the one asked for', async () => {
+    const { camera } = mount();
+    await start();
+    await fireEvent.click(button('Record'));
+    await settle();
+    const recorder = camera.recorders[0];
+    expect(recorder?.mimeType).toBe('video/webm;codecs=vp9,opus');
+    Object.defineProperty(recorder, 'mimeType', { value: 'video/mp4;codecs=avc1' });
+    await fireEvent.click(button('Record'));
+    await settle();
+    await fireEvent.click(button('Download clip'));
+    expect(clicked).toEqual(['clip.mp4']);
+    expect(downloads[0]?.type).toBe('video/mp4');
   });
 
   it('names the clip .mp4 where the browser records MP4', async () => {
@@ -625,7 +661,7 @@ describe('Camera UI: recording', () => {
 });
 
 describe('Camera UI: releasing the camera', () => {
-  it('"Stop camera" stops every track, revokes every URL the page made, and keeps focus on the button', async () => {
+  it('"Stop camera" stops every track, keeps the photo and the clip usable, and keeps focus on the button', async () => {
     const { camera, urls } = mount();
     await start();
     await fireEvent.click(button('Take photo'));
@@ -643,22 +679,72 @@ describe('Camera UI: releasing the camera', () => {
     expect(allStopped(camera.allTracks())).toBe(true);
     expect(camera.streams).toHaveLength(2);
     expect(urls.created).toHaveLength(2);
-    expect(urls.live()).toEqual([]);
+    expect(urls.live()).toEqual(urls.created);
     expect(preview().srcObject).toBeNull();
     expect(document.activeElement).toBe(button('Start camera'));
     expect(status().textContent).toBe('Camera stopped.');
-    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByRole('img', { name: 'The photo just taken' }).getAttribute('src')).toBe(urls.created[0]);
+    const player = screen.getByLabelText('The recorded clip', { selector: 'video' });
+    expect(player.getAttribute('src')).toBe(urls.created[1]);
+    await fireEvent.click(button('Download clip'));
+    await fireEvent.click(button('Download photo'));
+    expect(clicked).toEqual(['clip.webm', 'photo.png']);
   });
 
-  it('"Stop camera" during a recording discards it and stops the recorder', async () => {
+  it('the camera button carries no warning about losing the photo or the clip', async () => {
+    mount();
+    await start();
+    expect(button('Stop camera').hasAttribute('aria-describedby')).toBe(false);
+    expect(screen.queryByText(/clears the photo/)).toBeNull();
+  });
+
+  it('"Stop camera" during a recording ends it and keeps the clip', async () => {
     const { camera, urls } = mount();
     await start();
     await fireEvent.click(button('Record'));
     await settle();
+    camera.recorders[0]?.emit(new Blob(['part']));
     await fireEvent.click(button('Stop camera'));
     await settle();
-    expect(camera.recorders[0]?.stop).toHaveBeenCalled();
-    expect(urls.created).toEqual([]);
+    expect(camera.recorders[0]?.stop).toHaveBeenCalledTimes(1);
+    expect(allStopped(camera.allTracks())).toBe(true);
+    expect(urls.created).toHaveLength(1);
+    expect(urls.live()).toEqual(urls.created);
+    expect(screen.getByLabelText('The recorded clip', { selector: 'video' }).getAttribute('src')).toBe(urls.created[0]);
+    expect(button('Record').getAttribute('aria-pressed')).toBe('false');
+    expect(status().textContent).toBe('Camera stopped. The recording is kept: the clip is ready to play and save.');
+    await fireEvent.click(button('Download clip'));
+    expect(await downloads[0]?.text()).toBe('partlast');
+  });
+
+  it('a new photo or clip after "Stop camera" and a restart still revokes the one it replaces', async () => {
+    const { urls } = mount();
+    await start();
+    await fireEvent.click(button('Take photo'));
+    await settle();
+    await fireEvent.click(button('Stop camera'));
+    await settle();
+    expect(urls.revoked).toEqual([]);
+    await start();
+    await fireEvent.click(button('Take photo'));
+    await settle();
+    expect(urls.revoked).toEqual([urls.created[0]]);
+  });
+
+  it('a back/forward cache restore after pagehide shows the camera off, with no stale status', async () => {
+    const { camera } = mount();
+    await start();
+    await fireEvent.click(button('Record'));
+    await settle();
+    expect(status().textContent).toBe('Recording started.');
+    window.dispatchEvent(new Event('pagehide'));
+    await settle();
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    await settle();
+    expect(status().textContent).toBe('Camera stopped.');
+    expect(button('Start camera').hasAttribute('disabled')).toBe(false);
+    expect(button('Record').getAttribute('aria-pressed')).toBe('false');
+    expect(button('Record').hasAttribute('disabled')).toBe(true);
     expect(allStopped(camera.allTracks())).toBe(true);
   });
 
@@ -695,20 +781,23 @@ describe('Camera UI: releasing the camera', () => {
     await start();
     window.dispatchEvent(new Event('pagehide'));
     await settle();
+    // A page shown fresh (not from the cache) gets a pageshow too; it changes nothing.
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }));
+    await settle();
     expect(button('Start camera').hasAttribute('disabled')).toBe(false);
     await start();
     expect(camera.streams).toHaveLength(2);
     expect(preview().srcObject).toBe(camera.streams[1]);
   });
 
-  it('removes its pagehide listener on unmount', () => {
+  it.each(['pagehide', 'pageshow'])('removes its %s listener on unmount', (type) => {
     const add = vi.spyOn(window, 'addEventListener');
     const remove = vi.spyOn(window, 'removeEventListener');
     const view = mount();
-    const added = add.mock.calls.filter(([type]) => type === 'pagehide').map(([, fn]) => fn);
+    const added = add.mock.calls.filter(([name]) => name === type).map(([, fn]) => fn);
     expect(added).toHaveLength(1);
     view.unmount();
-    expect(remove.mock.calls.filter(([type]) => type === 'pagehide').map(([, fn]) => fn)).toEqual(added);
+    expect(remove.mock.calls.filter(([name]) => name === type).map(([, fn]) => fn)).toEqual(added);
   });
 
   it('a stream that arrives after "Stop camera" is stopped at once, not attached', async () => {
@@ -791,6 +880,59 @@ describe('Camera UI: missing or refused hardware', () => {
     expect(preview().srcObject ?? null).toBeNull();
     expect(error).not.toHaveBeenCalled();
     expect(warn).toHaveBeenCalled();
+  });
+
+  it('after a failed camera switch, Start asks for the default camera, not the one that failed', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { camera } = mount();
+    await start();
+    camera.failWith(new DOMException('detail', 'OverconstrainedError'));
+    await fireEvent.change(screen.getByLabelText('Camera', { selector: 'select' }), { target: { value: 'cam-2' } });
+    await settle();
+    expect(camera.getStream).toHaveBeenLastCalledWith({ video: { deviceId: { exact: 'cam-2' } }, audio: false });
+    await start();
+    expect(camera.getStream).toHaveBeenLastCalledWith({ video: true, audio: false });
+    expect(preview().srcObject).toBe(camera.streams[1]);
+  });
+
+  it('after a failed microphone switch, Start asks for the default microphone', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { camera } = mount();
+    await fireEvent.click(screen.getByLabelText('Record sound'));
+    await start();
+    camera.failWith(new DOMException('detail', 'NotReadableError'));
+    await fireEvent.change(screen.getByLabelText('Microphone', { selector: 'select' }), {
+      target: { value: 'mic-1' },
+    });
+    await settle();
+    expect(button('Start camera')).toBeTruthy();
+    await start();
+    expect(camera.getStream).toHaveBeenLastCalledWith({ video: true, audio: true });
+  });
+
+  it('a failed switch moves the focus from the vanished select to "Start camera"', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { camera } = mount();
+    await start();
+    camera.failWith(new DOMException('detail', 'NotReadableError'));
+    const select = screen.getByLabelText<HTMLSelectElement>('Camera', { selector: 'select' });
+    select.focus();
+    await fireEvent.change(select, { target: { value: 'cam-2' } });
+    await settle();
+    expect(select.isConnected).toBe(false);
+    expect(document.activeElement).toBe(button('Start camera'));
+  });
+
+  it('a refusal while sound was asked for names the camera and the microphone', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { camera } = mount();
+    await fireEvent.click(screen.getByLabelText('Record sound'));
+    camera.failWith(new DOMException('detail', 'NotAllowedError'));
+    await start();
+    expect(status().textContent).toBe(
+      "Access to the camera or the microphone was refused. Allow both in the browser's site settings, then press " +
+        'Start camera again.',
+    );
   });
 
   it('a failed camera switch leaves the camera off, with every track stopped', async () => {

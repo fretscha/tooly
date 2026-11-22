@@ -428,8 +428,9 @@ host they report `webcrypto-unavailable`.
   page says so. Nothing is requested until "Start camera" is pressed, and the microphone only when "Record sound" is
   ticked. A recording stops by itself after ten minutes, or earlier when it holds 500 MB in memory. The format is
   whatever the browser records: WebM in Chrome and Firefox, MP4 in Safari; a photo is a PNG of the current frame.
-  "Stop camera" stops every track and also clears the photo and the clip. Nothing is uploaded, stored or put in the
-  URL, and the chosen device is not remembered. The server's `Permissions-Policy` header
+  "Stop camera" stops every track, so the camera light goes off, and ends a recording in progress; the photo and the
+  clip stay on the page, playable and downloadable, until a new one replaces them or the page is left. Nothing is
+  uploaded, stored or put in the URL, and the chosen device is not remembered. The server's `Permissions-Policy` header
   (`camera=(self), microphone=(self)`) already allows the page itself to use camera and microphone; a deployment that
   overrides that header must allow the same, or the browser refuses the camera.
 - **Chmod calculator:** the nine read, write and execute bits only; setuid, setgid and the sticky bit are not covered.

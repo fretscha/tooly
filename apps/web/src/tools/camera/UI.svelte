@@ -99,12 +99,14 @@
   let chunks: Blob[] = [];
   let bytes = 0;
   let limit: unknown;
-  let stopReason: 'user' | 'time' | 'size' | 'error' | 'ended' = 'user';
+  let stopReason: 'user' | 'time' | 'size' | 'error' | 'ended' | 'stopped' = 'user';
 
-  const errorText = (kind: CameraError): string => {
+  // A refusal while sound was asked for may be the microphone's: the browser does not say which device was refused.
+  const errorText = (kind: CameraError, withSound: boolean): string => {
     const texts: Record<CameraError, () => string> = {
       unavailable: () => m.tool_camera_error_unavailable({}, { locale }),
-      denied: () => m.tool_camera_error_denied({}, { locale }),
+      denied: () =>
+        withSound ? m.tool_camera_error_denied_sound({}, { locale }) : m.tool_camera_error_denied({}, { locale }),
       'no-device': () => m.tool_camera_error_no_device({}, { locale }),
       'in-use': () => m.tool_camera_error_in_use({}, { locale }),
       failed: () => m.tool_camera_error_failed({}, { locale }),
@@ -138,15 +140,22 @@
     releaseStream();
     phase = 'starting';
     let obtained: MediaStream;
+    const asked = constraints();
     try {
-      obtained = await media.getStream(constraints());
+      obtained = await media.getStream(asked);
     } catch (error) {
       if (mine !== generation || destroyed) return;
       logWarning('CameraRecorder', 'the camera could not be opened', error);
+      // Before the selects vanish: a select that had the focus would drop it to the page.
+      void keepFocus();
       phase = 'off';
       cameras = [];
       microphones = [];
-      say(errorText(classifyError(error)), true);
+      // The chosen device may be the one that failed, and its select is gone with the camera: the next start takes
+      // whatever the browser offers first.
+      cameraId = '';
+      microphoneId = '';
+      say(errorText(classifyError(error), asked.audio !== false), true);
       return;
     }
     if (mine !== generation || destroyed) {
@@ -239,7 +248,7 @@
     }
   }
 
-  /** "Stop camera", leaving the page and closing the tab: everything the page holds is let go. */
+  /** Leaving the page and closing the tab: everything the page holds is let go. */
   function release(): void {
     generation += 1;
     discardRecording();
@@ -252,9 +261,22 @@
     microphoneId = '';
   }
 
+  /**
+   * The camera's tracks stop, so its light goes off; a recording in progress ends and is kept, and the photo and the
+   * clip stay on the page until they are replaced or the page is left.
+   */
   async function stopCamera(): Promise<void> {
-    release();
-    say(m.tool_camera_stopped({}, { locale }));
+    generation += 1;
+    const keeping = recording && recorder !== undefined;
+    if (recorder) endRecording(recorder, 'stopped');
+    releaseStream();
+    phase = 'off';
+    cameras = [];
+    microphones = [];
+    cameraId = '';
+    microphoneId = '';
+    // With a recording, finish() says it once the clip is joined.
+    if (!keeping) say(m.tool_camera_stopped({}, { locale }));
     await tick();
     toggle?.focus();
   }
@@ -346,7 +368,8 @@
     bytes = 0;
     const reason = stopReason;
     if (parts.length === 0) {
-      if (reason !== 'ended') say(m.tool_camera_recording_empty({}, { locale }));
+      if (reason === 'stopped') say(m.tool_camera_stopped({}, { locale }));
+      else if (reason !== 'ended') say(m.tool_camera_recording_empty({}, { locale }));
       return;
     }
     const type = (target.mimeType || mimeType).split(';')[0] ?? 'video/webm';
@@ -357,6 +380,7 @@
     else if (reason === 'size') say(m.tool_camera_limit_size({ size: MAX_RECORDING_BYTES / 1_000_000 }, { locale }));
     else if (reason === 'error') say(m.tool_camera_error_recording({}, { locale }), true);
     else if (reason === 'user') say(m.tool_camera_recording_stopped({}, { locale }));
+    else if (reason === 'stopped') say(m.tool_camera_stopped_with_clip({}, { locale }));
   }
 
   async function takePhoto(): Promise<void> {
@@ -370,6 +394,7 @@
       photo = { url: urls.create(blob), blob };
       say(m.tool_camera_photo_taken({}, { locale }));
     } catch (error) {
+      if (mine !== generation || destroyed) return;
       logWarning('CameraRecorder', 'the photo could not be taken', error);
       say(m.tool_camera_error_photo({}, { locale }), true);
     }
@@ -383,9 +408,15 @@
     const onPageHide = (): void => {
       release();
     };
+    // A page restored from the back/forward cache was released on pagehide; its status must not claim otherwise.
+    const onPageShow = (event: PageTransitionEvent): void => {
+      if (event.persisted) say(m.tool_camera_stopped({}, { locale }));
+    };
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
     return () => {
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
       destroyed = true;
       release();
     };
@@ -407,7 +438,7 @@
       type="button"
       class="btn btn-primary"
       disabled={!available}
-      aria-describedby={available ? (on ? 'camera-stop-hint' : undefined) : 'camera-unavailable'}
+      aria-describedby={available ? undefined : 'camera-unavailable'}
       onclick={() => {
         void (on ? stopCamera() : open());
       }}
@@ -429,9 +460,6 @@
       <span>{m.tool_camera_sound({}, { locale })}</span>
     </label>
   </div>
-  {#if on}
-    <p id="camera-stop-hint" class="text-base-content/70 text-sm">{m.tool_camera_stop_hint({}, { locale })}</p>
-  {/if}
   {#if phase === 'starting'}
     <p class="text-sm">{m.tool_camera_starting({}, { locale })}</p>
   {/if}

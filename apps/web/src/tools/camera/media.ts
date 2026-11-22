@@ -79,12 +79,16 @@ export const MAX_RECORDING_BYTES = 500_000_000;
 /** The preview's current frame as a PNG. */
 export function captureFrame(video: HTMLVideoElement): Promise<Blob> {
   return new Promise((resolve, reject) => {
+    if (video.videoWidth === 0 || video.videoHeight === 0) {
+      reject(new Error('the preview has no picture yet'));
+      return;
+    }
     const canvas = document.createElement('canvas');
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
     const context = canvas.getContext('2d');
-    if (canvas.width === 0 || canvas.height === 0 || !context) {
-      reject(new Error('the preview has no picture yet'));
+    if (!context) {
+      reject(new Error('the canvas has no 2D context'));
       return;
     }
     context.drawImage(video, 0, 0, canvas.width, canvas.height);

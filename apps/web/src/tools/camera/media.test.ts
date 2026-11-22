@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { MAX_RECORDING_MS, classifyError, extensionOf, pickMimeType } from './media.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MAX_RECORDING_MS, captureFrame, classifyError, extensionOf, pickMimeType } from './media.ts';
 
 describe('pickMimeType', () => {
   it('prefers VP9 with Opus in WebM', () => {
@@ -67,4 +67,47 @@ describe('classifyError', () => {
 
 it('stops a recording after ten minutes', () => {
   expect(MAX_RECORDING_MS).toBe(600_000);
+});
+
+describe('captureFrame', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const video = (width: number, height: number) =>
+    ({ videoWidth: width, videoHeight: height }) as unknown as HTMLVideoElement;
+
+  it('refuses a preview that has no picture yet, without touching a canvas', async () => {
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext');
+    await expect(captureFrame(video(0, 0))).rejects.toThrow('the preview has no picture yet');
+    expect(getContext).not.toHaveBeenCalled();
+  });
+
+  it('draws the frame at its own size and encodes it as PNG', async () => {
+    const drawImage = vi.fn();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage,
+    } as unknown as CanvasRenderingContext2D);
+    const png = new Blob(['png'], { type: 'image/png' });
+    const toBlob = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(function (
+      this: HTMLCanvasElement,
+      callback: BlobCallback,
+    ) {
+      callback(png);
+    });
+    const source = video(640, 480);
+    await expect(captureFrame(source)).resolves.toBe(png);
+    expect(drawImage).toHaveBeenCalledWith(source, 0, 0, 640, 480);
+    expect(toBlob.mock.calls[0]?.[1]).toBe('image/png');
+  });
+
+  it('rejects when the browser cannot encode the frame', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+    } as unknown as CanvasRenderingContext2D);
+    vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback: BlobCallback) => {
+      callback(null);
+    });
+    await expect(captureFrame(video(640, 480))).rejects.toThrow('the frame could not be encoded');
+  });
 });
