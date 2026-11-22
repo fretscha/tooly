@@ -141,9 +141,10 @@ function sizeOf(node: ProseMirrorNode): DocumentSize {
  * and makes it larger is dropped whole; one that makes none larger (deleting, formatting, moving the selection) is
  * always let through, so a full document can still be edited down. A dropped transaction changes nothing, including
  * the undo history.
+ *
+ * An input-method composition that crosses the cap keeps its uncommitted part: a documented limitation, see "An IME
+ * composition" in docs/security-model.md. Refusing a composition the input method still shows would fight the browser.
  */
-// An input-method composition that crosses the cap keeps its uncommitted part: a documented limitation, see "An IME
-// composition" in docs/security-model.md. Refusing a composition the input method still shows would fight the browser.
 const documentCap = (onRefused: OnRefused) =>
   Extension.create({
     name: 'documentCap',
@@ -180,15 +181,6 @@ const leaveWithEscape = (onEscape: () => void) =>
   });
 
 /**
- * The editor never reads HTML from outside. A paste or a drop from outside the editor inserts the `text/plain` flavour
- * and nothing else: the HTML flavour is not read, not parsed and not handed to ProseMirror, so no parser, schema or
- * hook ever sees it. It has to run before ProseMirror's own handlers (`handleDOMEvents`), because its `handlePaste`
- * and `handleDrop` props run after the clipboard has been parsed. `view.pasteText` is ProseMirror's own plain-text
- * path: it builds one paragraph per line (several line breaks in a row count as one) from DOM nodes it creates, one
- * text node in a code block, and goes through undo like typed text. A bare event is passed on, so the kit's paste hooks
- * (they read the clipboard of the event) find none.
- */
-/**
  * The text a paste would add to the document, counted the way the document counts it, in one pass over the string
  * without copying it: outside a code block line breaks only separate paragraphs and add no text; in a code block they
  * are kept, with CR LF and a lone CR each becoming one LF. It stops counting once past the cap.
@@ -204,6 +196,15 @@ function pastedText(text: string, inCode: boolean): number {
   return units;
 }
 
+/**
+ * The editor never reads HTML from outside. A paste or a drop from outside the editor inserts the `text/plain` flavour
+ * and nothing else: the HTML flavour is not read, not parsed and not handed to ProseMirror, so no parser, schema or
+ * hook ever sees it. It has to run before ProseMirror's own handlers (`handleDOMEvents`), because its `handlePaste`
+ * and `handleDrop` props run after the clipboard has been parsed. `view.pasteText` is ProseMirror's own plain-text
+ * path: it builds one paragraph per line (several line breaks in a row count as one) from DOM nodes it creates, one
+ * text node in a code block, and goes through undo like typed text. A bare event is passed on, so the kit's paste hooks
+ * (they read the clipboard of the event) find none.
+ */
 function insertPlainText(view: EditorView, text: string, onRefused: OnRefused): void {
   // Text the whole document could not hold is refused before ProseMirror builds a slice of it, so a clipboard of ten
   // megabytes costs one pass over its characters. Anything else goes through the document cap like every other change.
