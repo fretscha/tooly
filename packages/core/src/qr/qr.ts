@@ -54,20 +54,31 @@ export function qrSvg(text: string, options: QrOptions, field = 'text'): string 
 
 // The characters that end or split a field of the WIFI: string.
 const SPECIAL = /[\\;,:"]/g;
-const escapeField = (value: string): string => value.replace(SPECIAL, '\\$&');
+const HEX_ONLY = /^[0-9a-fA-F]+$/;
+const ENCRYPTIONS: readonly string[] = ['WPA', 'WEP', 'nopass'];
+
+// Phones (the de-facto format of ZXing, Android and iOS) read a value of hex digits only as hex-encoded bytes, so a
+// name or password that merely looks like hex would join another network or use another key. Raw quotes mark
+// it as text.
+function writeField(value: string): string {
+  return HEX_ONLY.test(value) ? `"${value}"` : value.replace(SPECIAL, '\\$&');
+}
 
 /** The `WIFI:` string a phone camera reads to join a network. An open network carries no password. */
 export function wifiPayload(input: WifiInput): string {
   if (new TextEncoder().encode(input.ssid).length > MAX_SSID_BYTES) {
     throw new ToolError('ssid-too-long', 'A network name is at most 32 bytes in UTF-8.', { field: 'ssid' });
   }
+  if (!ENCRYPTIONS.includes(input.encryption)) {
+    throw new ToolError('invalid-encryption', 'The encryption must be WPA, WEP or nopass.', { field: 'encryption' });
+  }
   const open = input.encryption === 'nopass';
   if (!open && input.password === '') {
     throw new ToolError('missing-password', 'A WPA or WEP network needs a password.', { field: 'password' });
   }
   return (
-    `WIFI:T:${input.encryption};S:${escapeField(input.ssid)};` +
-    (open ? '' : `P:${escapeField(input.password)};`) +
+    `WIFI:T:${input.encryption};S:${writeField(input.ssid)};` +
+    (open ? '' : `P:${writeField(input.password)};`) +
     (input.hidden ? 'H:true;' : '') +
     ';'
   );

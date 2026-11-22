@@ -134,10 +134,17 @@ const WORST_INPUT: Record<string, Row> = {
     background: '#ffffff',
     color: '#000000',
   }),
-  // The largest code, 2,953 characters at level L (scratchpad/2e/measure-qr.ts, 4 shapes at L and the largest ASCII
-  // text at M, Q and H, 7 runs each): 12 to 29 ms a call once warm, 52 ms for the very first call of 'a' x 2,953 (a
-  // 310 kB SVG), below the 100 ms limit, so the mode is not heavy. A Wi-Fi payload is under 200 bytes (5 ms).
-  'qr/text': accepted({ text: 'a'.repeat(2_953), ecc: 'L', foreground: '#000000', background: '#ffffff' }),
+  // The largest code, 2,953 characters at level L, of mixed ASCII (the costliest shape). scratchpad/2e/measure-qr.ts
+  // (4 shapes at L, the largest ASCII text at M, Q and H, 7 runs each): 12 to 29 ms warm, 52 ms for the very first call
+  // of the process (the 'a' shape, a cold start). The exact text below, scratchpad/2e/measure-qr-mixed.ts: 41 ms first,
+  // 20 to 22 ms after. Below the 100 ms limit, so not heavy.
+  // A Wi-Fi payload is under 200 bytes (5 ms).
+  'qr/text': accepted({
+    text: Array.from({ length: 2_953 }, (_, i) => String.fromCharCode(33 + ((i * i * 7 + i * 13) % 90))).join(''),
+    ecc: 'L',
+    foreground: '#000000',
+    background: '#ffffff',
+  }),
   'qr/wifi': accepted({
     ssid: '\\'.repeat(32),
     password: ';'.repeat(63),

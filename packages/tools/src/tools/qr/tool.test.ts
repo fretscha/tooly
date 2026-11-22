@@ -86,6 +86,12 @@ describe('qr wifi', () => {
     expect(output.svg.startsWith('<svg ')).toBe(true);
   });
 
+  it('writes a hex-looking SSID and password in quotes so that phones read them as text', async () => {
+    const parsed = v.parse(wifi.input, { ...wifiInput, ssid: 'deadbeef', password: '12345678' });
+    const output = (await wifi.run(parsed, createFixedDeps())) as { payload: string };
+    expect(output.payload).toBe('WIFI:T:WPA;S:"deadbeef";P:"12345678";;');
+  });
+
   it('is a secret mode that declares no urlFields and no persistFields', () => {
     expect(wifi.secret).toBe(true);
     expect(wifi.urlFields).toBeUndefined();

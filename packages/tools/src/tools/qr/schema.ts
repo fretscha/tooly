@@ -26,9 +26,8 @@ export const textModeSpec = defineModeSpec({
   example: { text: 'https://example.org/', ecc: 'M', foreground: '#000000', background: '#ffffff' },
 });
 
-// The payload holds the password, so the mode is secret: no urlFields or
-// persistFields (the contract refuses them on a secret mode, so the options are not remembered here either), and the
-// form runs on a button.
+// The payload holds the password, so the mode is secret: no urlFields or persistFields (the contract refuses them on a
+// secret mode, so the options are not remembered here either), and the form runs on a button.
 export const wifiModeSpec = defineModeSpec({
   id: 'wifi',
   title: 'Wi-Fi',
