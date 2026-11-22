@@ -56,6 +56,16 @@ const FUNCTIONAL_CHECKS: Record<
   },
 };
 
+// The browser-only modes of milestone 2E (and of the stopwatch of 2D): neither contract test runs them.
+const BROWSER_ONLY_2E = [
+  'keycode/watch',
+  'device-info/show',
+  'emoji/search',
+  'benchmark/build',
+  'rich-text/edit',
+  'camera/record',
+];
+
 const toBase64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 
 // JSON cannot carry bytes, so the request sends the binary field as Base64, as the API documents.
@@ -146,6 +156,39 @@ describe('contract: coverage', () => {
         expect(names, `${slug}/${mode.id}`).toContain(`${slug}/${mode.id}`);
         expect(EXPECTED_RELAXED, `${slug}/${mode.id}`).not.toContain(`${slug}/${mode.id}`);
       }
+    }
+  });
+
+  it('runs every API mode of milestone 2E through the contract, relaxes none, and leaves out the six browser-only ones', () => {
+    const names = targets.map(({ tool, mode }) => `${tool.slug}/${mode.id}`);
+    for (const slug of [
+      'url',
+      'user-agent',
+      'meta-tags',
+      'http-status',
+      'mime',
+      'safelink',
+      'basic-auth',
+      'markdown',
+      'qr',
+      'color',
+      'svg-placeholder',
+      'containers',
+      'chmod',
+      'git-cheat-sheet',
+    ]) {
+      const modes = registry.getTool(slug)?.modes ?? [];
+      expect(modes.length, `${slug} has modes`).toBeGreaterThan(0);
+      for (const mode of modes) {
+        expect(mode.api, `${slug}/${mode.id} has an API`).not.toBe(false);
+        expect(names, `${slug}/${mode.id}`).toContain(`${slug}/${mode.id}`);
+        expect(EXPECTED_RELAXED, `${slug}/${mode.id}`).not.toContain(`${slug}/${mode.id}`);
+      }
+    }
+    for (const name of BROWSER_ONLY_2E) {
+      const [slug, id] = name.split('/');
+      expect(registry.getMode(slug ?? '', id ?? '')?.mode.api, name).toBe(false);
+      expect(names).not.toContain(name);
     }
   });
 

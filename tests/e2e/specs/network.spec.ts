@@ -54,6 +54,48 @@ test.describe('every Milestone 2D mode is in the network check', () => {
   });
 });
 
+const TOOLS_2E = [
+  'url',
+  'user-agent',
+  'meta-tags',
+  'http-status',
+  'mime',
+  'keycode',
+  'device-info',
+  'safelink',
+  'basic-auth',
+  'markdown',
+  'rich-text',
+  'qr',
+  'color',
+  'svg-placeholder',
+  'emoji',
+  'camera',
+  'containers',
+  'chmod',
+  'git-cheat-sheet',
+  'benchmark',
+];
+// The six browser-only tools run through the loop above like the others; the key code, device, camera, emoji,
+// benchmark and editor pages also have tests of their own, which assert that nothing is stored or put in the URL.
+const BROWSER_ONLY_2E = ['keycode', 'device-info', 'rich-text', 'emoji', 'camera', 'benchmark'];
+
+test.describe('every Milestone 2E mode is in the network check', () => {
+  test('each of the twenty tools runs in the browser, and the six browser-only ones have no API', () => {
+    expect(TOOLS_2E).toHaveLength(20);
+    for (const slug of TOOLS_2E) {
+      const tool = registry.getTool(slug);
+      expect(tool, `${slug} is registered`).toBeDefined();
+      const modes = tool?.modes ?? [];
+      expect(modes.length, `${slug} has modes`).toBeGreaterThan(0);
+      for (const mode of modes) {
+        expect(mode.runsOn, `${slug}/${mode.id} runs in the browser`).toBe('browser');
+        expect(mode.api === false, `${slug}/${mode.id} has no API`).toBe(BROWSER_ONLY_2E.includes(slug));
+      }
+    }
+  });
+});
+
 test.describe('the stopwatch in the network check', () => {
   test('its driver starts the timer: the time it holds is not zero', async ({ page, site }) => {
     const mode = registry.getTool('stopwatch')?.modes[0];

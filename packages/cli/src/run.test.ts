@@ -340,6 +340,46 @@ describe('contract: --json <example> --json-output equals mode.run(example)', ()
     }
   });
 
+  it('covers every API mode of milestone 2E exactly, and the CLI refuses each of the six browser-only ones', async () => {
+    const names = realRegistry.apiModes().map(({ tool, mode }) => `${tool.slug} ${mode.id}`);
+    for (const slug of [
+      'url',
+      'user-agent',
+      'meta-tags',
+      'http-status',
+      'mime',
+      'safelink',
+      'basic-auth',
+      'markdown',
+      'qr',
+      'color',
+      'svg-placeholder',
+      'containers',
+      'chmod',
+      'git-cheat-sheet',
+    ]) {
+      const modes = realRegistry.getTool(slug)?.modes ?? [];
+      expect(modes.length, slug).toBeGreaterThan(0);
+      for (const mode of modes) expect(names).toContain(`${slug} ${mode.id}`);
+    }
+    const browserOnly = [
+      ['keycode', 'watch'],
+      ['device-info', 'show'],
+      ['emoji', 'search'],
+      ['benchmark', 'build'],
+      ['rich-text', 'edit'],
+      ['camera', 'record'],
+    ] as const;
+    for (const [slug, id] of browserOnly) {
+      expect(names, `${slug} ${id} has no API`).not.toContain(`${slug} ${id}`);
+      expect(await run([slug, id], { registry: realRegistry }), `${slug} ${id}`).toMatchObject({
+        code: 2,
+        out: '',
+        err: expect.stringContaining('[browser-only]') as unknown,
+      });
+    }
+  });
+
   for (const { tool, mode } of realRegistry.apiModes()) {
     it(`${tool.slug} ${mode.id}`, async () => {
       const deps = createFixedDeps({ dns });

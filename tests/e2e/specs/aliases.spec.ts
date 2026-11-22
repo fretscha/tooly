@@ -106,6 +106,39 @@ const GERMAN_ALIASES_2D = TOOLS_2D.flatMap((slug) =>
   })),
 );
 
+// Every old slug of Milestone 2E (the QR tool has two); none has a parameter. The German pages are the point of the
+// list: the locale prefix has to survive the redirect on the browser-only tools as well.
+const TOOLS_2E = [
+  'url',
+  'user-agent',
+  'meta-tags',
+  'http-status',
+  'mime',
+  'keycode',
+  'device-info',
+  'safelink',
+  'basic-auth',
+  'markdown',
+  'rich-text',
+  'qr',
+  'color',
+  'svg-placeholder',
+  'emoji',
+  'camera',
+  'containers',
+  'chmod',
+  'git-cheat-sheet',
+  'benchmark',
+];
+const GERMAN_ALIASES_2E = TOOLS_2E.flatMap((slug) =>
+  (registry.getTool(slug)?.aliases ?? []).map((entry) => ({
+    alias: entry.slug,
+    tool: slug,
+    mode: entry.mode,
+    controls: [],
+  })),
+);
+
 test.describe('German legacy alias URLs', () => {
   test('the Milestone 2C tools bring seventeen old slugs', () => {
     expect(GERMAN_ALIASES_2C).toHaveLength(17);
@@ -130,7 +163,40 @@ test.describe('German legacy alias URLs', () => {
     );
   });
 
-  for (const { alias, tool, mode, controls } of [...GERMAN_ALIASES, ...GERMAN_ALIASES_2C, ...GERMAN_ALIASES_2D]) {
+  test('the Milestone 2E tools bring twenty-one old slugs', () => {
+    expect(GERMAN_ALIASES_2E.map((entry) => entry.alias).sort()).toEqual(
+      [
+        'basic-auth-generator',
+        'benchmark-builder',
+        'camera-recorder',
+        'chmod-calculator',
+        'color-converter',
+        'docker-run-to-docker-compose-converter',
+        'emoji-picker',
+        'git-memo',
+        'html-wysiwyg-editor',
+        'http-status-codes',
+        'keycode-info',
+        'markdown-to-html',
+        'device-information',
+        'mime-types',
+        'og-meta-generator',
+        'qrcode-generator',
+        'safelink-decoder',
+        'svg-placeholder-generator',
+        'url-parser',
+        'user-agent-parser',
+        'wifi-qrcode-generator',
+      ].sort(),
+    );
+  });
+
+  for (const { alias, tool, mode, controls } of [
+    ...GERMAN_ALIASES,
+    ...GERMAN_ALIASES_2C,
+    ...GERMAN_ALIASES_2D,
+    ...GERMAN_ALIASES_2E,
+  ]) {
     test(`/de/${alias} lands on the German ${tool} page in ${mode} mode`, async ({ page, site, request }) => {
       // Static hosts have unprefixed alias pages only (legacy URLs never had a locale prefix); the server redirects
       // /de/<alias> itself, so the German alias URLs exist on the server hosts only.
