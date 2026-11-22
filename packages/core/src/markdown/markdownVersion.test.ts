@@ -6,9 +6,23 @@ import { describe, expect, test } from 'vitest';
 /** The releases whose behaviour the two bounds in markdown.ts were measured against. */
 const AUDITED = { micromark: '4.0.3', 'micromark-extension-gfm': '3.0.0' } as const;
 
+/**
+ * The packages the bounds also rely on, which the two above declare with `^` ranges: a lockfile refresh can move
+ * them without touching AUDITED. Each is resolved from the package that depends on it.
+ */
+const AUDITED_TRANSITIVE = [
+  { name: 'micromark-core-commonmark', via: 'micromark', version: '2.0.4' },
+  { name: 'micromark-util-sanitize-uri', via: 'micromark', version: '2.0.1' },
+  { name: 'micromark-util-subtokenize', via: 'micromark', version: '2.1.0' },
+  { name: 'micromark-extension-gfm-table', via: 'micromark-extension-gfm', version: '2.1.2' },
+  { name: 'micromark-extension-gfm-footnote', via: 'micromark-extension-gfm', version: '2.1.0' },
+] as const;
+
 // The exports map of these packages hides their package.json, so walk up from the entry point to it.
-function installedVersion(name: string): string {
-  let directory = dirname(createRequire(import.meta.url).resolve(name));
+function installedVersion(name: string, via?: string): string {
+  const viaEntry = via === undefined ? undefined : createRequire(import.meta.url).resolve(via);
+  const resolver = viaEntry === undefined ? createRequire(import.meta.url) : createRequire(viaEntry);
+  let directory = dirname(resolver.resolve(name));
   while (
     !existsSync(join(directory, 'package.json')) ||
     (JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as { name: string }).name !== name
@@ -37,4 +51,17 @@ describe('micromark', () => {
         'update AUDITED.',
     ).toBe(audited);
   });
+
+  test.each(AUDITED_TRANSITIVE)(
+    '$name (a dependency of $via) is exactly the audited release',
+    ({ name, via, version }) => {
+      const installed = installedVersion(name, via);
+      expect(
+        installed,
+        `${name} ${installed} is installed, but the Markdown bounds were measured against ${version}. Re-measure the ` +
+          'bounds (the token name and span, the parse-only memory and the sweep at both bounds) before upgrading, then ' +
+          'update AUDITED_TRANSITIVE.',
+      ).toBe(version);
+    },
+  );
 });
