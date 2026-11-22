@@ -7,6 +7,11 @@ describe('mimeByExtension', () => {
     await expect(mimeByExtension('json')).resolves.toEqual(['application/json']);
   });
 
+  test('ignores blanks around the extension', async () => {
+    await expect(mimeByExtension(' mp4')).resolves.toEqual(['application/mp4', 'video/mp4']);
+    await expect(mimeByExtension('\t.json \n')).resolves.toEqual(['application/json']);
+  });
+
   test('returns every type that lists the extension', async () => {
     await expect(mimeByExtension('mp4')).resolves.toEqual(['application/mp4', 'video/mp4']);
   });
@@ -35,6 +40,10 @@ describe('mimeByType', () => {
       charset: '',
     });
     await expect(mimeByType('application/json')).resolves.toMatchObject({ compressible: true, charset: 'UTF-8' });
+  });
+
+  test('ignores blanks around the type', async () => {
+    await expect(mimeByType(' application/json\n')).resolves.toMatchObject({ extensions: ['json', 'map'] });
   });
 
   test('answers null when the database does not say whether a type compresses', async () => {

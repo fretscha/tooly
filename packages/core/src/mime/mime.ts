@@ -47,7 +47,7 @@ function loadIndex(): Promise<MimeIndex> {
 
 export async function mimeByExtension(extension: string): Promise<string[]> {
   const { byExtension } = await loadIndex();
-  const found = byExtension.get(extension.replace(/^\./, '').toLowerCase());
+  const found = byExtension.get(extension.trim().replace(/^\./, '').toLowerCase());
   if (found === undefined) {
     throw new ToolError('unknown-extension', 'No MIME type is registered for this extension.', { field: 'extension' });
   }
@@ -58,7 +58,7 @@ export async function mimeByType(
   type: string,
 ): Promise<{ extensions: string[]; compressible: boolean | null; charset: string }> {
   const { types } = await loadIndex();
-  const record = types.get(type.toLowerCase());
+  const record = types.get(type.trim().toLowerCase());
   if (record === undefined) {
     throw new ToolError('unknown-type', 'This MIME type is not in the database, or has no file extension.', {
       field: 'type',
