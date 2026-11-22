@@ -511,6 +511,44 @@ test.describe('the rich-text editor', () => {
     await expect(editor).toContainText('still works');
   });
 
+  test('exactly the largest accepted clipboard of line breaks is handled without an error or a freeze', async ({
+    page,
+    site,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor } = richText(page);
+    await editor.click();
+    // 1,000,000 is the raw limit: it passes that check and counts as no text, the worst case for what ProseMirror builds.
+    const elapsed = await editor.evaluate(async (element) => {
+      const transfer = new DataTransfer();
+      transfer.setData('text/plain', '\n'.repeat(1_000_000));
+      const started = performance.now();
+      element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }));
+      await new Promise((resolve) =>
+        requestAnimationFrame(() => {
+          resolve(undefined);
+        }),
+      );
+      return performance.now() - started;
+    });
+    const shape = await editor.evaluate((root) => {
+      const { doc } = (
+        root as HTMLElement & { editor: { state: { doc: { childCount: number; textContent: string } } } }
+      ).editor.state;
+      return { blocks: doc.childCount, text: doc.textContent.length };
+    });
+    // Accepted, not refused: consecutive line breaks make one paragraph break, so the document holds two blocks.
+    expect(shape).toEqual({ blocks: 2, text: 0 });
+    expect(errors).toEqual([]);
+    expect(elapsed).toBeLessThan(2000);
+    await page.keyboard.type('still works');
+    await expect(editor).toContainText('still works');
+    expect(errors).toEqual([]);
+  });
+
   test('nesting a list by keyboard stops at the cap, with no error, the focus kept and the page in step', async ({
     page,
     site,
