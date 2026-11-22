@@ -1,10 +1,10 @@
 import { registry } from '@tooly/tools';
 import { driverFor } from '../formDriver.ts';
 import { expect, test } from '../fixtures.ts';
-import { drop, dropFile, editorReady, paste, richText } from '../support/editor.ts';
+import { CAP, drop, dropFile, editorReady, fitsInEmptyEditor, paste, richText } from '../support/editor.ts';
 import { FREEZE_PASTES } from '../support/freezePayloads.ts';
 import { HOSTILE_PASTES } from '../support/hostilePastes.ts';
-import { RULE_PASTES } from '../support/plainPastes.ts';
+import { CAP_PASTES, RULE_PASTES } from '../support/plainPastes.ts';
 
 test.describe('the rich-text editor', () => {
   test('is a browser-only tool with no API', () => {
@@ -179,10 +179,17 @@ test.describe('the rich-text editor', () => {
     }) => {
       await site.gotoTool('rich-text');
       await editorReady(page);
-      const { editor, button } = richText(page);
+      const { editor, button, status } = richText(page);
       await editor.click();
-      expect(text.length).toBeLessThanOrEqual(100_000);
       await paste(page, { text });
+      if (!fitsInEmptyEditor(text)) {
+        // Too large for the document: refused whole, said so, and nothing of it is in the editor.
+        await expect(status).toContainText('too large');
+        expect(await editor.evaluate((root) => root.textContent)).toBe('');
+        await button('Bold').click();
+        await expect(button('Bold')).toHaveAttribute('aria-pressed', 'true');
+        return;
+      }
       // The click is answered within the normal timeout; before paste rules were switched off the first shapes took
       // 6 to 24 seconds, and the largest crashed the renderer.
       await button('Bold').click();
@@ -200,8 +207,8 @@ test.describe('the rich-text editor', () => {
   }
 
   for (const [locale, refused, region] of [
-    [undefined, 'The limit is 100,000 characters.', 'status'],
-    ['de' as const, 'Die Grenze liegt bei 100.000 Zeichen.', 'status'],
+    [undefined, 'It can hold up to 25,000 characters and 1,500 paragraphs', 'status'],
+    ['de' as const, 'Er darf höchstens 25.000 Zeichen und 1.500 Absätze enthalten', 'status'],
   ] as const) {
     test(`a refused paste reaches assistive technology through a polite live region (${locale ?? 'en'})`, async ({
       page,
@@ -226,7 +233,7 @@ test.describe('the rich-text editor', () => {
       await page.locator('.ProseMirror').click();
       await page.locator('.ProseMirror').evaluate((element) => {
         const transfer = new DataTransfer();
-        transfer.setData('text/plain', 'x'.repeat(100_001));
+        transfer.setData('text/plain', 'x'.repeat(25_001));
         element.dispatchEvent(
           new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }),
         );
@@ -289,14 +296,14 @@ test.describe('the rich-text editor', () => {
     await expect(source).toHaveValue('<p> twoone</p>');
   });
 
-  test('refuses plain text above the limit as a drop, says so, and keeps working', async ({ page, site }) => {
+  test('refuses plain text above the cap as a drop, says so, and keeps working', async ({ page, site }) => {
     await site.gotoTool('rich-text');
     await editorReady(page);
     const { editor, source, status, button } = richText(page);
     await editor.click();
     await page.keyboard.type('keep');
-    await drop(page, { text: 'x'.repeat(100_001) });
-    await expect(status).toContainText('The limit is 100,000 characters.');
+    await drop(page, { text: 'x'.repeat(CAP.text - 3) });
+    await expect(status).toContainText('It can hold up to 25,000 characters');
     await expect(source).toHaveValue('<p>keep</p>');
     await page.keyboard.type('!');
     await expect(status).toHaveText('');
@@ -332,18 +339,156 @@ test.describe('the rich-text editor', () => {
     await editor.click();
     await page.keyboard.type('start');
     await expect(source).toHaveValue('<p>start</p>');
-    // Two pastes under the paste limit that together exceed the source limit.
-    await paste(page, { text: 'a'.repeat(90_000) });
-    await paste(page, { text: 'b'.repeat(90_000) });
-    await paste(page, { text: 'c'.repeat(90_000) });
+    // Within the cap the HTML can still pass 200,000 characters: every other character of 25,000 ampersands in bold,
+    // italic and strike is about 540,000 characters of HTML. A person could format it by hand; the test sets it.
+    await editor.evaluate((root, size) => {
+      const marks = [{ type: 'bold' }, { type: 'italic' }, { type: 'strike' }];
+      const content = Array.from({ length: size }, (_, index) => ({
+        type: 'text',
+        text: '&',
+        marks: index % 2 ? [] : marks,
+      }));
+      const tiptap = (root as HTMLElement & { editor: { commands: { setContent(json: object): boolean } } }).editor;
+      tiptap.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content }] });
+    }, CAP.text);
     await expect(status).toContainText('200,000 characters');
-    expect((await source.inputValue()).length).toBeLessThanOrEqual(200_000);
+    await expect(source).toHaveValue('<p>start</p>');
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.press('Delete');
     await page.keyboard.type('short');
     await expect(source).toHaveValue('<p>short</p>');
     await expect(status).toHaveText('');
     await expect(button('Bold')).toBeEnabled();
+  });
+
+  for (const [name, text] of Object.entries(CAP_PASTES)) {
+    test(`a slow shape is refused above the cap and handled at it, and the page answers: ${name}`, async ({
+      page,
+      site,
+    }) => {
+      let crashed = false;
+      page.on('crash', () => {
+        crashed = true;
+      });
+      await site.gotoTool('rich-text');
+      await editorReady(page);
+      const { editor, button, status } = richText(page);
+      await editor.click();
+      await paste(page, { text });
+      await button('Bold').click();
+      await expect(button('Bold')).toHaveAttribute('aria-pressed', 'true');
+      const held = (): Promise<number> =>
+        editor.evaluate(
+          (root) =>
+            (root as HTMLElement & { editor: { state: { doc: { textContent: string } } } }).editor.state.doc.textContent
+              .length,
+        );
+      if (!fitsInEmptyEditor(text)) {
+        await expect(status).toContainText('too large');
+        expect(await held()).toBe(0);
+      } else {
+        expect(await held()).toBe(text.replaceAll('\n', '').length);
+        // One keystroke at the end, and the page answers a click after it.
+        await editor.evaluate((root) => {
+          (root as HTMLElement & { editor: { commands: { focus(at: string): void } } }).editor.commands.focus('end');
+        });
+        await expect(editor).toBeFocused();
+        await page.keyboard.press('x');
+        await button('Italic').click();
+        await expect(button('Italic')).toHaveAttribute('aria-pressed', 'true');
+      }
+      expect(crashed).toBe(false);
+    });
+  }
+
+  test('typing at the cap is refused and said once, not on every keystroke, and again after an accepted change', async ({
+    page,
+    site,
+  }) => {
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor, status } = richText(page);
+    await editor.click();
+    await paste(page, { text: 'a'.repeat(CAP.text) });
+    await page.evaluate(() => {
+      const watched = document.querySelector('[data-testid="rich-text-status"]') as HTMLElement;
+      (window as unknown as { __said: number }).__said = 0;
+      new MutationObserver((records) => {
+        if (records.some((record) => record.addedNodes.length > 0 && watched.textContent.trim() !== ''))
+          (window as unknown as { __said: number }).__said += 1;
+      }).observe(watched, { childList: true, subtree: true });
+    });
+    await page.keyboard.type('xyz');
+    await expect(status).toContainText('too large');
+    // The browser had put the characters into the page before ProseMirror read them; they are taken out again.
+    await expect(editor).toHaveText('a'.repeat(CAP.text));
+    expect(await page.evaluate(() => (window as unknown as { __said: number }).__said)).toBe(1);
+    await page.keyboard.press('Backspace');
+    await expect(status).toHaveText('');
+    await page.keyboard.type('qw');
+    await expect(status).toContainText('too large');
+    await expect(editor).toHaveText(`${'a'.repeat(CAP.text - 1)}q`);
+    expect(await page.evaluate(() => (window as unknown as { __said: number }).__said)).toBe(2);
+  });
+
+  test('Enter at the block cap is refused, and ten pastes in a row stop at the cap', async ({ page, site }) => {
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor, status, button } = richText(page);
+    await editor.click();
+    const blocks = (): Promise<number> => editor.evaluate((root) => root.querySelectorAll('p').length);
+    // 700 lines and a trailing line break: 701 paragraphs, then 700 more; the third paste would pass 1,500.
+    for (let index = 0; index < 10; index += 1) {
+      await paste(page, { text: 'a\n'.repeat(700) });
+      // An accepted paste clears a pending bold, a refused one does not: the click is checked to flip the state.
+      const before = await button('Bold').getAttribute('aria-pressed');
+      await button('Bold').click();
+      await expect(button('Bold')).not.toHaveAttribute('aria-pressed', before ?? '');
+    }
+    expect(await blocks()).toBe(1_401);
+    await expect(status).toContainText('too large');
+    await paste(page, { text: 'a\n'.repeat(99) });
+    expect(await blocks()).toBe(CAP.blocks);
+    await editor.evaluate((root) => {
+      (root as HTMLElement & { editor: { commands: { focus(at: string): void } } }).editor.commands.focus('end');
+    });
+    await expect(editor).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(status).toContainText('too large');
+    expect(await blocks()).toBe(CAP.blocks);
+  });
+
+  test('select-all and a format on the largest document a person can build answer without a crash', async ({
+    page,
+    site,
+  }) => {
+    let crashed = false;
+    page.on('crash', () => {
+      crashed = true;
+    });
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor, button, status } = richText(page);
+    await editor.click();
+    // 1,500 lines of 15 letters with their line breaks fit in one paste; 2,500 more letters fill the text cap.
+    await paste(page, { text: `${'a'.repeat(15)}\n`.repeat(CAP.blocks - 1) + 'a'.repeat(15) });
+    await paste(page, { text: 'b'.repeat(CAP.text - 15 * CAP.blocks) });
+    await expect(status).toHaveText('');
+    const size = await editor.evaluate((root) => ({
+      text: (root as HTMLElement & { editor: { state: { doc: { textContent: string } } } }).editor.state.doc.textContent
+        .length,
+      blocks: root.querySelectorAll('p').length,
+    }));
+    expect(size).toEqual({ text: CAP.text, blocks: CAP.blocks });
+    await page.keyboard.press('ControlOrMeta+A');
+    await button('Bold').click();
+    await expect(button('Bold')).toHaveAttribute('aria-pressed', 'true');
+    await expect(editor.locator('strong')).toHaveCount(CAP.blocks);
+    // The slowest command in the measurements (a code block over every block).
+    await page.keyboard.press('ControlOrMeta+A');
+    await button('Code block').click();
+    await expect(button('Code block')).toHaveAttribute('aria-pressed', 'true');
+    expect(crashed).toBe(false);
   });
 
   test('the German page has German labels', async ({ page, site }) => {

@@ -11,6 +11,20 @@ export function richText(page: Page) {
   };
 }
 
+/**
+ * The editor's document cap (`MAX_DOCUMENT_TEXT` and `MAX_DOCUMENT_BLOCKS` in apps/web/src/tools/rich-text/editor.ts;
+ * the e2e package does not import the web app's code).
+ */
+export const CAP = { text: 25_000, blocks: 1_500 };
+
+/**
+ * Whether pasting `text` into an empty editor fits in the document: a paste longer than the text cap (line breaks
+ * included) is refused unread, and each run of line breaks starts a paragraph.
+ */
+export function fitsInEmptyEditor(text: string): boolean {
+  return text.length <= CAP.text && text.split(/(?:\r\n?|\n)+/).length <= CAP.blocks;
+}
+
 /** The editor is created when the page mounts; the buttons are enabled from then on. */
 export async function editorReady(page: Page): Promise<void> {
   await expect(richText(page).editor).toBeVisible();

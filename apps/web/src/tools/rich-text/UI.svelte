@@ -6,7 +6,13 @@
   import { logWarning } from '../../lib/log.ts';
   import { getToolEnv } from '../../lib/toolContext.ts';
   import type { ToolUiProps } from '../types.ts';
-  import { MAX_PASTE_TEXT, createEditor, type EditorCommand, type EditorHandle } from './editor.ts';
+  import {
+    MAX_DOCUMENT_BLOCKS,
+    MAX_DOCUMENT_TEXT,
+    createEditor,
+    type EditorCommand,
+    type EditorHandle,
+  } from './editor.ts';
   import './editor.css';
 
   /** The editor is a prop so tests hand in their own; the default is the real one. */
@@ -65,8 +71,11 @@
   let failed = $state(false);
   let source = $state('');
   let frozen = $state(false);
-  let refused = $state('');
-  // A refusal repeated word for word is not announced again by a live region unless its node is new.
+  // What the live region says, and why. It says the stop of the source once, when it happens, and a refusal; once a
+  // refusal is cleared it falls silent rather than say the stop again (the pane itself still shows it is out of date).
+  let notice = $state('');
+  let noticeKind: 'refused' | 'frozen' | undefined;
+  // A notice repeated word for word is not announced again by a live region unless its node is new.
   let notices = $state(0);
   // Replaced only when something changed, so typing does not touch the toolbar's DOM.
   let states = $state.raw<Record<EditorCommand, boolean>>(
@@ -82,19 +91,42 @@
     if (ALL.some((command) => next[command] !== states[command])) states = next;
   }
 
+  function say(kind: 'refused' | 'frozen', text: string): void {
+    notice = text;
+    noticeKind = kind;
+    notices += 1;
+  }
+
+  function quiet(kind: 'refused' | 'frozen'): void {
+    if (noticeKind !== kind) return;
+    notice = '';
+    noticeKind = undefined;
+  }
+
   function changed(html: string): void {
-    refused = '';
+    quiet('refused');
     if (html.length > SOURCE_LIMIT) {
+      if (!frozen) say('frozen', m.tool_rich_text_frozen({ limit: SOURCE_LIMIT.toLocaleString(locale) }, { locale }));
       frozen = true;
       return;
     }
     frozen = false;
+    quiet('frozen');
     source = html;
   }
 
-  function pasteRefused(): void {
-    refused = m.tool_rich_text_paste_refused({ text: MAX_PASTE_TEXT.toLocaleString(locale) }, { locale });
-    notices += 1;
+  // A refused paste or drop is said every time: each is an action of its own. Typing at the cap is refused on every
+  // keystroke, and saying it each time would talk over the user, so a refused edit is said only when the region is
+  // not already saying it; an accepted change clears it, and the next refusal is said again.
+  function refusedChange(cause: 'paste' | 'edit'): void {
+    if (cause === 'edit' && noticeKind === 'refused') return;
+    say(
+      'refused',
+      m.tool_rich_text_refused(
+        { text: MAX_DOCUMENT_TEXT.toLocaleString(locale), blocks: MAX_DOCUMENT_BLOCKS.toLocaleString(locale) },
+        { locale },
+      ),
+    );
   }
 
   function run(command: EditorCommand): void {
@@ -109,7 +141,8 @@
         label: m.tool_rich_text_editor({}, { locale }),
         describedBy: 'rich-text-hint',
         onState: refresh,
-        onPasteRefused: pasteRefused,
+        onRefused: refusedChange,
+        deferChange: () => frozen,
         // Tab keeps its place in the page's order; Escape is the way out of the text for a keyboard user in a list.
         onEscape: () => {
           toolbar.querySelector('button')?.focus();
@@ -131,7 +164,12 @@
 </script>
 
 <ToolFrame slug="rich-text" {modes} mode="edit" onmodechange={() => undefined}>
-  <p class="text-base-content/70 text-sm">{m.tool_rich_text_note({}, { locale })}</p>
+  <p class="text-base-content/70 text-sm">
+    {m.tool_rich_text_note(
+      { text: MAX_DOCUMENT_TEXT.toLocaleString(locale), blocks: MAX_DOCUMENT_BLOCKS.toLocaleString(locale) },
+      { locale },
+    )}
+  </p>
 
   {#if failed}
     <p class="text-error" role="alert">{m.tool_rich_text_failed({}, { locale })}</p>
@@ -170,10 +208,7 @@
     <!-- A live region of its own, present from the start so that what appears in it is announced; the tool frame's
          region is not reachable from here (the frame provides it to its children only). -->
     <p class="text-warning min-h-5 text-sm" role="status" aria-live="polite" data-testid="rich-text-status">
-      {#key notices}<span
-          >{refused ||
-            (frozen ? m.tool_rich_text_frozen({ limit: SOURCE_LIMIT.toLocaleString(locale) }, { locale }) : '')}</span
-        >{/key}
+      {#key notices}<span>{notice}</span>{/key}
     </p>
   </div>
 

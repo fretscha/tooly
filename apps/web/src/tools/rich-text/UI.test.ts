@@ -3,7 +3,13 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toolContextEntries } from '../../lib/toolContext.ts';
 import { uiProps } from '../testSupport.ts';
-import type { EditorCommand, EditorHandle, EditorOptions } from './editor.ts';
+import {
+  MAX_DOCUMENT_BLOCKS,
+  MAX_DOCUMENT_TEXT,
+  type EditorCommand,
+  type EditorHandle,
+  type EditorOptions,
+} from './editor.ts';
 import UI from './UI.svelte';
 
 beforeEach(() => {
@@ -203,23 +209,87 @@ describe('Rich text UI', () => {
     expect(mutations).toBe(afterStop);
   });
 
-  it('says so in the live region when the editor refuses a paste for its size, again for a second refusal', async () => {
+  it('says so in the live region when the editor refuses a paste, again for every later refused paste', async () => {
     const editor = fakeEditor();
     mount(editor.create);
     const region = liveRegion();
-    editor.options().onPasteRefused?.();
+    editor.options().onRefused?.('paste');
     await waitFor(() => {
       expect(region.textContent).toContain('too large');
     });
-    expect(region.textContent).toContain('The limit is 100,000 characters.');
+    expect(region.textContent).toContain(`${MAX_DOCUMENT_TEXT.toLocaleString('en')} characters`);
+    expect(region.textContent).toContain(`${MAX_DOCUMENT_BLOCKS.toLocaleString('en')} paragraphs`);
     const first = region.querySelector('span');
-    editor.options().onPasteRefused?.();
+    editor.options().onRefused?.('paste');
     await waitFor(() => {
       expect(region.querySelector('span')).not.toBe(first);
     });
     editor.html('<p>next</p>');
     await waitFor(() => {
       expect(region.textContent.trim()).toBe('');
+    });
+  });
+
+  it('says it once when typing hits the cap, not for every refused keystroke, and again after an accepted change', async () => {
+    const editor = fakeEditor();
+    mount(editor.create);
+    const region = liveRegion();
+    editor.options().onRefused?.('edit');
+    await waitFor(() => {
+      expect(region.textContent).toContain('too large');
+    });
+    const first = region.querySelector('span');
+    editor.options().onRefused?.('edit');
+    editor.options().onRefused?.('edit');
+    await Promise.resolve();
+    expect(region.querySelector('span')).toBe(first);
+    // A refused paste is a new action of its own and is announced even while the message is shown.
+    editor.options().onRefused?.('paste');
+    await waitFor(() => {
+      expect(region.querySelector('span')).not.toBe(first);
+    });
+    editor.html('<p>shorter</p>');
+    await waitFor(() => {
+      expect(region.textContent.trim()).toBe('');
+    });
+    editor.options().onRefused?.('edit');
+    await waitFor(() => {
+      expect(region.textContent).toContain('too large');
+    });
+  });
+
+  it('after a refusal while the source is stopped, clears the region without announcing the stop again', async () => {
+    const editor = fakeEditor();
+    mount(editor.create);
+    const region = liveRegion();
+    editor.html(`<p>${'a'.repeat(200_001)}</p>`);
+    await waitFor(() => {
+      expect(region.textContent).toContain('200,000');
+    });
+    editor.options().onRefused?.('paste');
+    await waitFor(() => {
+      expect(region.textContent).toContain('too large');
+    });
+    editor.html(`<p>${'a'.repeat(200_002)}</p>`);
+    await waitFor(() => {
+      expect(region.textContent.trim()).toBe('');
+    });
+    // The pane still shows that it is stopped; only the live region is quiet.
+    expect(screen.getByText(/^Outdated/)).toBeTruthy();
+  });
+
+  it('asks the editor to defer the HTML while the source is stopped, and not otherwise', async () => {
+    const editor = fakeEditor();
+    mount(editor.create);
+    const defer = (): boolean | undefined => editor.options().deferChange?.();
+    expect(defer()).toBe(false);
+    editor.html(`<p>${'a'.repeat(200_001)}</p>`);
+    await waitFor(() => {
+      expect(defer()).toBe(true);
+    });
+    editor.html('<p>short</p>');
+    await waitFor(() => {
+      expect(defer()).toBe(false);
     });
   });
 

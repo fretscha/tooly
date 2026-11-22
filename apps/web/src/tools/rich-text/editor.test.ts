@@ -1,6 +1,12 @@
 import type { Editor } from '@tiptap/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MAX_PASTE_TEXT, createEditor, type EditorCommand, type EditorHandle } from './editor.ts';
+import {
+  MAX_DOCUMENT_BLOCKS,
+  MAX_DOCUMENT_TEXT,
+  createEditor,
+  type EditorCommand,
+  type EditorHandle,
+} from './editor.ts';
 
 /** Tiptap leaves its editor on the editing element, which is how a test sets content and selections by hand. */
 const tiptapOf = (host: HTMLElement): Editor =>
@@ -13,19 +19,19 @@ function mount(content = '<p>hello world</p>') {
   const changes: string[] = [];
   const onState = vi.fn();
   const onEscape = vi.fn();
-  const onPasteRefused = vi.fn();
+  const onRefused = vi.fn();
   const handle = createEditor(
     host,
     (html) => {
       changes.push(html);
     },
-    { label: 'Rich text', describedBy: 'hint', onState, onEscape, onPasteRefused },
+    { label: 'Rich text', describedBy: 'hint', onState, onEscape, onRefused },
   );
   mounted.push(handle);
   const tiptap = tiptapOf(host);
   // The content is the starting point, not an edit: it is not in the undo history and not reported.
   tiptap.chain().setMeta('addToHistory', false).setContent(content, { emitUpdate: false }).run();
-  return { host, handle, tiptap, changes, onState, onEscape, onPasteRefused };
+  return { host, handle, tiptap, changes, onState, onEscape, onRefused };
 }
 
 afterEach(() => {
@@ -82,6 +88,51 @@ describe('commands change the HTML as their name says', () => {
     expect(changes).toEqual([]);
     handle.command('bold');
     expect(changes).toEqual(['<p><strong>hello world</strong></p>']);
+  });
+});
+
+describe('while the page asks to defer the HTML (its source pane is frozen)', () => {
+  it('serialises it once the edits pause, not after each one', () => {
+    vi.useFakeTimers();
+    try {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const changes: string[] = [];
+      let defer = true;
+      const handle = createEditor(host, (html) => changes.push(html), { deferChange: () => defer });
+      mounted.push(handle);
+      const tiptap = tiptapOf(host);
+      const getHTML = vi.spyOn(tiptap, 'getHTML');
+      tiptap.commands.insertContent('a');
+      tiptap.commands.insertContent('b');
+      tiptap.commands.insertContent('c');
+      expect(getHTML).not.toHaveBeenCalled();
+      expect(changes).toEqual([]);
+      vi.advanceTimersByTime(1_000);
+      expect(getHTML).toHaveBeenCalledTimes(1);
+      expect(changes).toEqual(['<p>abc</p>']);
+      defer = false;
+      tiptap.commands.insertContent('d');
+      expect(changes).toEqual(['<p>abc</p>', '<p>abcd</p>']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('drops a pending serialisation when the editor is destroyed', () => {
+    vi.useFakeTimers();
+    try {
+      const host = document.createElement('div');
+      document.body.append(host);
+      const changes: string[] = [];
+      const handle = createEditor(host, (html) => changes.push(html), { deferChange: () => true });
+      tiptapOf(host).commands.insertContent('a');
+      handle.destroy();
+      vi.advanceTimersByTime(1_000);
+      expect(changes).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -177,7 +228,7 @@ function paste(host: HTMLElement, data: { text?: string; html?: string }): Event
 
 describe('pasting takes the plain text and nothing else', () => {
   it('inserts the text/plain flavour and ignores the text/html flavour', () => {
-    const { host, tiptap, onPasteRefused } = mount('<p></p>');
+    const { host, tiptap, onRefused } = mount('<p></p>');
     tiptap.commands.focus();
     const event = paste(host, {
       html: '<p style="color:red">styled <b>bold</b></p><script>1</script>',
@@ -185,7 +236,7 @@ describe('pasting takes the plain text and nothing else', () => {
     });
     expect(event.defaultPrevented).toBe(true);
     expect(tiptap.getHTML()).toBe('<p>just text</p>');
-    expect(onPasteRefused).not.toHaveBeenCalled();
+    expect(onRefused).not.toHaveBeenCalled();
   });
 
   it('inserts nothing, and prevents the browser default, when only text/html is on the clipboard', () => {
@@ -258,20 +309,143 @@ describe('pasting takes the plain text and nothing else', () => {
     expect(tiptap.getHTML()).toBe('<ul><li><p>item</p></li></ul>');
   });
 
-  it('refuses text above the limit, says so, and prevents the default', () => {
-    const { host, tiptap, onPasteRefused } = mount();
-    const event = paste(host, { text: 'a'.repeat(MAX_PASTE_TEXT + 1) });
-    expect(event.defaultPrevented).toBe(true);
-    expect(onPasteRefused).toHaveBeenCalledTimes(1);
+  it('refuses text longer than the whole document may be before handing it to ProseMirror', () => {
+    const { host, tiptap, onRefused } = mount();
+    const pasteText = vi.spyOn(tiptap.view, 'pasteText');
+    try {
+      const event = paste(host, { text: 'a'.repeat(MAX_DOCUMENT_TEXT + 1) });
+      expect(event.defaultPrevented).toBe(true);
+      expect(pasteText).not.toHaveBeenCalled();
+    } finally {
+      pasteText.mockRestore();
+    }
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('paste');
     expect(tiptap.getHTML()).toBe('<p>hello world</p>');
   });
+});
 
-  it('takes text of exactly the limit', () => {
-    const { host, tiptap, onPasteRefused } = mount('<p></p>');
+describe('the document cap', () => {
+  /** What a keystroke produces: one transaction that inserts text at the selection. */
+  const type = (tiptap: Editor, text: string): void => {
+    tiptap.view.dispatch(tiptap.state.tr.insertText(text));
+  };
+  const lines = (count: number): string => '<p>a</p>'.repeat(count);
+  const atTextCap = (): string => `<p>${'a'.repeat(MAX_DOCUMENT_TEXT)}</p>`;
+
+  it('starts from a document of exactly both caps', () => {
+    expect(mount(atTextCap()).tiptap.state.doc.textContent).toHaveLength(MAX_DOCUMENT_TEXT);
+    expect(mount(lines(MAX_DOCUMENT_BLOCKS)).tiptap.state.doc.childCount).toBe(MAX_DOCUMENT_BLOCKS);
+  });
+
+  it('refuses one more character at the text cap, keeps the document, and says so as an edit', () => {
+    const { tiptap, changes, onRefused } = mount(atTextCap());
+    tiptap.commands.focus('end');
+    const before = tiptap.state.doc;
+    type(tiptap, 'b');
+    expect(tiptap.state.doc).toBe(before);
+    expect(changes).toEqual([]);
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('edit');
+    // A line break inside a paragraph counts as one character of text.
+    tiptap.commands.setHardBreak();
+    expect(tiptap.state.doc).toBe(before);
+  });
+
+  it('still deletes and formats at the cap, and takes a character again once there is room', () => {
+    const { handle, tiptap, onRefused } = mount(atTextCap());
+    tiptap.commands.selectAll();
+    handle.command('bold');
+    handle.command('heading2');
+    expect(tiptap.getHTML()).toBe(`<h2><strong>${'a'.repeat(MAX_DOCUMENT_TEXT)}</strong></h2>`);
+    tiptap.view.dispatch(tiptap.state.tr.delete(1, 2));
+    tiptap.commands.setTextSelection(1);
+    type(tiptap, 'b');
+    expect(tiptap.state.doc.textContent).toBe(`b${'a'.repeat(MAX_DOCUMENT_TEXT - 1)}`);
+    expect(onRefused).not.toHaveBeenCalled();
+  });
+
+  it('takes text up to exactly the cap and refuses one unit more', () => {
+    const { tiptap, onRefused } = mount('<p></p>');
     tiptap.commands.focus();
-    paste(host, { text: 'a'.repeat(MAX_PASTE_TEXT) });
-    expect(onPasteRefused).not.toHaveBeenCalled();
-    expect(tiptap.getText()).toHaveLength(MAX_PASTE_TEXT);
+    type(tiptap, 'a'.repeat(MAX_DOCUMENT_TEXT - 1));
+    type(tiptap, 'b');
+    expect(tiptap.state.doc.textContent).toHaveLength(MAX_DOCUMENT_TEXT);
+    expect(onRefused).not.toHaveBeenCalled();
+    type(tiptap, 'c');
+    expect(tiptap.state.doc.textContent).toHaveLength(MAX_DOCUMENT_TEXT);
+    expect(onRefused).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a character outside the Basic Multilingual Plane as two units, as JavaScript strings do', () => {
+    const fits = mount(`<p>${'a'.repeat(MAX_DOCUMENT_TEXT - 2)}</p>`);
+    fits.tiptap.commands.focus('end');
+    type(fits.tiptap, '\u{1F600}');
+    expect(fits.tiptap.state.doc.textContent.endsWith('\u{1F600}')).toBe(true);
+    const over = mount(`<p>${'a'.repeat(MAX_DOCUMENT_TEXT - 1)}</p>`);
+    over.tiptap.commands.focus('end');
+    type(over.tiptap, '\u{1F600}');
+    expect(over.tiptap.state.doc.textContent).not.toContain('\u{1F600}');
+    expect(over.onRefused).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes a paste that fits and refuses one that does not as a whole', () => {
+    const { host, tiptap, onRefused } = mount(`<p>${'a'.repeat(MAX_DOCUMENT_TEXT - 10)}</p>`);
+    tiptap.commands.focus('end');
+    paste(host, { text: 'b'.repeat(10) });
+    expect(tiptap.state.doc.textContent).toHaveLength(MAX_DOCUMENT_TEXT);
+    const before = tiptap.state.doc;
+    paste(host, { text: 'c' });
+    expect(tiptap.state.doc).toBe(before);
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('paste');
+  });
+
+  it('refuses a paste of more lines than there is room for as a whole, and takes one that fits', () => {
+    const { host, tiptap, onRefused } = mount(lines(MAX_DOCUMENT_BLOCKS - 2));
+    tiptap.commands.focus('end');
+    const before = tiptap.state.doc;
+    // The first line goes into the paragraph of the caret, each further line is a paragraph of its own.
+    paste(host, { text: 'x\ny\nz\nw' });
+    expect(tiptap.state.doc).toBe(before);
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('paste');
+    paste(host, { text: 'x\ny\nz' });
+    expect(tiptap.state.doc.childCount).toBe(MAX_DOCUMENT_BLOCKS);
+    expect(tiptap.state.doc.textContent.endsWith('axyz')).toBe(true);
+  });
+
+  it('takes blocks up to exactly the cap and refuses Enter, a split list item and a rule beyond it', () => {
+    const { handle, tiptap, onRefused } = mount(`${lines(MAX_DOCUMENT_BLOCKS - 2)}<ul><li><p>ab</p></li></ul>`);
+    tiptap.commands.setTextSelection(tiptap.state.doc.content.size - 4);
+    // The list item's paragraph is block number cap - 1; one split reaches the cap.
+    expect(tiptap.commands.splitListItem('listItem')).toBe(true);
+    expect(onRefused).not.toHaveBeenCalled();
+    const before = tiptap.state.doc;
+    tiptap.commands.splitListItem('listItem');
+    tiptap.commands.splitBlock();
+    handle.command('horizontalRule');
+    expect(tiptap.state.doc).toBe(before);
+    expect(onRefused).toHaveBeenCalledTimes(3);
+    expect(onRefused.mock.calls.every(([cause]) => cause === 'edit')).toBe(true);
+  });
+
+  it('counts a rule as a block, so rules cannot pile up without limit', () => {
+    const { handle, tiptap } = mount(lines(MAX_DOCUMENT_BLOCKS - 1));
+    tiptap.commands.focus('end');
+    handle.command('horizontalRule');
+    const before = tiptap.state.doc;
+    expect(before.textContent).toHaveLength(MAX_DOCUMENT_BLOCKS - 1);
+    for (let index = 0; index < 3; index += 1) handle.command('horizontalRule');
+    expect(tiptap.state.doc).toBe(before);
+  });
+
+  it('keeps the undo history intact after a refusal', () => {
+    const { handle, tiptap } = mount(`<p>${'a'.repeat(MAX_DOCUMENT_TEXT - 1)}</p>`);
+    tiptap.commands.focus('end');
+    type(tiptap, 'b');
+    type(tiptap, 'c');
+    expect(tiptap.state.doc.textContent.endsWith('ab')).toBe(true);
+    handle.command('undo');
+    expect(tiptap.state.doc.textContent).toBe('a'.repeat(MAX_DOCUMENT_TEXT - 1));
+    handle.command('redo');
+    expect(tiptap.state.doc.textContent).toBe(`${'a'.repeat(MAX_DOCUMENT_TEXT - 1)}b`);
   });
 });
 
@@ -304,11 +478,11 @@ describe('dropping', () => {
     expect(tiptap.getHTML()).toBe('<p>keep</p>');
   });
 
-  it('refuses dropped text above the limit and says so', () => {
-    const { host, onPasteRefused } = mount();
-    const event = drop(host, { text: 'a'.repeat(MAX_PASTE_TEXT + 1) });
+  it('refuses dropped text longer than the whole document may be, and says so', () => {
+    const { host, onRefused } = mount();
+    const event = drop(host, { text: 'a'.repeat(MAX_DOCUMENT_TEXT + 1) });
     expect(event.defaultPrevented).toBe(true);
-    expect(onPasteRefused).toHaveBeenCalledTimes(1);
+    expect(onRefused).toHaveBeenCalledExactlyOnceWith('paste');
   });
 
   it('leaves ProseMirror its own drag of a selection inside the editor', () => {

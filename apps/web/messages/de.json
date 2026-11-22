@@ -1216,8 +1216,8 @@
   "tool_rich_text_cmd_redo": "Wiederholen",
   "tool_rich_text_hint": "Mit Escape im Text springen Sie zu den Formatierungsschaltflächen. Tab führt zum nächsten Bedienelement.",
   "tool_rich_text_source": "HTML-Quelltext",
-  "tool_rich_text_note": "Der Quelltext ist das, was der Editor schreibt. Beim Einfügen wird der Text genau so eingefügt, wie er ist, ohne Formatierung; Markdown-ähnliche Kürzel wie # oder ** funktionieren beim Tippen weiterhin.",
+  "tool_rich_text_note": "Der Quelltext ist das, was der Editor schreibt. Beim Einfügen wird der Text ohne Formatierung übernommen: Jede Zeile wird ein Absatz, mehrere Zeilenumbrüche hintereinander zählen als einer. Markdown-ähnliche Kürzel wie # oder ** funktionieren beim Tippen weiterhin. Der Text darf höchstens {text} Zeichen und {blocks} Absätze, Überschriften, Codeblöcke und Trennlinien enthalten; eine Änderung, die darüber hinausginge, wird nicht übernommen.",
   "tool_rich_text_frozen": "Das HTML ist länger als {limit} Zeichen, deshalb wird der Quelltext darunter nicht mehr aktualisiert. Kürzen Sie den Text, um ihn wieder zu sehen.",
-  "tool_rich_text_paste_refused": "Diese Einfügung ist zu groß und wurde nicht übernommen. Die Grenze liegt bei {text} Zeichen.",
+  "tool_rich_text_refused": "Diese Änderung wurde nicht übernommen: Der Text würde zu groß werden. Er darf höchstens {text} Zeichen und {blocks} Absätze enthalten (Überschriften, Codeblöcke und Trennlinien zählen als Absätze).",
   "tool_rich_text_failed": "Der Editor konnte nicht gestartet werden."
 }

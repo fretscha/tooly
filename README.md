@@ -409,13 +409,18 @@ host they report `webcrypto-unavailable`.
   with `browser-only`). Tiptap 3.35.0 (on ProseMirror) with the starter kit minus links and underline: paragraphs,
   headings 1 to 3, bullet and numbered lists, quotes, code blocks, rules, and bold, italic, strike and inline code.
   The HTML below the editor is what `getHTML()` returns, shown as text with copy and download (`rich-text.html`); it
-  stops updating above 200,000 characters. Pasting keeps the text and drops all formatting: a paste inserts only the
-  clipboard's plain text, exactly as it is (Markdown-looking text such as `**a**` stays literal; the Markdown-like
-  shortcuts still format while typing), a drop from outside inserts only its plain text, a dropped file or a
-  clipboard with only HTML inserts nothing, and HTML is never read. Text above 100,000 characters is refused. Moving a selection by dragging
-  inside the editor works. Tab is not bound to indentation outside lists; inside a list it nests an item, and Escape
-  moves focus from the text to the toolbar. Nothing is stored or put in the URL. The editor is a chunk of its own that
-  only this page loads.
+  stops updating above 200,000 characters (while it is stopped, the HTML is produced once typing pauses). Pasting
+  keeps the text and drops all formatting: a paste inserts only the clipboard's plain text, one paragraph per line
+  (several line breaks in a row count as one; in a code block the lines stay lines), Markdown-looking text such as
+  `**a**` stays literal (the Markdown-like shortcuts still format while typing), a drop from outside inserts only its
+  plain text, a dropped file or a clipboard with only HTML inserts nothing, and HTML is never read. The document holds
+  at most 25,000 characters of text (UTF-16 units: an emoji counts as two, a line break inside a paragraph as one) and
+  1,500 paragraphs, headings, code blocks and rules. A change that would go beyond either (typing, Enter, a paste or a
+  drop, a command, undo or redo) is not made and the page says so; deleting and formatting always work. A paste longer
+  than 25,000 characters, line breaks included, is refused before it is split into lines. Moving a selection by
+  dragging inside the editor works. Tab is not bound to indentation outside lists; inside a list it nests an item,
+  and Escape moves focus from the text to the toolbar. Nothing is stored or put in the URL. The editor is a chunk of
+  its own that only this page loads.
 - **Chmod calculator:** the nine read, write and execute bits only; setuid, setgid and the sticky bit are not covered.
 - **Docker run to Compose:** at most 10,000 characters. The command is `docker run`, `docker container run`,
   `docker create` or `docker container create`, optionally after `sudo`; anything else is `not-docker-run`. Options come

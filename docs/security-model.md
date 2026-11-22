@@ -210,9 +210,10 @@ bypassed by a shape the browser reads differently. Plain text has none of these 
 How the text goes in: the editor's `paste` and `drop` handlers run before ProseMirror's own (`handleDOMEvents`; the
 `handlePaste` and `handleDrop` props run only after the clipboard has been parsed), prevent the browser's default, read
 `text/plain`, and call `view.pasteText`, ProseMirror's own plain-text path. It builds one paragraph per line from DOM
-nodes it creates (a run of line breaks counts as one), one text node in a code block, and goes through undo like typed
-text. Text that looks like markup (`<b>x</b>`) is inserted as that text, and so is text that looks like Markdown
-(`**a**`, `` `a` ``): the editor is created with `enablePasteRules: false`, because Tiptap's mark paste rules ran on
+nodes it creates (several line breaks in a row count as one, so blank lines are not kept), one text node in a code
+block, and goes through undo like typed text. Text that looks like markup (`<b>x</b>`) is inserted as that text, and
+so is text that looks like Markdown (`**a**`, `` `a` ``): the editor is created with `enablePasteRules: false`,
+because Tiptap's mark paste rules ran on
 every match of a paste and cost time and memory with the square of the matches (4,000 `` `a` `` runs, 16 KB, took 6 s
 and 435 MB; 50,000 crashed the renderer). The input rules that format while typing (`**a**`, `# `, `- `) stay: they run
 on one typed character at a time. Pasted text is inserted as the text it is, and the HTML source below the editor shows it
@@ -225,10 +226,43 @@ bold, italic, strike and code marks), and the page uses neither `{@html}` nor `i
 `editor.getHTML()` in a read-only text field. The link and underline extensions of the starter kit are switched off and
 no image extension is installed. `editor.css` is a stylesheet of the page, and the editor is created with
 `injectCSS: false`, so Tiptap writes no `<style>` element; ProseMirror's own inline styles are set through the CSSOM
-(`element.style.x = ...`), which the policy allows. One paste or drop may carry at most 100,000 characters of text;
-above that it is refused with a message. The limit is the largest round number whose worst shape answers a click within
-about a second (100,000 two-character lines into a paragraph: 0.9 s; 150,000: 1.3 s). The HTML source stops updating
-above 200,000 characters and says so. Nothing is stored and nothing goes to the URL.
+(`element.style.x = ...`), which the policy allows. Nothing is stored and nothing goes to the URL.
+
+The document has a cap, not each paste: at most 25,000 UTF-16 units of text (an emoji outside the Basic Multilingual
+Plane counts as two, a line break inside a paragraph as one) and at most 1,500 blocks, counting paragraphs, headings,
+code blocks and rules (lists, list items and quotes are not counted: each holds at least one paragraph of its own).
+Every change of the document is a ProseMirror transaction, and a plugin's `filterTransaction` sees each one before it
+is applied: typing, Enter, a paste or drop, a toolbar command, undo and redo, a drag inside the editor. A transaction
+that takes a measure above its cap and makes it larger is dropped whole (a paste is never inserted in part), and the
+page says so in its polite live region: every refused paste, but a refused keystroke only when the message is not
+already shown, so typing at the cap is announced once. A transaction that makes neither measure larger (deleting,
+formatting, moving the selection) always passes, so a full document can still be edited. A dropped keystroke leaves
+the character the browser had already put on the page; ProseMirror redraws that part from its unchanged document. A
+paste longer than 25,000 characters, line breaks included, is refused before ProseMirror splits it into lines, so a
+clipboard of megabytes costs nothing. The counting reads ProseMirror's own sizes (a textblock's content size is its
+text plus its line breaks) and remembers the size of each unchanged list or quote, so a keystroke costs the filter
+about 17 µs at the cap; `doc.textContent` would copy the whole text on each one.
+
+Why these numbers: an earlier limit of 100,000 characters per paste did not bound the page. One long line of
+alternating right-to-left and left-to-right letters (`'אb'.repeat(50000)`) took 6.7 s to answer a click and 9.9 s per
+keystroke afterwards, the time being in Chrome's `Selection.collapse` when ProseMirror places the caret in a long
+mixed-direction line; select-all and Bold over 50,001 one-letter paragraphs crashed the renderer, and the cost of such a
+command grows with the square of the paragraphs; repeated pastes grew the document past any per-paste limit. Measured
+in the e2e browser (chrome-headless-shell 152) to an answered click, at the caps:
+
+| Shape (at both caps where it applies) | Paste | One keystroke after |
+| --- | --- | --- |
+| one line of `'אb'` / `'اb'` / `'\u200Fb'` | 0.58 / 0.60 / 0.53 s | 0.75 / 0.75 / 0.68 s |
+| the same line at 30,000 and 50,000 units (for comparison) | 0.78 s, 1.80 s | 1.03 s, 2.58 s |
+| one line of `*` | 0.05 s | 0.54 s |
+| select-all, then each of the 13 formatting commands, 1,500 blocks | | at most 0.84 s (code block over short mixed-direction lines); 1.16 s at 2,000 blocks |
+| undo and redo of the largest accepted paste | | undo at most 0.13 s, redo at most 0.59 s |
+| Enter at the end of a full document | | 0.31 s at most |
+
+The HTML source below the editor stops updating above 200,000 characters of HTML and says so once. That size is still
+reachable within the cap (25,000 ampersands with every other one in bold, italic and strike make 537,507 characters of
+HTML), so while the source is stopped the editor produces the HTML only once typing has paused for half a second,
+instead of on every keystroke.
 
 End-to-end tests (`tests/e2e/specs/richText.spec.ts`, payloads in `tests/e2e/support/hostilePastes.ts` and
 `freezePayloads.ts`) paste and drop every payload of two adversarial reviews, 29 hostile and 67 freeze and

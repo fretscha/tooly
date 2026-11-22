@@ -1,5 +1,6 @@
 import { Editor, Extension } from '@tiptap/core';
-import { Selection } from '@tiptap/pm/state';
+import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
+import { Plugin, PluginKey, Selection } from '@tiptap/pm/state';
 import type { EditorView } from '@tiptap/pm/view';
 import StarterKit from '@tiptap/starter-kit';
 
@@ -31,11 +32,21 @@ export interface EditorHandle {
 }
 
 /**
- * The most plain text one paste or drop may carry. A megabyte in two-character lines is 500,000 paragraphs and froze
- * the page for over three seconds. The limit is set by measuring to an answered click: 100,000 characters of the worst
- * shape (two-character lines into a paragraph) answer in 0.9 s, 150,000 in 1.3 s.
+ * The most text the document may hold, in UTF-16 code units (a character outside the Basic Multilingual Plane, such as
+ * most emoji, counts as two), with each line break inside a block counted as one. The cost that sets it is Chrome
+ * placing the caret in one long line of text that alternates between right-to-left and left-to-right characters: it
+ * grows with the square of the line's length. Measured to an answered click, a keystroke in such a line takes 0.75 s at
+ * 25,000 units, 1.03 s at 30,000 and 2.6 s at 50,000 (docs/security-model.md has the table).
  */
-export const MAX_PASTE_TEXT = 100_000;
+export const MAX_DOCUMENT_TEXT = 25_000;
+
+/**
+ * The most blocks the document may hold, counting paragraphs, headings, code blocks and rules. Lists, list items and
+ * quotes are not counted: each holds at least one paragraph of its own. The cost that sets it is a formatting command
+ * over a selection of every block, which grows with the square of the blocks and crashed the page at 50,000. The
+ * slowest command (a code block over 1,500 short bidirectional lines) answers in 0.84 s; at 2,000 it took 1.16 s.
+ */
+export const MAX_DOCUMENT_BLOCKS = 1_500;
 
 export interface EditorOptions {
   /** The accessible name of the editing area. */
@@ -44,8 +55,16 @@ export interface EditorOptions {
   describedBy?: string;
   /** Called after every transaction (typing, selection, formatting), so a toolbar can read `isActive` again. */
   onState?: () => void;
-  /** Called when a paste or drop was refused for its size. */
-  onPasteRefused?: () => void;
+  /**
+   * Called when a change was refused because it would take the document past a cap: `paste` for a paste or a drop,
+   * `edit` for anything else (typing, Enter, a command).
+   */
+  onRefused?: (cause: 'paste' | 'edit') => void;
+  /**
+   * While it returns true, the HTML is serialised once the edits pause instead of after each one: the page shows none
+   * of it then (its source pane is frozen), and serialising a large document on every keystroke is what costs.
+   */
+  deferChange?: () => boolean;
   /** Called when Escape is pressed in the editing area, so the page can move focus out of it. */
   onEscape?: () => void;
 }
@@ -58,6 +77,61 @@ export interface EditorOptions {
  * block at the end. The kit's other defaults (hard break, history) stay.
  */
 const KIT = StarterKit.configure({ link: false, underline: false, trailingNode: false });
+
+type OnRefused = EditorOptions['onRefused'];
+
+interface DocumentSize {
+  text: number;
+  blocks: number;
+}
+
+// ProseMirror nodes are immutable and a transaction rebuilds only the path from the root to what it changed, so a size
+// remembered per node is reused for every untouched list and quote: a keystroke recounts the top level only.
+const sizes = new WeakMap<ProseMirrorNode, DocumentSize>();
+
+function sizeOf(node: ProseMirrorNode): DocumentSize {
+  // The content size of a textblock is exactly its text in UTF-16 units plus one per line break, without a walk.
+  if (node.isTextblock) return { text: node.content.size, blocks: 1 };
+  if (node.isLeaf) return { text: 0, blocks: node.isBlock ? 1 : 0 };
+  const known = sizes.get(node);
+  if (known) return known;
+  const size = { text: 0, blocks: 0 };
+  node.forEach((child) => {
+    const inner = sizeOf(child);
+    size.text += inner.text;
+    size.blocks += inner.blocks;
+  });
+  sizes.set(node, size);
+  return size;
+}
+
+/**
+ * Every change of the document (typing, Enter, a paste or drop, a command, undo and redo, a drag inside the editor) is
+ * a transaction, and each one passes `filterTransaction` before it is applied. One that takes a measure above its cap
+ * and makes it larger is dropped whole; one that makes neither larger (deleting, formatting, moving the selection) is
+ * always let through, so a full document can still be edited down. A dropped transaction changes nothing, including
+ * the undo history.
+ */
+const documentCap = (onRefused: OnRefused) =>
+  Extension.create({
+    name: 'documentCap',
+    addProseMirrorPlugins: () => [
+      new Plugin({
+        key: new PluginKey('documentCap'),
+        filterTransaction: (tr, state) => {
+          if (!tr.docChanged) return true;
+          const before = sizeOf(state.doc);
+          const after = sizeOf(tr.doc);
+          const tooLong = after.text > MAX_DOCUMENT_TEXT && after.text > before.text;
+          const tooMany = after.blocks > MAX_DOCUMENT_BLOCKS && after.blocks > before.blocks;
+          if (!tooLong && !tooMany) return true;
+          const event: unknown = tr.getMeta('uiEvent');
+          onRefused?.(event === 'paste' || event === 'drop' ? 'paste' : 'edit');
+          return false;
+        },
+      }),
+    ],
+  });
 
 // The kit's list items bind Tab to nesting an item under the one before it, and let go where that is impossible, so
 // Tab alone could keep a keyboard user in a list for a few presses. Escape always hands focus to the page.
@@ -81,30 +155,32 @@ const leaveWithEscape = (onEscape: () => void) =>
  * text node in a code block, and goes through undo like typed text. A bare event is passed on, so the kit's paste hooks
  * (they read the clipboard of the event) find none.
  */
-function insertPlainText(view: EditorView, text: string, onRefused: (() => void) | undefined): void {
-  if (text.length > MAX_PASTE_TEXT) {
-    onRefused?.();
+function insertPlainText(view: EditorView, text: string, onRefused: OnRefused): void {
+  // Text longer than the whole document may be is refused before ProseMirror builds a slice of it, so a clipboard of
+  // ten megabytes costs nothing. Anything shorter goes through the document cap like every other change.
+  if (text.length > MAX_DOCUMENT_TEXT) {
+    onRefused?.('paste');
     return;
   }
   // A bare event, not the clipboard event: the kit's paste hooks read the clipboard of the event they are given.
   if (text !== '') view.pasteText(text, new Event('paste') as ClipboardEvent);
 }
 
-function handlePaste(view: EditorView, event: ClipboardEvent, onRefused: (() => void) | undefined): boolean {
+function handlePaste(view: EditorView, event: ClipboardEvent, onRefused: OnRefused): boolean {
   event.preventDefault();
   insertPlainText(view, event.clipboardData?.getData('text/plain') ?? '', onRefused);
   return true;
 }
 
-function handleDrop(view: EditorView, event: DragEvent, onRefused: (() => void) | undefined): boolean {
+function handleDrop(view: EditorView, event: DragEvent, onRefused: OnRefused): boolean {
   // A drag that started inside the editor carries a slice of the document and no HTML that is read: ProseMirror's own
   // handling moves it.
   if (view.dragging) return false;
   event.preventDefault();
   const text = event.dataTransfer?.getData('text/plain') ?? '';
   if (text === '') return true;
-  if (text.length > MAX_PASTE_TEXT) {
-    onRefused?.();
+  if (text.length > MAX_DOCUMENT_TEXT) {
+    onRefused?.('paste');
     return true;
   }
   const at = view.posAtCoords({ left: event.clientX, top: event.clientY });
@@ -113,6 +189,9 @@ function handleDrop(view: EditorView, event: DragEvent, onRefused: (() => void) 
   insertPlainText(view, text, onRefused);
   return true;
 }
+
+/** How long the edits must pause before deferred HTML is serialised. */
+const CHANGE_PAUSE_MS = 500;
 
 type Run = (editor: Editor) => boolean;
 
@@ -164,9 +243,13 @@ export function createEditor(
   onChange: (html: string) => void,
   options: EditorOptions = {},
 ): EditorHandle {
+  let pending: ReturnType<typeof setTimeout> | undefined;
+  const report = (): void => {
+    onChange(editor.getHTML());
+  };
   const editor = new Editor({
     element,
-    extensions: [KIT, ...(options.onEscape ? [leaveWithEscape(options.onEscape)] : [])],
+    extensions: [KIT, documentCap(options.onRefused), ...(options.onEscape ? [leaveWithEscape(options.onEscape)] : [])],
     // The stylesheet is editor.css, bundled with the page: an injected <style> element would need a CSP hash.
     injectCSS: false,
     // Paste rules (the kit's Markdown-like rules for bold, italic, strike and code) run on every match of the text a
@@ -175,8 +258,8 @@ export function createEditor(
     enablePasteRules: false,
     editorProps: {
       handleDOMEvents: {
-        paste: (view, event) => handlePaste(view, event, options.onPasteRefused),
-        drop: (view, event) => handleDrop(view, event, options.onPasteRefused),
+        paste: (view, event) => handlePaste(view, event, options.onRefused),
+        drop: (view, event) => handleDrop(view, event, options.onRefused),
       },
       attributes: {
         role: 'textbox',
@@ -185,8 +268,10 @@ export function createEditor(
         ...(options.describedBy ? { 'aria-describedby': options.describedBy } : {}),
       },
     },
-    onUpdate: ({ editor: updated }) => {
-      onChange(updated.getHTML());
+    onUpdate: () => {
+      clearTimeout(pending);
+      if (options.deferChange?.()) pending = setTimeout(report, CHANGE_PAUSE_MS);
+      else report();
     },
     onTransaction: () => {
       options.onState?.();
@@ -207,6 +292,7 @@ export function createEditor(
     },
     isActive: (name) => ACTIVE[name](editor),
     destroy: () => {
+      clearTimeout(pending);
       element.removeEventListener('mousedown', clickBelowText);
       editor.destroy();
     },
