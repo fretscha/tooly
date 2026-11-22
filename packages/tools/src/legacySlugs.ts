@@ -89,4 +89,4 @@ export const LEGACY_SLUGS: readonly string[] = [
 ];
 
 // Slugs whose tool is not built yet; the ledger test fails once one starts resolving, so remove it then.
-export const PENDING_LEGACY_SLUGS: readonly string[] = ['camera-recorder', 'pdf-signature-checker'];
+export const PENDING_LEGACY_SLUGS: readonly string[] = ['pdf-signature-checker'];

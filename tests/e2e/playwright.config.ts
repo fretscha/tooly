@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import type { SiteOptions } from './fixtures.ts';
-import { HOST, PORTS, REPO_ROOT, SUBPATH_BASE, WEB_DIST, ensureStaticDist } from './support/env.ts';
+import { FAKE_CAMERA_ARGS, HOST, PORTS, REPO_ROOT, SUBPATH_BASE, WEB_DIST, ensureStaticDist } from './support/env.ts';
 
 // Fail fast, before any server starts: the two tooly servers serve the existing build and never build it themselves.
 if (!existsSync(join(WEB_DIST, 'index.html'))) {
@@ -123,6 +123,37 @@ export default defineConfig<SiteOptions>({
         baseURL: `http://${HOST}:${String(PORTS.subpath)}`,
         basePath: SUBPATH_BASE,
         siteKind: 'subpath',
+      },
+    },
+    {
+      // Chromium's fake camera answers the permission request by itself and films a test pattern; the flags are set
+      // for this project only, so no other page can open a camera.
+      name: 'camera',
+      testMatch: ['**/specs/camera.spec.ts'],
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: `http://${HOST}:${String(PORTS.root)}`,
+        basePath: '',
+        siteKind: 'root',
+        launchOptions: {
+          ...(executablePath ? { executablePath } : {}),
+          args: [...FAKE_CAMERA_ARGS],
+        },
+      },
+    },
+    {
+      // The same fake camera, with the permission request answered "deny".
+      name: 'camera-denied',
+      testMatch: ['**/specs/camera.spec.ts'],
+      use: {
+        ...devices['Desktop Chrome'],
+        baseURL: `http://${HOST}:${String(PORTS.root)}`,
+        basePath: '',
+        siteKind: 'root',
+        launchOptions: {
+          ...(executablePath ? { executablePath } : {}),
+          args: ['--use-fake-ui-for-media-stream=deny', '--use-fake-device-for-media-stream'],
+        },
       },
     },
     {

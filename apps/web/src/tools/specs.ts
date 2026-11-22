@@ -11,6 +11,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   'basic-auth': () => import('@tooly/tools/specs/basic-auth').then((m) => m.basicAuthSpec),
   benchmark: () => import('@tooly/tools/specs/benchmark').then((m) => m.benchmarkSpec),
   bip39: () => import('@tooly/tools/specs/bip39').then((m) => m.bip39Spec),
+  camera: () => import('@tooly/tools/specs/camera').then((m) => m.cameraSpec),
   chmod: () => import('@tooly/tools/specs/chmod').then((m) => m.chmodSpec),
   codec: () => import('@tooly/tools/specs/codec').then((m) => m.codecSpec),
   color: () => import('@tooly/tools/specs/color').then((m) => m.colorSpec),

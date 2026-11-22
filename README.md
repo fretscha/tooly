@@ -423,6 +423,15 @@ host they report `webcrypto-unavailable`.
   the part the browser had already committed. Moving a selection by dragging inside the editor works. Tab is not bound
   to indentation outside lists; inside a list it nests an item, and Escape moves focus from the text to the toolbar.
   Nothing is stored or put in the URL. The editor is a chunk of its own that only this page loads.
+- **Camera recorder:** runs on the page only and has no HTTP API route or CLI command (`tooly camera record` refuses
+  with `browser-only`). It needs a secure page (HTTPS or localhost); on plain HTTP the browser offers no camera and the
+  page says so. Nothing is requested until "Start camera" is pressed, and the microphone only when "Record sound" is
+  ticked. A recording stops by itself after ten minutes, or earlier when it holds 500 MB in memory. The format is
+  whatever the browser records: WebM in Chrome and Firefox, MP4 in Safari; a photo is a PNG of the current frame.
+  "Stop camera" stops every track and also clears the photo and the clip. Nothing is uploaded, stored or put in the
+  URL, and the chosen device is not remembered. The server's `Permissions-Policy` header
+  (`camera=(self), microphone=(self)`) already allows the page itself to use camera and microphone; a deployment that
+  overrides that header must allow the same, or the browser refuses the camera.
 - **Chmod calculator:** the nine read, write and execute bits only; setuid, setgid and the sticky bit are not covered.
 - **Docker run to Compose:** at most 10,000 characters. The command is `docker run`, `docker container run`,
   `docker create` or `docker container create`, optionally after `sudo`; anything else is `not-docker-run`. Options come

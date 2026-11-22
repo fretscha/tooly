@@ -116,6 +116,47 @@ test.describe('the key code and device pages in the network check', () => {
   }
 });
 
+test.describe('the camera recorder', () => {
+  test('opening it asks for no camera, requests nothing from another origin and stores nothing', async ({
+    page,
+    site,
+    requests,
+  }) => {
+    const mode = registry.getTool('camera')?.modes[0];
+    expect(mode?.runsOn, 'camera runs in the browser').toBe('browser');
+    expect(mode?.api, 'camera has no API').toBe(false);
+    // Counts every call that could open a permission prompt or read the device list.
+    await page.addInitScript(() => {
+      const calls: string[] = [];
+      Object.assign(window, { __mediaRequests: calls });
+      const devices = navigator.mediaDevices as MediaDevices | undefined;
+      if (!devices) return;
+      const getUserMedia = devices.getUserMedia.bind(devices);
+      const enumerateDevices = devices.enumerateDevices.bind(devices);
+      devices.getUserMedia = (constraints) => {
+        calls.push('getUserMedia');
+        return getUserMedia(constraints);
+      };
+      devices.enumerateDevices = () => {
+        calls.push('enumerateDevices');
+        return enumerateDevices();
+      };
+    });
+    await site.gotoTool('camera');
+    const output = await driverFor({ slug: 'camera' })?.({ page, mode: mode as NonNullable<typeof mode>, example: {} });
+    expect(output, 'driver for camera').toBeDefined();
+    await expect(page.getByLabel('Camera preview', { exact: true })).toBeHidden();
+
+    expect(await page.evaluate(() => (window as unknown as { __mediaRequests: string[] }).__mediaRequests)).toEqual([]);
+    expect(new URL(page.url()).search).toBe('');
+    expect(new URL(page.url()).hash).toBe('');
+    expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
+    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+    const origin = new URL(page.url()).origin;
+    expect(requests().filter((request) => request.origin !== origin || request.method !== 'GET')).toEqual([]);
+  });
+});
+
 test.describe('the emoji picker', () => {
   test('loads its data from this origin only, copies the emoji, and stores nothing or puts nothing in the URL', async ({
     page,

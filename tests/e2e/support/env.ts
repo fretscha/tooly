@@ -10,6 +10,12 @@ export const PORTS = { root: 4310, subpath: 4311, static: 4312, dns: 4313 } as c
 
 export const SUBPATH_BASE = '/tools';
 
+/**
+ * Chromium's fake camera: the first flag answers the permission request with "allow" (or with "deny" when written
+ * `=deny`), the second films a test pattern instead of opening a real device.
+ */
+export const FAKE_CAMERA_ARGS = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'];
+
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const WEB_DIST = join(REPO_ROOT, 'apps', 'web', 'dist');
 export const SERVER_ENTRY = join(REPO_ROOT, 'apps', 'server', 'src', 'main.ts');

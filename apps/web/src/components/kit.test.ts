@@ -189,6 +189,23 @@ describe('DownloadButton', () => {
     expect(document.querySelector('a[download]')).toBeNull();
     vi.useRealTimers();
   });
+
+  it('saves a Blob with its bytes and the type given', async () => {
+    vi.useFakeTimers();
+    const createObjectURL = vi.fn(() => 'blob:y');
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    const clip = new Blob([new Uint8Array([7, 8, 9])], { type: 'video/webm;codecs=vp9' });
+    render(DownloadButton, { content: () => clip, filename: 'clip.webm', type: 'video/webm' });
+    await fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+    const saved = (createObjectURL.mock.calls[0] as unknown as [Blob])[0];
+    expect(saved.type).toBe('video/webm');
+    expect([...new Uint8Array(await saved.arrayBuffer())]).toEqual([7, 8, 9]);
+    vi.advanceTimersByTime(1000);
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:y');
+    vi.useRealTimers();
+  });
 });
 
 describe('FileDrop', () => {

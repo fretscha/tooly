@@ -9,6 +9,7 @@ type ToolUiModule = { default: Component<ToolUiProps> };
  */
 export const TOOL_UIS: Readonly<Record<string, () => Promise<ToolUiModule>>> = {
   benchmark: () => import('./benchmark/UI.svelte'),
+  camera: () => import('./camera/UI.svelte'),
   codec: () => import('./codec/UI.svelte'),
   'device-info': () => import('./device-info/UI.svelte'),
   diff: () => import('./diff/UI.svelte'),

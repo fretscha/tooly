@@ -4,7 +4,7 @@
   import { getAnnouncer, getToolEnv } from '../lib/toolContext.ts';
 
   interface Props {
-    content: () => Uint8Array | string;
+    content: () => Uint8Array | string | Blob;
     /** A fixed, safe name chosen by the tool (never derived from input). */
     filename: string;
     /** The media type of the saved file; the default is application/octet-stream. */

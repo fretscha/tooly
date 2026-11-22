@@ -185,6 +185,14 @@ export const drivers: Record<string, Driver> = {
 
   'device-info': ({ page }) => Promise.resolve(page.getByRole('row', { name: /^User agent / })),
 
+  // The shared projects run without a fake camera, where pressing the button would leave a permission prompt open:
+  // the driver only checks that the page is ready. specs/camera.spec.ts films with Chromium's fake camera.
+  camera: async ({ page }) => {
+    const start = page.getByRole('button', { name: 'Start camera', exact: true });
+    await expect(start).toBeEnabled();
+    return start;
+  },
+
   'dns-lookup': async ({ page, example }) => {
     await page.getByLabel('Host name', { exact: true }).fill(text(example['name']));
     const wanted = Array.isArray(example['types']) ? example['types'].map(String) : [];

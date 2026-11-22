@@ -5,6 +5,7 @@ import { baseTool } from './tools/base/tool.ts';
 import { basicAuthTool } from './tools/basic-auth/tool.ts';
 import { benchmarkTool } from './tools/benchmark/tool.ts';
 import { bip39Tool } from './tools/bip39/tool.ts';
+import { cameraTool } from './tools/camera/tool.ts';
 import { chmodTool } from './tools/chmod/tool.ts';
 import { codecTool } from './tools/codec/tool.ts';
 import { colorTool } from './tools/color/tool.ts';
@@ -69,6 +70,7 @@ const tools: ToolDef[] = [
   basicAuthTool,
   benchmarkTool,
   bip39Tool,
+  cameraTool,
   chmodTool,
   codecTool,
   colorTool,
