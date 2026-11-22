@@ -104,7 +104,7 @@
     },
     {
       "name": "One-time passwords",
-      "description": "Generate and verify time-based one-time passwords (TOTP, RFC 6238) and create a new random secret. SHA-1, SHA-256 and SHA-512; 6 to 8 digits."
+      "description": "Generate and verify time-based one-time passwords (TOTP) for two-factor sign-in, or create a new secret."
     },
     {
       "name": "Password hashing (bcrypt)",
@@ -6621,7 +6621,7 @@
       "post": {
         "operationId": "otp_generate",
         "summary": "Generate",
-        "description": "Generate and verify time-based one-time passwords (TOTP, RFC 6238) and create a new random secret. SHA-1, SHA-256 and SHA-512; 6 to 8 digits. The response is sent with Cache-Control: no-store.",
+        "description": "Generate and verify time-based one-time passwords (TOTP) for two-factor sign-in, or create a new secret. The response is sent with Cache-Control: no-store.",
         "tags": [
           "One-time passwords"
         ],
@@ -6797,7 +6797,7 @@
       "post": {
         "operationId": "otp_verify",
         "summary": "Verify",
-        "description": "Generate and verify time-based one-time passwords (TOTP, RFC 6238) and create a new random secret. SHA-1, SHA-256 and SHA-512; 6 to 8 digits. The response is sent with Cache-Control: no-store.",
+        "description": "Generate and verify time-based one-time passwords (TOTP) for two-factor sign-in, or create a new secret. The response is sent with Cache-Control: no-store.",
         "tags": [
           "One-time passwords"
         ],
@@ -6976,7 +6976,7 @@
       "post": {
         "operationId": "otp_new-secret",
         "summary": "New secret",
-        "description": "Generate and verify time-based one-time passwords (TOTP, RFC 6238) and create a new random secret. SHA-1, SHA-256 and SHA-512; 6 to 8 digits. The response is sent with Cache-Control: no-store.",
+        "description": "Generate and verify time-based one-time passwords (TOTP) for two-factor sign-in, or create a new secret. The response is sent with Cache-Control: no-store.",
         "tags": [
           "One-time passwords"
         ],

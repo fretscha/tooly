@@ -55,7 +55,7 @@ export const otpSpec = defineToolSpec({
   slug: 'otp',
   name: 'One-time passwords',
   description:
-    'Generate and verify time-based one-time passwords (TOTP, RFC 6238) and create a new random secret. SHA-1, SHA-256 and SHA-512; 6 to 8 digits.',
+    'Generate and verify time-based one-time passwords (TOTP) for two-factor sign-in, or create a new secret.',
   category: 'crypto',
   keywords: ['otp', 'totp', 'one-time password', '2fa', 'two-factor', 'authenticator', 'rfc 6238', 'hotp'],
   aliases: [{ slug: 'otp-generator', mode: 'generate' }],

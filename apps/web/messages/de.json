@@ -68,7 +68,7 @@
   "tool_id_name": "ID-Generator",
   "tool_id_description": "UUIDs (v1, v4, v5, v6, v7), ULIDs und Nano-IDs erzeugen sowie Version und Zeitstempel einer ID prüfen.",
   "tool_jwt_name": "JWT",
-  "tool_jwt_description": "JSON Web Tokens im Browser dekodieren, prüfen und signieren. Schlüssel verlassen die Seite nie.",
+  "tool_jwt_description": "JSON Web Tokens dekodieren, prüfen und signieren. Schlüssel verlassen die Seite nie.",
   "tool_format_name": "Format-Studio",
   "tool_format_description": "JSON, YAML, TOML und XML umwandeln, formatieren, minimieren und validieren sowie Listen von Objekten als CSV schreiben. Große Ganzzahlen behalten jede Stelle. Einrückung 0 oder 1 ergibt 2 bei YAML-Ausgabe; 0 minimiert JSON und XML; die TOML-Ausgabe ignoriert die Einrückung, die CSV-Ausgabe ebenso. TOML-Zeitangaben behalten nur Millisekunden. Ist das Entschärfen von Formeln aktiv, werden bei CSV neben den Datenzellen auch die Kopfzellen entschärft.",
   "tool_file_base64_name": "Datei ↔ Base64",
