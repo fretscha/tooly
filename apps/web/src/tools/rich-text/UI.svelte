@@ -7,13 +7,12 @@
   import { getAnnouncer, getToolEnv } from '../../lib/toolContext.ts';
   import type { ToolUiProps } from '../types.ts';
   import {
-    MAX_PASTE_DEPTH,
+    MAX_PASTE_TAGS,
     MAX_PASTE_HTML,
     MAX_PASTE_TEXT,
     createEditor,
     type EditorCommand,
     type EditorHandle,
-    type PasteRefusal,
   } from './editor.ts';
   import './editor.css';
 
@@ -100,14 +99,15 @@
     source = html;
   }
 
-  function pasteRefused(reason: PasteRefusal): void {
-    refused =
-      reason === 'depth'
-        ? m.tool_rich_text_paste_too_deep({ depth: MAX_PASTE_DEPTH.toLocaleString(locale) }, { locale })
-        : m.tool_rich_text_paste_refused(
-            { text: MAX_PASTE_TEXT.toLocaleString(locale), html: MAX_PASTE_HTML.toLocaleString(locale) },
-            { locale },
-          );
+  function pasteRefused(): void {
+    refused = m.tool_rich_text_paste_refused(
+      {
+        text: MAX_PASTE_TEXT.toLocaleString(locale),
+        html: MAX_PASTE_HTML.toLocaleString(locale),
+        tags: MAX_PASTE_TAGS.toLocaleString(locale),
+      },
+      { locale },
+    );
     announce(refused);
   }
 
@@ -121,6 +121,7 @@
     try {
       handle = create(host, changed, {
         label: m.tool_rich_text_editor({}, { locale }),
+        describedBy: 'rich-text-hint',
         onState: refresh,
         onPasteRefused: pasteRefused,
         // Tab keeps its place in the page's order; Escape is the way out of the text for a keyboard user in a list.
@@ -179,7 +180,7 @@
       {/each}
     </div>
     <div class="rich-text-editor" data-testid="rich-text-editor" bind:this={host}></div>
-    <p class="text-base-content/70 text-xs">{m.tool_rich_text_hint({}, { locale })}</p>
+    <p id="rich-text-hint" class="text-base-content/70 text-xs">{m.tool_rich_text_hint({}, { locale })}</p>
     <p class="text-warning text-sm" data-testid="rich-text-status" hidden={refused === '' && !frozen}>
       {refused || (frozen ? m.tool_rich_text_frozen({ limit: SOURCE_LIMIT.toLocaleString(locale) }, { locale }) : '')}
     </p>

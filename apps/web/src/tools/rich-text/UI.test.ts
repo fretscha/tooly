@@ -78,6 +78,9 @@ describe('Rich text UI', () => {
     ])
       expect(button(name).getAttribute('type')).toBe('button');
     expect(editor.options().label).toBe('Rich text');
+    // The hint about Escape is tied to the editing area, and exists.
+    const describedBy = editor.options().describedBy ?? '';
+    expect(document.getElementById(describedBy)?.textContent).toContain('Escape');
   });
 
   it('runs the command of the button that is pressed', async () => {
@@ -189,27 +192,16 @@ describe('Rich text UI', () => {
     const editor = fakeEditor();
     const announce = vi.fn();
     mount(editor.create, 'en', announce);
-    editor.options().onPasteRefused?.('size');
+    editor.options().onPasteRefused?.();
     await waitFor(() => {
-      expect(screen.getByTestId('rich-text-status').textContent).toContain('too large');
+      expect(screen.getByTestId('rich-text-status').textContent).toContain('too large or too complex');
     });
     expect(screen.getByTestId('rich-text-status').textContent).toContain('200,000 characters of text');
-    expect(screen.getByTestId('rich-text-status').textContent).toContain('1,000,000 of HTML');
+    expect(screen.getByTestId('rich-text-status').textContent).toContain('1,000,000 of HTML and 16,000 tags');
     expect(announce).toHaveBeenCalledTimes(1);
     editor.html('<p>next</p>');
     await waitFor(() => {
       expect(screen.getByTestId('rich-text-status').hidden).toBe(true);
-    });
-  });
-
-  it('says so when the editor refuses a paste for its nesting', async () => {
-    const editor = fakeEditor();
-    mount(editor.create);
-    editor.options().onPasteRefused?.('depth');
-    await waitFor(() => {
-      expect(screen.getByTestId('rich-text-status').textContent).toBe(
-        'That paste is nested more than 256 levels deep and was not inserted.',
-      );
     });
   });
 

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MAX_PASTE_DEPTH,
   MAX_PASTE_HTML,
+  MAX_PASTE_TAGS,
   MAX_PASTE_TEXT,
   createEditor,
   type EditorCommand,
@@ -26,7 +27,7 @@ function mount(content = '<p>hello world</p>') {
     (html) => {
       changes.push(html);
     },
-    { label: 'Rich text', onState, onEscape, onPasteRefused },
+    { label: 'Rich text', describedBy: 'hint', onState, onEscape, onPasteRefused },
   );
   mounted.push(handle);
   const tiptap = tiptapOf(host);
@@ -188,7 +189,7 @@ describe('pasting', () => {
     tiptap.commands.focus();
     paste(host, { html: '<style>p{color:red}</style><p style="color:red">styled <b style="x">bold</b></p>' });
     expect(tiptap.getHTML()).toBe('<p>styled <strong>bold</strong></p>');
-    expect(tiptap.view.someProp('transformPastedHTML', (f) => f('<p style="a">b</p>', tiptap.view))).toBe('<p>b</p>');
+    expect(tiptap.view.someProp('transformPastedHTML', (f) => f('<p style="a">b</p>', tiptap.view))).toBe('<p >b</p>');
   });
 
   it('refuses text above the limit, before parsing, and says so', () => {
@@ -196,7 +197,7 @@ describe('pasting', () => {
     const parse = vi.spyOn(tiptap.view.state.schema, 'text');
     const event = paste(host, { text: 'a'.repeat(MAX_PASTE_TEXT + 1) });
     expect(event.defaultPrevented).toBe(true);
-    expect(onPasteRefused).toHaveBeenCalledExactlyOnceWith('size');
+    expect(onPasteRefused).toHaveBeenCalledTimes(1);
     expect(tiptap.getHTML()).toBe('<p>hello world</p>');
     expect(parse).not.toHaveBeenCalled();
   });
@@ -204,21 +205,49 @@ describe('pasting', () => {
   it('refuses HTML above the limit', () => {
     const { host, tiptap, onPasteRefused } = mount();
     paste(host, { html: `<p>${'a'.repeat(MAX_PASTE_HTML)}</p>` });
-    expect(onPasteRefused).toHaveBeenCalledExactlyOnceWith('size');
+    expect(onPasteRefused).toHaveBeenCalledTimes(1);
     expect(tiptap.getHTML()).toBe('<p>hello world</p>');
   });
 
-  it('refuses HTML nested deeper than the limit, because parsing it takes time that grows with the square', () => {
+  it('refuses a string with too many tags before the browser parses it', () => {
+    const { host, tiptap, onPasteRefused } = mount('<p></p>');
+    tiptap.commands.focus();
+    const parse = vi.spyOn(DOMParser.prototype, 'parseFromString');
+    try {
+      // The shapes that sent a browser's own parser into tens of seconds: whatever they do to the tree, the tags are
+      // counted on the string, so none of them reaches the parser.
+      const shapes = ['<div>', '<div/>', '<div></x>', '<rt>', '<ul/><li/>', '<!--><div>'];
+      for (const shape of shapes) {
+        const event = paste(host, { html: shape.repeat(MAX_PASTE_TAGS + 1), text: 'x' });
+        expect(event.defaultPrevented, shape).toBe(true);
+      }
+      expect(onPasteRefused).toHaveBeenCalledTimes(shapes.length);
+      expect(parse).not.toHaveBeenCalled();
+      expect(tiptap.getText()).toBe('');
+    } finally {
+      parse.mockRestore();
+    }
+  });
+
+  it('refuses a tree nested deeper than the limit, measured on the parsed document', () => {
     const { host, tiptap, onPasteRefused } = mount('<p></p>');
     tiptap.commands.focus();
     const nested = (depth: number) => '<blockquote>'.repeat(depth) + 'deep' + '</blockquote>'.repeat(depth);
-    const event = paste(host, { html: nested(MAX_PASTE_DEPTH + 1), text: 'deep' });
-    expect(event.defaultPrevented).toBe(true);
-    expect(onPasteRefused).toHaveBeenCalledExactlyOnceWith('depth');
+    expect(paste(host, { html: nested(MAX_PASTE_DEPTH), text: 'deep' }).defaultPrevented).toBe(true);
+    expect(onPasteRefused).toHaveBeenCalledTimes(1);
     expect(tiptap.getText()).toBe('');
-    paste(host, { html: nested(MAX_PASTE_DEPTH), text: 'deep' });
+    // ProseMirror also prevents the default of a paste it takes, so the refusal callback is the signal.
+    paste(host, { html: nested(MAX_PASTE_DEPTH - 3), text: 'deep' });
     expect(onPasteRefused).toHaveBeenCalledTimes(1);
     expect(tiptap.getText()).toContain('deep');
+  });
+
+  it('takes an ordinary styled paste, with the styles dropped and nothing reported', () => {
+    const { host, tiptap, onPasteRefused } = mount('<p></p>');
+    tiptap.commands.focus();
+    paste(host, { html: '<style>p{}</style><p style="color:red">styled <b style="x">bold</b></p>', text: 'x' });
+    expect(onPasteRefused).not.toHaveBeenCalled();
+    expect(tiptap.getHTML()).toBe('<p>styled <strong>bold</strong></p>');
   });
 
   it('takes a paste of exactly the limit', () => {
@@ -277,6 +306,7 @@ describe('the editing area', () => {
     expect(area?.getAttribute('role')).toBe('textbox');
     expect(area?.getAttribute('aria-multiline')).toBe('true');
     expect(area?.getAttribute('aria-label')).toBe('Rich text');
+    expect(area?.getAttribute('aria-describedby')).toBe('hint');
   });
 
   it('injects no style element: the stylesheet is the page own', () => {

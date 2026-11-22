@@ -1,6 +1,7 @@
 import { Editor, Extension } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
-import { nestingDepth, withoutInlineStyles } from './pastedHtml.ts';
+import { countTags, htmlShape } from './htmlShape.ts';
+import { withoutInlineStyles } from './pastedHtml.ts';
 
 export type EditorCommand =
   | 'bold'
@@ -31,24 +32,31 @@ export interface EditorHandle {
 
 /**
  * What one paste or drop may carry. A megabyte of text in two-character lines is 500,000 paragraphs and froze the page
- * for over three seconds; 200,000 characters of it (100,000 paragraphs) takes 0.7 s, and the worst shape under these
- * limits, 125,000 one-character HTML paragraphs, about one second. HTML is allowed more because it carries markup that
- * the text does not.
+ * for over three seconds; 200,000 characters of it (100,000 paragraphs) takes 0.8 s. HTML is allowed more characters
+ * because it carries markup that the text does not; what bounds its cost is the number of tags (below).
  */
 export const MAX_PASTE_TEXT = 200_000;
 export const MAX_PASTE_HTML = 1_000_000;
-/** Parsing time grows with the square of the nesting: 20,000 nested lists took 5.7 s, 500 levels take 20 ms. */
+/**
+ * The browser's own HTML parser is quadratic in the number of tags once nesting passes its depth cap of 512 (measured
+ * in the task report: 5,000 nested tags 46 ms, 20,000 about 0.8 s, 40,000 about 3 s), and a string says little about
+ * how deep it nests (an unmatched end tag, a slash on a div and every comment form change it). The tags are counted on
+ * the string, before anything is parsed, which bounds the parse whatever the nesting.
+ */
+export const MAX_PASTE_TAGS = 16_000;
+/** After the parse: what ProseMirror then has to turn into a document (283 ms for a chain of 6,400 elements). */
+export const MAX_PASTE_ELEMENTS = 20_000;
 export const MAX_PASTE_DEPTH = 256;
-
-export type PasteRefusal = 'size' | 'depth';
 
 export interface EditorOptions {
   /** The accessible name of the editing area. */
   label?: string;
+  /** The id of the element that describes the editing area (the hint about leaving it with Escape). */
+  describedBy?: string;
   /** Called after every transaction (typing, selection, formatting), so a toolbar can read `isActive` again. */
   onState?: () => void;
   /** Called when a paste or drop was refused for its size or nesting, before anything of it was parsed. */
-  onPasteRefused?: (reason: PasteRefusal) => void;
+  onPasteRefused?: () => void;
   /** Called when Escape is pressed in the editing area, so the page can move focus out of it. */
   onEscape?: () => void;
 }
@@ -75,22 +83,23 @@ const leaveWithEscape = (onEscape: () => void) =>
     }),
   });
 
-function refuseLargePayload(
-  event: Event,
-  data: DataTransfer | null,
-  onRefused: ((reason: PasteRefusal) => void) | undefined,
-): boolean {
+function refuseLargePayload(event: Event, data: DataTransfer | null, onRefused: (() => void) | undefined): boolean {
   if (!data) return false;
   const html = data.getData('text/html');
-  const reason: PasteRefusal | undefined =
-    data.getData('text/plain').length > MAX_PASTE_TEXT || html.length > MAX_PASTE_HTML
-      ? 'size'
-      : nestingDepth(html) > MAX_PASTE_DEPTH
-        ? 'depth'
-        : undefined;
-  if (reason === undefined) return false;
+  if (data.getData('text/plain').length > MAX_PASTE_TEXT || html.length > MAX_PASTE_HTML)
+    return refuse(event, onRefused);
+  if (countTags(html) > MAX_PASTE_TAGS) return refuse(event, onRefused);
+  if (html !== '') {
+    // The tree the browser makes of the string, parsed inertly, decides how much ProseMirror has to build.
+    const { elements, depth } = htmlShape(withoutInlineStyles(html));
+    if (elements > MAX_PASTE_ELEMENTS || depth > MAX_PASTE_DEPTH) return refuse(event, onRefused);
+  }
+  return false;
+}
+
+function refuse(event: Event, onRefused: (() => void) | undefined): true {
   event.preventDefault();
-  onRefused?.(reason);
+  onRefused?.();
   return true;
 }
 
@@ -160,6 +169,7 @@ export function createEditor(
         role: 'textbox',
         'aria-multiline': 'true',
         ...(options.label ? { 'aria-label': options.label } : {}),
+        ...(options.describedBy ? { 'aria-describedby': options.describedBy } : {}),
       },
     },
     onUpdate: ({ editor: updated }) => {

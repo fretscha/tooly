@@ -1,0 +1,35 @@
+// Hostile and odd HTML for the rich-text editor: the payloads of the adversarial review of task 14 (29 of them, all
+// meant to run something, load something, or turn inert text into live markup). The editor must keep none of it.
+export const HOSTILE_PASTES: Record<string, string> = {
+  brief:
+    '<p>ok</p><script>window.__ran=1</script><img src=x onerror="window.__ran=1"><a href="javascript:window.__ran=1">x</a><p style="position:fixed" onclick="window.__ran=1">y</p><iframe src="https://example.org"></iframe>',
+  oddCase: '<p sTyLe="color:red" OnClick="window.__ran=1">a</p>',
+  wsAroundEq: '<p\tstyle\n=\n"color:red">b</p>',
+  styleInOtherValue: '<p title=\'x style="color:red"\' data-a="<style>">c</p>',
+  unterminated: '<p style="color:red>d</p><img src=x onerror=window.__ran=1>',
+  commentShortClose: '<!--><p style="color:red">e1</p><!-- -->',
+  commentBang: '<!-- --!><p style="color:red">e2</p><!-- -->',
+  cdata: '<![CDATA[<style>x{}</style>]]><p style="color:red">f</p>',
+  textareaStyle: '<textarea><style></textarea><p style="color:red">g</p><img src=x onerror=window.__ran=1></style>',
+  titleStyle: '<title><style></title><h1 style="color:red">h</h1>',
+  svgStyleImg: '<svg><style><img src=x onerror="window.__ran=1"></style></svg><p>i</p>',
+  svgStyleImgNoClose: '<svg><style><img src=x onerror="window.__ran=1">',
+  mathStyle: '<math><mi><style><img src=x onerror=window.__ran=1></style></mi></math><p>j</p>',
+  nestedStyle: '<style><style></style>p{}</style><p style="a">k</p>',
+  malformedClose: '<style></stylex><h1 style="color:red">INERT_TO_LIVE</h1><img src=x onerror=window.__ran=1></style>',
+  entityName: '<p &#115;tyle="color:red" st&#121;le="x">l</p>',
+  gtInValue: '<p title="a>b" style="color:red">m</p>',
+  nul: '<p st\u0000yle="color:red" style\u0000="x">n</p><sty\u0000le>p{}</sty\u0000le>',
+  noscriptMxss: '<noscript><p title="</noscript><img src=x onerror=window.__ran=1>"></noscript>',
+  joinScript: '<scr style="x"ipt>window.__ran=1</script><p>o</p>',
+  joinImg: '<im style="x"g src=x onerror="window.__ran=1"><p>p</p>',
+  joinStyleEl: '<sty style="x"le>p{}</style><p>q</p>',
+  joinA: '<p>r<a style="x"bbr href="javascript:window.__ran=1">link</abbr></p>',
+  slashAttr: '<p/style="color:red"/onclick=window.__ran=1>s</p>',
+  formAction: '<form action="https://example.org"><input type=image src="https://example.org/i.png"></form><p>t</p>',
+  codeLang:
+    '<pre><code class="language-x&quot; onload=&quot;window.__ran=1">u</code></pre><ol start="5" type="a"><li>v</li></ol>',
+  baseHref: '<base href="https://example.org/"><p>w</p>',
+  metaRefresh: '<meta http-equiv="refresh" content="0;url=https://example.org"><p>x</p>',
+  linkPrefetch: '<link rel="prefetch" href="https://example.org/pf"><p>y</p>',
+};

@@ -1,21 +1,31 @@
 /**
- * Pasted and dropped HTML is parsed by the browser before the editor's schema sees it, and the browser checks every
- * style attribute and style element it parses against the page's CSP (`style-src 'self'` allows neither), reporting a
- * violation even in a detached document. The schema would drop them anyway; this removes them from the string first so
- * the page stays free of violations without loosening the policy.
+ * Noise suppression for pasted and dropped HTML, nothing more.
  *
- * It is not a sanitiser and nothing relies on it for safety: whatever it misses (an odd tag the browser reads
- * differently) still goes through the schema, which keeps only the nodes and marks the editor knows. A miss costs a
- * reported violation, nothing else.
+ * The browser checks every style attribute, style element and base element it parses against the page's CSP
+ * (`style-src 'self'` and `base-uri 'self'` allow none), and reports a violation even in a detached document. A paste
+ * from a web page or an office program is full of them, and the editor's schema would drop them anyway. This removes
+ * them from the string first, so an ordinary paste leaves the console and the CSP report empty without loosening the
+ * policy.
+ *
+ * It is not a security boundary and nothing relies on it. What keeps hostile markup out is the editor's schema (only
+ * its nodes and marks survive) and the inert parse that every paste goes through (scripts do not run and nothing
+ * loads in it). A tag this scanner reads differently from the browser costs one logged CSP violation and nothing
+ * else.
+ *
+ * Every cut is replaced by one space, so the text on both sides of it can never join into a new tag name, attribute
+ * name or element end, and the scan reads the string once.
  */
 
 const WHITESPACE = /\s/;
 const TAG_START = /[a-z]/i;
+// The end of a style element: `</style` followed by whitespace, a slash or `>`, as the browser reads it.
+const STYLE_END = /<\/style(?=[\s/>])/gi;
+// The end of a comment that is not one of the short forms `<!-->` and `<!--->`.
+const COMMENT_END = /--!?>/g;
 
 /**
  * Reads the tag that starts at `start` (just after the `<`): where it ends, its lowercase name, and the ranges of its
- * style attributes. The ranges run from the end of the token before the attribute, so cutting them leaves the rest of
- * the tag exactly as it was written.
+ * style attributes. A range runs from the end of the token before the attribute.
  */
 function readTag(
   html: string,
@@ -57,7 +67,26 @@ function readTag(
   return { end: Math.min(i + 1, html.length), name, closing, cuts };
 }
 
-/** `html` without style attributes and style elements (with their content). */
+/** Where the comment that starts at `open` (`<!--`) ends, the way the browser reads it. */
+function commentEnd(html: string, open: number): number {
+  const body = open + 4;
+  if (html[body] === '>') return body + 1;
+  if (html.startsWith('->', body)) return body + 2;
+  COMMENT_END.lastIndex = body;
+  const match = COMMENT_END.exec(html);
+  return match ? match.index + match[0].length : html.length;
+}
+
+/** The end of the style element whose start tag ends at `from`: after its end tag, or the end of the string. */
+function styleElementEnd(html: string, from: number): number {
+  STYLE_END.lastIndex = from;
+  const match = STYLE_END.exec(html);
+  if (!match) return html.length;
+  const close = html.indexOf('>', match.index);
+  return close === -1 ? html.length : close + 1;
+}
+
+/** `html` without style attributes, style elements and base elements; each removal leaves one space. */
 export function withoutInlineStyles(html: string): string {
   const out: string[] = [];
   let i = 0;
@@ -69,8 +98,7 @@ export function withoutInlineStyles(html: string): string {
     }
     out.push(html.slice(i, open));
     if (html.startsWith('<!--', open)) {
-      const close = html.indexOf('-->', open + 4);
-      const end = close === -1 ? html.length : close + 3;
+      const end = commentEnd(html, open);
       out.push(html.slice(open, end));
       i = end;
       continue;
@@ -82,93 +110,18 @@ export function withoutInlineStyles(html: string): string {
       continue;
     }
     const { end, name, closing, cuts } = readTag(html, open + 1);
-    if (name === 'style' && !closing) {
-      const close = html.toLowerCase().indexOf('</style', end);
-      if (close === -1) {
-        i = html.length;
-      } else {
-        const after = html.indexOf('>', close);
-        i = after === -1 ? html.length : after + 1;
-      }
+    if (!closing && (name === 'style' || name === 'base')) {
+      out.push(' ');
+      i = name === 'style' ? styleElementEnd(html, end) : end;
       continue;
     }
     let from = open;
     for (const [cutStart, cutEnd] of cuts) {
-      out.push(html.slice(from, cutStart));
+      out.push(html.slice(from, cutStart), ' ');
       from = cutEnd;
     }
     out.push(html.slice(from, end));
     i = end;
   }
   return out.join('');
-}
-
-// Elements that have no end tag, and elements whose end tag HTML lets a document leave out: neither is counted, so a
-// long run of unclosed list items is not mistaken for a deep nesting.
-const NOT_NESTING = new Set([
-  'area',
-  'base',
-  'br',
-  'col',
-  'embed',
-  'hr',
-  'img',
-  'input',
-  'link',
-  'meta',
-  'source',
-  'track',
-  'wbr',
-  'p',
-  'li',
-  'dt',
-  'dd',
-  'tr',
-  'td',
-  'th',
-  'thead',
-  'tbody',
-  'tfoot',
-  'caption',
-  'colgroup',
-  'option',
-  'optgroup',
-  'rb',
-  'rt',
-  'rtc',
-  'rp',
-]);
-
-/**
- * How deeply the elements of `html` nest. ProseMirror's parsing time grows with the square of it (a measured 5.7 s at
- * 20,000 levels, 2.6 s at 10,000 for nested lists), which a paste must not be allowed to trigger.
- */
-export function nestingDepth(html: string): number {
-  let depth = 0;
-  let deepest = 0;
-  let i = 0;
-  while (i < html.length) {
-    const open = html.indexOf('<', i);
-    if (open === -1) break;
-    if (html.startsWith('<!--', open)) {
-      const close = html.indexOf('-->', open + 4);
-      i = close === -1 ? html.length : close + 3;
-      continue;
-    }
-    const next = html[open + 1] ?? '';
-    if (!(TAG_START.test(next) || (next === '/' && TAG_START.test(html[open + 2] ?? '')))) {
-      i = open + 1;
-      continue;
-    }
-    const { end, name, closing } = readTag(html, open + 1);
-    i = end;
-    if (NOT_NESTING.has(name) || (html[end - 1] === '>' && html[end - 2] === '/')) continue;
-    if (closing) {
-      depth = Math.max(0, depth - 1);
-    } else {
-      depth += 1;
-      deepest = Math.max(deepest, depth);
-    }
-  }
-  return deepest;
 }

@@ -209,19 +209,29 @@ An end-to-end test (`tests/e2e/specs/richText.spec.ts`) pastes a script, an imag
 `javascript:` link, a styled element with a handler and a frame, and checks that none of them is in the editing area
 or the source, that nothing ran (`window.__ran` stays undefined) and that no request left the origin.
 
-Two things the editor does for the policy. It is created with `injectCSS: false`, so Tiptap writes no `<style>`
-element; its stylesheet is `editor.css`, bundled with the page. And a browser reports a `style` attribute or a `style`
-element in any HTML it parses as a `style-src` violation, even in a detached document, so a paste of rich text from
-another editor would raise one for markup the schema is about to drop. `pastedHtml.ts` removes style attributes and
-style elements from the pasted string before ProseMirror parses it; the CSP is unchanged. That function is not a
-sanitiser and nothing depends on it for safety: a tag it misreads still goes through the schema and only costs a
-reported violation. ProseMirror's own inline styles are set through the CSSOM (`element.style.x = ...`), which the
-policy allows.
+What survives is what the schema keeps, including attributes the kit knows: `class` on a code block (`language-...`),
+and `start` and `type` on an ordered list. They come through a paste with their values, and the source shows them
+escaped like all text.
 
-Size bounds keep the page responsive: one paste or drop may carry at most 200,000 characters of text, 1,000,000
-characters of HTML, and 256 levels of nesting (parsing time grows with the square of the depth: 5.7 s for 20,000 nested
-lists). Above them the paste is refused before anything is parsed, with a message. The HTML source stops updating above
-200,000 characters and says so. Nothing is stored and nothing goes to the URL.
+Two things the editor does for the policy. It is created with `injectCSS: false`, so Tiptap writes no `<style>`
+element; its stylesheet is `editor.css`, bundled with the page. And a browser reports a `style` attribute, a `style`
+element or a `base` element in any HTML it parses as a CSP violation, even in a detached document, so a paste of rich
+text from another editor would raise one for markup the schema is about to drop. `pastedHtml.ts` removes them from the
+pasted string before it is parsed, leaving one space for each cut. That is noise suppression only and not a security
+boundary: what keeps hostile markup out is the editor's schema and the inert parse that every paste goes through
+(`DOMParser` and ProseMirror's own detached parse run no script and load nothing), and a tag the scanner reads
+differently from the browser costs one logged CSP violation and nothing else. The policy is unchanged. ProseMirror's own
+inline styles are set through the CSSOM (`element.style.x = ...`), which the policy allows.
+
+Size bounds keep the page responsive, and they are measured on what the browser does, not on what a string looks like
+(an unmatched end tag closes nothing, a slash does not close a `div`, `<!-->` is a whole comment, and `rt` elements
+nest, so a depth counted on the string was bypassed four ways). The browser's own HTML parser turned out to be the
+slow part: once nesting passes its cap of 512 it is quadratic in the number of tags (about 0.8 s for 20,000 nested
+tags, 3 s for 40,000, 83 s for 200,000). A paste or drop is therefore refused, before anything is parsed, above 200,000
+characters of text, 1,000,000 characters of HTML or 16,000 tags counted on the string; what passes is parsed once in
+an inert document and refused above 20,000 elements or 256 levels of nesting, before ProseMirror sees it. The worst
+paste that is accepted blocks the page for about half a second. A refused paste shows a message. The HTML source stops
+updating above 200,000 characters and says so. Nothing is stored and nothing goes to the URL.
 
 ## Crypto tools
 

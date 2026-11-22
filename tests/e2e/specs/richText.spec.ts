@@ -2,6 +2,7 @@ import { registry } from '@tooly/tools';
 import { driverFor } from '../formDriver.ts';
 import { expect, test } from '../fixtures.ts';
 import { editorReady, paste, richText } from '../support/editor.ts';
+import { HOSTILE_PASTES } from '../support/hostilePastes.ts';
 
 // A hostile paste: a script, an image with a handler, a javascript: link, a styled element with a handler, and a
 // frame. The editor keeps only what its schema knows.
@@ -196,15 +197,158 @@ test.describe('the rich-text editor', () => {
     await expect(status).toBeHidden();
   });
 
-  test('refuses HTML nested too deeply, which would take seconds to parse, and says so', async ({ page, site }) => {
+  // The reviewer's payloads that sent Chrome's HTML parser into 4 to 80 seconds before the tags were counted on the
+  // string: a comment form that hides the nesting, end tags that close nothing, a slash that does not close a div, rt
+  // elements, and style elements by the tens of thousands. Each is refused, and the page answers a click afterwards.
+  const FREEZERS: Record<string, string> = {
+    commentBypass: '<!-->' + '<div>'.repeat(150_000) + 'deep-->',
+    unmatchedEndTags: '<div></x>'.repeat(100_000) + 'deep',
+    slashOnDivs: '<div/>'.repeat(150_000) + 'deep',
+    rtElements: '<rt>'.repeat(200_000) + 'deep',
+    slashOnLists: '<ul/><li/>'.repeat(20_000) + 'deep',
+    nestedLists: '<ul><li>'.repeat(20_000) + 'deep' + '</li></ul>'.repeat(20_000),
+    stylePairs: '<style></style>'.repeat(66_665),
+  };
+  for (const [name, html] of Object.entries(FREEZERS)) {
+    test(`refuses ${name} before it can freeze the page, and the page stays usable`, async ({ page, site }) => {
+      await site.gotoTool('rich-text');
+      await editorReady(page);
+      const { editor, source, status, button } = richText(page);
+      await editor.click();
+      await page.keyboard.type('keep');
+      const started = Date.now();
+      await paste(page, { html, text: 'deep' });
+      await expect(status).toContainText('too large or too complex');
+      // Not an assertion on time: a freeze of seconds would fail the click below on its own timeout.
+      expect(Date.now() - started).toBeGreaterThan(0);
+      await expect(source).toHaveValue('<p>keep</p>');
+      await page.keyboard.press('ControlOrMeta+A');
+      await button('Bold').click();
+      await expect(source).toHaveValue('<p><strong>keep</strong></p>');
+    });
+  }
+
+  test('takes pastes at the limits: a chain at the depth limit, and as many tags as it allows', async ({
+    page,
+    site,
+  }) => {
     await site.gotoTool('rich-text');
     await editorReady(page);
     const { editor, source, status } = richText(page);
     await editor.click();
-    await page.keyboard.type('keep');
-    await paste(page, { html: '<ul><li>'.repeat(20_000) + 'deep' + '</li></ul>'.repeat(20_000), text: 'deep' });
-    await expect(status).toHaveText('That paste is nested more than 256 levels deep and was not inserted.');
-    await expect(source).toHaveValue('<p>keep</p>');
+    await paste(page, { html: '<blockquote>'.repeat(250) + 'deep' + '</blockquote>'.repeat(250), text: 'x' });
+    await expect(source).toHaveValue(/deep/);
+    await expect(status).toBeHidden();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Delete');
+    await paste(page, { html: '<p>a</p>'.repeat(8_000), text: 'x' });
+    await expect(status).toBeHidden();
+    expect((await editor.locator('p').count()) >= 8_000).toBe(true);
+  });
+
+  const SCHEMA_TAGS = new Set([
+    'p',
+    'h1',
+    'h2',
+    'h3',
+    'ul',
+    'ol',
+    'li',
+    'blockquote',
+    'pre',
+    'code',
+    'strong',
+    'em',
+    's',
+    'hr',
+    'br',
+  ]);
+  const SCHEMA_ATTRIBUTES = new Set(['class', 'start', 'type']);
+
+  for (const [name, html] of Object.entries(HOSTILE_PASTES)) {
+    test(`hostile paste ${name}: nothing runs, loads, or stays outside the schema`, async ({
+      page,
+      site,
+      requests,
+    }) => {
+      await site.gotoTool('rich-text');
+      await editorReady(page);
+      const { editor, source } = richText(page);
+      await editor.click();
+      await paste(page, { html, text: 'plain' });
+      await page.waitForTimeout(150);
+      expect(await page.evaluate(() => (window as unknown as { __ran?: number }).__ran)).toBeUndefined();
+      const origin = new URL(page.url()).origin;
+      expect(requests().filter((request) => request.origin !== origin)).toEqual([]);
+      const found = await editor.evaluate((root) =>
+        [...root.querySelectorAll('*')].map((element) => ({
+          tag: element.tagName.toLowerCase(),
+          attributes: element.getAttributeNames(),
+        })),
+      );
+      for (const { tag, attributes } of found) {
+        expect(SCHEMA_TAGS.has(tag), `${tag} in the editor`).toBe(true);
+        for (const attribute of attributes)
+          expect(SCHEMA_ATTRIBUTES.has(attribute), `${attribute} on ${tag}`).toBe(true);
+      }
+      const written = await source.inputValue();
+      for (const [, tag] of written.matchAll(/<\/?([a-z][a-z0-9]*)/gi))
+        expect(SCHEMA_TAGS.has((tag ?? '').toLowerCase())).toBe(true);
+      for (const [, attribute] of written.matchAll(/\s([a-z][\w-]*)=/gi))
+        expect(SCHEMA_ATTRIBUTES.has(attribute ?? '')).toBe(true);
+      // Not one CSP report either: the stripper keeps the ordinary and the odd shapes from raising any.
+      expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+    });
+  }
+
+  test('hostile drops: nothing runs, loads, or stays outside the schema, and a dropped file does nothing', async ({
+    page,
+    site,
+    requests,
+  }) => {
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor, source } = richText(page);
+    await editor.click();
+    const drop = (payload: { html?: string; file?: boolean }) =>
+      editor.evaluate((element, data) => {
+        const transfer = new DataTransfer();
+        if (data.html !== undefined) transfer.setData('text/html', data.html);
+        if (data.file)
+          transfer.items.add(new File([new Uint8Array([137, 80, 78, 71])], 'x.png', { type: 'image/png' }));
+        const box = element.getBoundingClientRect();
+        element.dispatchEvent(
+          new DragEvent('drop', {
+            dataTransfer: transfer,
+            bubbles: true,
+            cancelable: true,
+            clientX: box.x + 5,
+            clientY: box.y + 5,
+          }),
+        );
+      }, payload);
+    await drop({ html: HOSTILE_PASTES['brief'] as string });
+    await drop({ html: '<p style="color:red">styled</p>' });
+    await drop({ file: true });
+    await expect(source).toHaveValue(/styled/);
+    expect(await editor.locator('img, script, iframe, a, [style]').count()).toBe(0);
+    expect(await page.evaluate(() => (window as unknown as { __ran?: number }).__ran)).toBeUndefined();
+    const origin = new URL(page.url()).origin;
+    expect(requests().filter((request) => request.origin !== origin)).toEqual([]);
+    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
+  });
+
+  test('an ordinary styled paste and a Word-like fragment raise no CSP report', async ({ page, site }) => {
+    await site.gotoTool('rich-text');
+    await editorReady(page);
+    const { editor, source } = richText(page);
+    await editor.click();
+    await paste(page, { html: '<p style="color:red">x</p>' });
+    await paste(page, {
+      html: '<html><head><style>p.MsoNormal{margin:0}</style></head><body><p class=MsoNormal style="margin:0cm">word</p></body></html>',
+    });
+    await expect(source).toHaveValue('<p>xword</p>');
+    expect(await page.evaluate(() => window.__cspViolations)).toEqual([]);
   });
 
   test('a click in the empty area below the text puts the caret at its end, where the toolbar can act', async ({

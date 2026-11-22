@@ -411,7 +411,8 @@ host they report `webcrypto-unavailable`.
   The HTML below the editor is what `getHTML()` returns, shown as text with copy and download (`rich-text.html`); it
   stops updating above 200,000 characters. Pasted or dropped content goes through the editor's schema, so scripts,
   images, links, frames, styles and handlers are dropped. A paste or drop is refused above 200,000 characters of
-  text, 1,000,000 characters of HTML or 256 levels of nesting. Tab is not bound to indentation outside lists; inside a
+  text, 1,000,000 characters of HTML or 16,000 tags, and after an inert parse above 20,000 elements or 256 levels of
+  nesting. Tab is not bound to indentation outside lists; inside a
   list it nests an item, and Escape moves focus from the text to the toolbar. Nothing is stored or put in the URL. The
   editor is a chunk of its own that only this page loads.
 - **Chmod calculator:** the nine read, write and execute bits only; setuid, setgid and the sticky bit are not covered.

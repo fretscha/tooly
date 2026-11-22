@@ -1218,7 +1218,6 @@
   "tool_rich_text_source": "HTML source",
   "tool_rich_text_note": "The source is what the editor writes. Pasted links, images, styles and any markup it does not know are dropped.",
   "tool_rich_text_frozen": "The HTML is longer than {limit} characters, so the source below is no longer updated. Shorten the text to see it again.",
-  "tool_rich_text_paste_refused": "That paste is too large and was not inserted. The limit is {text} characters of text or {html} of HTML.",
-  "tool_rich_text_paste_too_deep": "That paste is nested more than {depth} levels deep and was not inserted.",
+  "tool_rich_text_paste_refused": "That paste is too large or too complex and was not inserted. The limits are {text} characters of text, {html} of HTML and {tags} tags.",
   "tool_rich_text_failed": "The editor could not be started."
 }
