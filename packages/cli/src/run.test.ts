@@ -994,3 +994,34 @@ describe('edge cases', () => {
     expect(() => createRegistry([...realRegistry.tools, clash])).toThrow(/collides with a tool slug/);
   });
 });
+
+describe('pdf-signature check', () => {
+  const example = (realRegistry.getMode('pdf-signature', 'check')?.mode.example as { data: Uint8Array }).data;
+  const check = (file: Uint8Array) =>
+    run(['pdf-signature', 'check', '--data', '@/doc.pdf'], { files: { '/doc.pdf': file }, registry: realRegistry });
+
+  it('prints the report of an intact file and exits 0', async () => {
+    const r = await check(example);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out)).toMatchObject({
+      signatureCount: 1,
+      summary: 'all-intact',
+      signatures: [{ status: 'intact', signer: 'CN=Tooly Test Signer' }],
+    });
+  });
+
+  // A changed file is what the tool reports on, not a failure of the command.
+  it('prints the report of a tampered file and exits 0', async () => {
+    const tampered = example.slice();
+    tampered[20] = (tampered[20] as number) ^ 0x01;
+    const r = await check(tampered);
+    expect(r.code).toBe(0);
+    expect(JSON.parse(r.out)).toMatchObject({ summary: 'problems', signatures: [{ status: 'digest-mismatch' }] });
+  });
+
+  it('exits non-zero with not-a-pdf for a file that is not a PDF', async () => {
+    const r = await check(enc.encode('just some text'));
+    expect(r).toMatchObject({ code: 3, out: '' });
+    expect(r.err).toContain('[not-a-pdf]');
+  });
+});
