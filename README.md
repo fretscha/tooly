@@ -399,7 +399,8 @@ host they report `webcrypto-unavailable`.
   over them matches under the key of the certificate that came with it, and shows who signed. The headline is
   `problems` when an entry failed its check (`digest-mismatch`, `signature-invalid`, `no-signer-certificate`,
   `malformed`); otherwise `not-all-checked` when an entry could not be checked (`unsupported`: the tool then cannot say
-  whether the file is unchanged); otherwise `all-intact` when one of the signatures covers the whole file, and
+  whether the file is unchanged, and an entry that was not checked may hide a change; the signer shown for such an entry
+  is what its signature data names, and nothing ties it to this file); otherwise `all-intact` when one of the signatures covers the whole file, and
   `intact-then-changed` when bytes follow the last one (those bytes are signed by nobody). **It does not
   check** whether the signer's certificate is trusted or qualified (no chain is built to a trusted root, no eIDAS
   trusted list is read), whether a certificate was revoked (no CRL or OCSP is fetched; the tool makes no network
