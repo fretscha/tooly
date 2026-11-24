@@ -1,0 +1,485 @@
+import * as asn1js from 'asn1js';
+import * as pkijs from 'pkijs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { seededSource } from '../testSupport.ts';
+import { findSignatures } from './byteRange.ts';
+import { MAX_CERTIFICATES, MAX_CMS_NODES } from './limits.ts';
+import { buildSignedPdf, replaceContents, type BuildOptions } from './signedPdfBuilder.ts';
+import { checkPdfSignatures, type SignatureRow } from './verify.ts';
+
+const enc = new TextEncoder();
+const OID_SIGNED_DATA = '1.2.840.113549.1.7.2';
+
+const cmsOf = (file: Uint8Array, index = 1): Uint8Array => {
+  const cms = findSignatures(file)[index - 1]?.cms;
+  if (!cms) throw new Error('no cms');
+  return cms;
+};
+
+const indexOf = (hay: Uint8Array, needle: Uint8Array): number => {
+  outer: for (let i = 0; i + needle.length <= hay.length; i++) {
+    for (let k = 0; k < needle.length; k++) if (hay[i + k] !== needle[k]) continue outer;
+    return i;
+  }
+  return -1;
+};
+
+const flip = (bytes: Uint8Array, at: number): Uint8Array => {
+  const out = bytes.slice();
+  out[at] = (out[at] as number) ^ 0x01;
+  return out;
+};
+
+const parse = (cms: Uint8Array): pkijs.SignedData => {
+  const info = new pkijs.ContentInfo({ schema: asn1js.fromBER(cms.slice()).result });
+  return new pkijs.SignedData({ schema: info.content });
+};
+
+const encode = (signed: pkijs.SignedData): Uint8Array =>
+  new Uint8Array(
+    new pkijs.ContentInfo({ contentType: OID_SIGNED_DATA, content: signed.toSchema(true) }).toSchema().toBER(),
+  );
+
+/** Changes the CMS of the only signature through pkijs and writes it back into the gap. */
+const edit = (file: Uint8Array, change: (signed: pkijs.SignedData) => void): Uint8Array => {
+  const signed = parse(cmsOf(file));
+  change(signed);
+  return replaceContents(file, 1, encode(signed));
+};
+
+const firstRow = async (file: Uint8Array): Promise<SignatureRow> => {
+  const [row] = (await checkPdfSignatures(file)).signatures;
+  if (!row) throw new Error('no row');
+  return row;
+};
+
+describe('checkPdfSignatures', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe('intact signatures', () => {
+    it.each<[BuildOptions['algorithm'], NonNullable<BuildOptions['digest']>, string]>([
+      ['ECDSA-P256', 'SHA-256', 'ECDSA P-256'],
+      ['RSA-2048', 'SHA-256', 'RSA PKCS#1 v1.5'],
+      ['RSA-PSS-2048', 'SHA-256', 'RSA-PSS'],
+      ['ECDSA-P256', 'SHA-384', 'ECDSA P-256'],
+      ['ECDSA-P256', 'SHA-512', 'ECDSA P-256'],
+    ])('%s with %s', async (algorithm, digest, signatureAlgorithm) => {
+      const file = await buildSignedPdf({ algorithm, digest, subject: 'Jane Signer', serial: '0a1b2c' });
+      const report = await checkPdfSignatures(file);
+      expect(report.signatureCount).toBe(1);
+      expect(report.summary).toBe('all-intact');
+      expect(report.signatures[0]).toEqual({
+        index: 1,
+        status: 'intact',
+        detail: '',
+        subFilter: 'ETSI.CAdES.detached',
+        coversWholeFile: true,
+        bytesAfter: 0,
+        signer: 'CN=Jane Signer',
+        issuer: 'CN=Jane Signer',
+        serial: '0a1b2c',
+        signingTime: '2026-11-23T10:00:00Z',
+        validAtSigningTime: 'yes',
+        digestAlgorithm: digest,
+        signatureAlgorithm,
+        weakDigest: false,
+        selfSigned: true,
+        timestampToken: false,
+      });
+      expect(report.certificates).toHaveLength(1);
+      expect(report.certificates[0]).toMatchObject({
+        signature: 1,
+        role: 'signer',
+        subject: 'CN=Jane Signer',
+        issuer: 'CN=Jane Signer',
+        serial: '0a1b2c',
+        validFrom: '2026-01-01T00:00:00Z',
+        validTo: '2036-01-01T00:00:00Z',
+      });
+      expect(report.certificates[0]?.sha256).toMatch(/^[0-9a-f]{64}$/);
+    });
+
+    it('fingerprints the certificate as embedded', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const der = parse(cmsOf(file)).certificates?.[0] as pkijs.Certificate;
+      const raw = new Uint8Array(der.toSchema().toBER());
+      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+      const hex = Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
+      expect((await checkPdfSignatures(file)).certificates[0]?.sha256).toBe(hex);
+    });
+
+    it('flags SHA-1 as a weak digest and still verifies it', async () => {
+      const row = await firstRow(await buildSignedPdf({ algorithm: 'RSA-2048', digest: 'SHA-1' }));
+      expect(row).toMatchObject({ status: 'intact', digestAlgorithm: 'SHA-1', weakDigest: true });
+    });
+
+    it('accepts adbe.pkcs7.detached', async () => {
+      const row = await firstRow(await buildSignedPdf({ algorithm: 'ECDSA-P256', subFilter: 'adbe.pkcs7.detached' }));
+      expect(row).toMatchObject({ status: 'intact', subFilter: 'adbe.pkcs7.detached' });
+    });
+
+    it('reports bytes appended after the signature as information', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const update = enc.encode('6 0 obj\n<< >>\nendobj\n');
+      const appended = new Uint8Array([...file, ...update]);
+      const report = await checkPdfSignatures(appended);
+      expect(report.summary).toBe('all-intact');
+      expect(report.signatures[0]).toMatchObject({
+        status: 'intact',
+        coversWholeFile: false,
+        bytesAfter: update.length,
+      });
+    });
+
+    it('checks two signatures, each with its own signer', async () => {
+      const first = await buildSignedPdf({ algorithm: 'ECDSA-P256', subject: 'First Signer', serial: '01' });
+      const both = await buildSignedPdf({ algorithm: 'RSA-2048', subject: 'Second Signer', serial: '02' }, first);
+      const report = await checkPdfSignatures(both);
+      expect(report.summary).toBe('all-intact');
+      expect(report.signatures.map((s) => [s.status, s.coversWholeFile, s.signer])).toEqual([
+        ['intact', false, 'CN=First Signer'],
+        ['intact', true, 'CN=Second Signer'],
+      ]);
+      expect(report.signatures[0]?.bytesAfter).toBe(both.length - first.length);
+      expect(report.certificates.map((c) => [c.signature, c.subject])).toEqual([
+        [1, 'CN=First Signer'],
+        [2, 'CN=Second Signer'],
+      ]);
+    });
+
+    it('lists a CA certificate as other and the signer as not self-signed', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', subject: 'Leaf', issuer: 'Tooly CA' });
+      const report = await checkPdfSignatures(file);
+      expect(report.signatures[0]).toMatchObject({
+        status: 'intact',
+        signer: 'CN=Leaf',
+        issuer: 'CN=Tooly CA',
+        selfSigned: false,
+      });
+      expect(report.certificates.map((c) => [c.role, c.subject, c.issuer])).toEqual([
+        ['signer', 'CN=Leaf', 'CN=Tooly CA'],
+        ['other', 'CN=Tooly CA', 'CN=Tooly CA'],
+      ]);
+    });
+
+    it('notes a signature-time-stamp attribute without changing the status', async () => {
+      const row = await firstRow(await buildSignedPdf({ algorithm: 'ECDSA-P256', timestampAttribute: true }));
+      expect(row).toMatchObject({ status: 'intact', timestampToken: true });
+    });
+
+    it('accepts an indefinite-length CMS followed by zero padding', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const der = cmsOf(file);
+      // 30 82 hi lo <content>  ->  30 80 <content> 00 00
+      const ber = new Uint8Array([0x30, 0x80, ...der.subarray(4), 0x00, 0x00]);
+      expect(der[1]).toBe(0x82);
+      const row = await firstRow(replaceContents(file, 1, ber));
+      expect(row.status).toBe('intact');
+    });
+
+    it('reads at most MAX_CERTIFICATES certificates per signature', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 300_000 });
+      const many = edit(file, (signed) => {
+        const cert = signed.certificates?.[0] as pkijs.Certificate;
+        signed.certificates = Array.from({ length: MAX_CERTIFICATES + 5 }, () => cert);
+      });
+      const report = await checkPdfSignatures(many);
+      expect(report.signatures[0]?.status).toBe('intact');
+      expect(report.certificates).toHaveLength(MAX_CERTIFICATES);
+    });
+  });
+
+  it('gives bad-cms for a CMS above the parser node limit', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 300_000 });
+    const many = edit(file, (signed) => {
+      const cert = signed.certificates?.[0] as pkijs.Certificate;
+      // Each copy of the builder's certificate is more than 25 nodes.
+      signed.certificates = Array.from({ length: Math.ceil(MAX_CMS_NODES / 25) }, () => cert);
+    });
+    expect(await firstRow(many)).toMatchObject({ status: 'malformed', detail: 'bad-cms' });
+  });
+
+  describe('changed files', () => {
+    it.each([
+      ['the first range', () => 20],
+      ['the second range', (file: Uint8Array) => file.length - 10],
+    ])('a byte flipped in %s gives digest-mismatch', async (_name, where) => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const report = await checkPdfSignatures(flip(file, where(file)));
+      expect(report.summary).toBe('problems');
+      expect(report.signatures[0]).toMatchObject({
+        status: 'digest-mismatch',
+        detail: '',
+        signer: 'CN=Tooly Test Signer',
+      });
+    });
+
+    it.each<BuildOptions['algorithm']>(['RSA-2048', 'ECDSA-P256'])(
+      'a byte flipped in the %s signature value gives signature-invalid',
+      async (algorithm) => {
+        const file = await buildSignedPdf({ algorithm });
+        const cms = cmsOf(file);
+        const value = (parse(cms).signerInfos[0] as pkijs.SignerInfo).signature.valueBlock.valueHexView;
+        // The last byte: for ECDSA it sits inside s, so the DER of the signature value stays well-formed.
+        const at = indexOf(cms, value) + value.length - 1;
+        const row = await firstRow(replaceContents(file, 1, flip(cms, at)));
+        expect(row).toMatchObject({ status: 'signature-invalid', detail: '' });
+      },
+    );
+
+    it('a byte flipped in the message-digest attribute gives digest-mismatch', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const cms = cmsOf(file);
+      const attrs = (parse(cms).signerInfos[0] as pkijs.SignerInfo).signedAttrs?.attributes ?? [];
+      const digest = (attrs.find((a) => a.type === '1.2.840.113549.1.9.4')?.values[0] as asn1js.OctetString).valueBlock
+        .valueHexView;
+      const row = await firstRow(replaceContents(file, 1, flip(cms, indexOf(cms, digest) + 3)));
+      expect(row.status).toBe('digest-mismatch');
+    });
+
+    it('an update whose /ByteRange claims the appended bytes does not inherit the signature', async () => {
+      // The same signature is listed twice; the second entry hashes bytes the signer never signed.
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const ranges = findSignatures(file)[0]?.ranges;
+      if (!ranges) throw new Error('no ranges');
+      const [b, c] = [ranges[0][1], ranges[1][0]];
+      const dict = (d: number): string =>
+        `<< /SubFilter /ETSI.CAdES.detached /ByteRange [0 ${String(b)} ${String(c)} ${String(d).padStart(10, '0')}] >>\n`;
+      const total = file.length + dict(0).length;
+      const forged = new Uint8Array([...file, ...enc.encode(dict(total - c))]);
+      const report = await checkPdfSignatures(forged);
+      expect(report.signatures.map((s) => s.status)).toEqual(['intact', 'digest-mismatch']);
+      expect(report.signatures[0]?.bytesAfter).toBeGreaterThan(0);
+      expect(report.signatures[1]?.coversWholeFile).toBe(true);
+      expect(report.summary).toBe('problems');
+    });
+  });
+
+  describe('signer certificate and signing time', () => {
+    it('gives no-signer-certificate when the CMS holds no certificate', async () => {
+      const row = await firstRow(await buildSignedPdf({ algorithm: 'ECDSA-P256', includeCertificate: false }));
+      expect(row).toMatchObject({
+        status: 'no-signer-certificate',
+        signer: '',
+        issuer: '',
+        serial: '',
+        validAtSigningTime: 'unknown',
+        signingTime: '2026-11-23T10:00:00Z',
+        digestAlgorithm: 'SHA-256',
+        signatureAlgorithm: 'ECDSA',
+        selfSigned: false,
+      });
+    });
+
+    it.each([
+      ['before notBefore', new Date('2025-12-31T23:59:59Z'), 'no'],
+      ['after notAfter', new Date('2036-01-01T00:00:01Z'), 'no'],
+      ['inside the validity', new Date('2030-06-01T12:00:00Z'), 'yes'],
+      ['at notBefore', new Date('2026-01-01T00:00:00Z'), 'yes'],
+      ['far after, as GeneralizedTime', new Date('2051-01-01T00:00:00Z'), 'no'],
+    ])('a signing time %s gives validAtSigningTime %s', async (_name, signingTime, valid) => {
+      const row = await firstRow(await buildSignedPdf({ algorithm: 'ECDSA-P256', signingTime }));
+      expect(row.validAtSigningTime).toBe(valid);
+      expect(row.signingTime).toBe(signingTime.toISOString().replace('.000Z', 'Z'));
+      expect(row.status).toBe('intact');
+    });
+
+    it('gives unknown without a signing time', async () => {
+      const row = await firstRow(await buildSignedPdf({ algorithm: 'ECDSA-P256', signingTime: null }));
+      expect(row).toMatchObject({ status: 'intact', signingTime: '', validAtSigningTime: 'unknown' });
+    });
+  });
+
+  describe('unsupported signatures', () => {
+    it.each(['adbe.pkcs7.sha1', 'ETSI.RFC3161', 'adbe.x509.rsa_sha1', ''])(
+      'the sub-filter %j is listed but not verified',
+      async (subFilter) => {
+        const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', subFilter: subFilter || 'x' });
+        // Garbage contents prove that nothing was parsed.
+        const garbage = replaceContents(file, 1, new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x05]));
+        const text = new TextDecoder('latin1').decode(garbage);
+        const patched = subFilter === '' ? enc.encode(text.replace('/SubFilter /x ', '/Foo /x       ')) : garbage;
+        const row = await firstRow(patched);
+        expect(row).toMatchObject({ status: 'unsupported', detail: 'sub-filter', subFilter, signer: '' });
+        expect(row.digestAlgorithm).toBe('');
+      },
+    );
+
+    it('refuses a CMS without signed attributes', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const row = await firstRow(
+        edit(file, (signed) => {
+          delete (signed.signerInfos[0] as pkijs.SignerInfo).signedAttrs;
+        }),
+      );
+      expect(row).toMatchObject({ status: 'unsupported', detail: 'sub-filter' });
+    });
+
+    it('refuses a CMS that carries its content (not detached)', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const row = await firstRow(
+        edit(file, (signed) => {
+          signed.encapContentInfo.eContent = new asn1js.OctetString({ valueHex: new Uint8Array([1, 2, 3]) });
+        }),
+      );
+      expect(row).toMatchObject({ status: 'unsupported', detail: 'sub-filter' });
+    });
+
+    it('names an unknown digest algorithm by its OID', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const row = await firstRow(
+        edit(file, (signed) => {
+          (signed.signerInfos[0] as pkijs.SignerInfo).digestAlgorithm = new pkijs.AlgorithmIdentifier({
+            algorithmId: '1.2.3.4',
+          });
+        }),
+      );
+      expect(row).toMatchObject({ status: 'unsupported', detail: 'digest-algorithm', digestAlgorithm: '1.2.3.4' });
+    });
+
+    it('names an unknown signature algorithm by its OID', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const row = await firstRow(
+        edit(file, (signed) => {
+          (signed.signerInfos[0] as pkijs.SignerInfo).signatureAlgorithm = new pkijs.AlgorithmIdentifier({
+            algorithmId: '1.3.101.112',
+          });
+        }),
+      );
+      expect(row).toMatchObject({
+        status: 'unsupported',
+        detail: 'signature-algorithm',
+        signatureAlgorithm: '1.3.101.112',
+      });
+    });
+  });
+
+  describe('malformed input', () => {
+    it('passes the reader problem bad-range on as the detail', async () => {
+      const file = enc.encode('%PDF-1.7\n<< /SubFilter /ETSI.CAdES.detached /ByteRange [0 5 9999999 1] >>\n%%EOF\n');
+      const row = await firstRow(file);
+      expect(row).toMatchObject({
+        status: 'malformed',
+        detail: 'bad-range',
+        signer: '',
+        validAtSigningTime: 'unknown',
+      });
+    });
+
+    it('passes the reader problem bad-contents on as the detail', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const ranges = findSignatures(file)[0]?.ranges;
+      if (!ranges) throw new Error('no ranges');
+      const literal = file.slice();
+      literal[ranges[0][1]] = 0x28;
+      expect(await firstRow(literal)).toMatchObject({ status: 'malformed', detail: 'bad-contents' });
+    });
+
+    it('passes contents-too-large on as the detail', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 600_000 });
+      expect(await firstRow(file)).toMatchObject({ status: 'malformed', detail: 'contents-too-large' });
+    });
+
+    const nested = (header: number[], count: number): Uint8Array =>
+      new Uint8Array(Array.from({ length: count }, () => header).flat());
+
+    const definiteOctets = (depth: number): Uint8Array => {
+      let inner = new Uint8Array([0x04, 0x00]);
+      for (let i = 0; i < depth; i++) {
+        const n = inner.length;
+        inner = new Uint8Array([0x04, 0x82, n >> 8, n & 0xff, ...inner]);
+      }
+      return inner;
+    };
+
+    const random = (): Uint8Array => {
+      const body = seededSource(7).randomBytes(4000);
+      return new Uint8Array([0x30, 0x82, 4000 >> 8, 4000 & 0xff, ...body]);
+    };
+
+    it.each<[string, () => Uint8Array | Promise<Uint8Array>, string, ('0' | ' ')?]>([
+      ['random bytes', random, 'bad-cms'],
+      ['valid DER that is not SignedData', () => new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x05]), 'bad-cms'],
+      [
+        'a ContentInfo of type data',
+        () =>
+          new Uint8Array([0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x01, 0xa0, 0x00]),
+        'bad-cms',
+      ],
+      ['10,000 nested 30 80 headers', () => nested([0x30, 0x80], 10_000), 'bad-cms', ' '],
+      ['10,000 nested 30 80 headers ended by zeros', () => nested([0x30, 0x80], 10_000), 'bad-cms'],
+      ['2,000 nested constructed OCTET STRINGs', () => nested([0x24, 0x80], 2_000), 'bad-cms'],
+      ['2,000 nested primitive OCTET STRINGs', () => definiteOctets(2_000), 'bad-cms'],
+      [
+        'an inner length of 84 7f ff ff ff',
+        () =>
+          new Uint8Array(
+            [0x30, 0x11, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x02].concat([
+              0xa0, 0x84, 0x7f, 0xff, 0xff, 0xff,
+            ]),
+          ),
+        'bad-cms',
+      ],
+      ['an indefinite length without end', () => new Uint8Array([0x30, 0x80, 0x02, 0x01, 0x05]), 'bad-cms', ' '],
+      ['a first tag of 00', () => new Uint8Array([0x00, 0x03, 0x02, 0x01, 0x05]), 'bad-cms'],
+      [
+        'non-zero bytes after an indefinite-length CMS',
+        async () => {
+          const der = cmsOf(await buildSignedPdf({ algorithm: 'ECDSA-P256' }));
+          return new Uint8Array([0x30, 0x80, ...der.subarray(4), 0x00, 0x00, 0x00, 0x07]);
+        },
+        'bad-cms',
+        ' ',
+      ],
+      [
+        'SignedData with two SignerInfos',
+        async () => {
+          const signed = parse(cmsOf(await buildSignedPdf({ algorithm: 'ECDSA-P256' })));
+          signed.signerInfos.push(signed.signerInfos[0] as pkijs.SignerInfo);
+          return encode(signed);
+        },
+        'signer-count',
+      ],
+      [
+        'SignedData without SignerInfo',
+        async () => {
+          const signed = parse(cmsOf(await buildSignedPdf({ algorithm: 'ECDSA-P256' })));
+          signed.signerInfos = [];
+          return encode(signed);
+        },
+        'signer-count',
+      ],
+    ])('%s gives malformed, and the next signature is still checked', async (_name, blob, detail, pad = '0') => {
+      const hostile = await blob();
+      const first = await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 50_000, subject: 'One' });
+      const broken = replaceContents(first, 1, hostile, pad);
+      const both = await buildSignedPdf({ algorithm: 'ECDSA-P256', subject: 'Two' }, broken);
+      const report = await checkPdfSignatures(both);
+      expect(report.signatures[0]).toMatchObject({ status: 'malformed', detail, signer: '' });
+      expect(report.signatures[1]).toMatchObject({ status: 'intact', signer: 'CN=Two' });
+      expect(report.summary).toBe('problems');
+    });
+
+    it('the reader errors still throw', async () => {
+      await expect(checkPdfSignatures(enc.encode('hello'))).rejects.toMatchObject({ code: 'not-a-pdf', field: 'data' });
+    });
+  });
+
+  it('reports a PDF without signatures', async () => {
+    const report = await checkPdfSignatures(enc.encode('%PDF-1.7\n1 0 obj\n<< >>\nendobj\n%%EOF\n'));
+    expect(report).toEqual({ signatureCount: 0, summary: 'no-signatures', signatures: [], certificates: [] });
+  });
+
+  it('never depends on the clock', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', issuer: 'Tooly CA' });
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2001-01-01T00:00:00Z'));
+    const early = await checkPdfSignatures(file);
+    vi.setSystemTime(new Date('2031-01-01T00:00:00Z'));
+    const late = await checkPdfSignatures(file);
+    expect(late).toEqual(early);
+    expect(early.summary).toBe('all-intact');
+  });
+});

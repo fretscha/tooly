@@ -105,3 +105,11 @@ export { convertColor, type ColorOutput } from './color/color.ts';
 export { chmod, type Permissions } from './chmod/chmod.ts';
 export { runToCompose } from './containers/compose.ts';
 export { splitWords } from './containers/words.ts';
+export {
+  checkPdfSignatures,
+  type CertificateRow,
+  type PdfSignatureReport,
+  type SignatureRow,
+  type SignatureStatus,
+} from './pdfsig/verify.ts';
+export { MAX_CERTIFICATES, MAX_CMS_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './pdfsig/limits.ts';

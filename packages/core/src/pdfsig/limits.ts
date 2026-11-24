@@ -11,3 +11,10 @@ export const DICT_WINDOW_BYTES = 4096;
 // One work budget per match for the whole /SubFilter look-around, in bytes examined: a hostile file cannot make the
 // look-around cost more than this per match, however its hex strings and brackets are laid out.
 export const MAX_DICT_SCAN_BYTES = 2 * DICT_WINDOW_BYTES + MAX_GAP_BYTES;
+// asn1js's own parser limits for one CMS blob, counted by the parser itself as it reads. Nesting deeper than 100 levels
+// is never seen in CMS (a signature with its chain is about 15 deep), and a stack of that depth is safe in every engine.
+// Parsing costs about 5 microseconds per node in asn1js and pkijs together, so the node count, not the byte count,
+// is what bounds the work. A certificate takes roughly 50 to 200 nodes, so a signer chain with a timestamp token fits;
+// a CMS with large embedded CRLs does not and gives bad-cms.
+export const MAX_CMS_DEPTH = 100;
+export const MAX_CMS_NODES = 5_000;
