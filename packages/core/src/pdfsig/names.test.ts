@@ -145,11 +145,12 @@ describe('distinguishedName', () => {
     });
 
     it('stops escaping once the bound is reached', () => {
-      // Every control character is escaped through the UTF-8 encoder; past the bound none may be.
+      // Every invisible character above U+007F is escaped through the UTF-8 encoder; past the bound none may be.
       const encode = vi.spyOn(TextEncoder.prototype, 'encode');
       try {
-        distinguishedName([[{ type: CN, value: '\u0001'.repeat(86_000) }]]);
-        expect(encode.mock.calls.length).toBeLessThanOrEqual(MAX_NAME_CHARS / 3 + 1);
+        distinguishedName([[{ type: CN, value: '\u200b'.repeat(86_000) }]]);
+        expect(encode.mock.calls.length).toBeGreaterThan(0);
+        expect(encode.mock.calls.length).toBeLessThanOrEqual(MAX_NAME_CHARS / 9 + 1);
       } finally {
         encode.mockRestore();
       }
