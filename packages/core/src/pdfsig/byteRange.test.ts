@@ -250,6 +250,32 @@ describe('findSignatures', () => {
   });
 
   describe('limits and errors', () => {
+    it('stays correct and bounded with 50 tokens followed by many hex-string chunks', () => {
+      const head = '%PDF-1.7\n';
+      const tok = (n: number): string => `<< /ByteRange [0 ${String(n)} ${String(n)} 0] `;
+      const prefix = head + tok(9_999_999).repeat(50);
+      const chunk = `<${' '.repeat(4094)}>`;
+      const body = chunk
+        .repeat(Math.ceil((10_485_760 - prefix.length) / chunk.length))
+        .slice(0, 10_485_760 - prefix.length);
+      const sigs = findSignatures(bytes(prefix + body));
+      expect(sigs).toHaveLength(50);
+      for (const s of sigs) expect(s).toMatchObject({ subFilter: '', problem: 'bad-contents', cms: null });
+    });
+
+    it('gives matches that share one gap the same cms', () => {
+      const num = (n: number): string => String(n).padStart(10, '0');
+      const entry = (b: number, c: number, d: number): string => `<< /ByteRange [0 ${num(b)} ${num(c)} ${num(d)}] >>\n`;
+      const head = '%PDF-1.7\n';
+      const pre = head.length + 3 * entry(0, 0, 0).length;
+      const gap = '<3003020105>';
+      const tail = '\n%%EOF\n';
+      const text = head + entry(pre, pre + gap.length, tail.length).repeat(3) + gap + tail;
+      const sigs = findSignatures(bytes(text));
+      expect(sigs).toHaveLength(3);
+      for (const s of sigs) expect(s.cms).toEqual(new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x05]));
+    });
+
     it('refuses a gap above the byte bound for every match without scanning it', () => {
       const entry = (b: number, c: number, d: number): string =>
         `<< /ByteRange [0 ${String(b).padStart(10, '0')} ${String(c).padStart(10, '0')} ${String(d).padStart(10, '0')}] >>\n`;

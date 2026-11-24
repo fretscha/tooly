@@ -4,7 +4,7 @@ import { MAX_CMS_BYTES, MAX_GAP_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './l
 export interface RawSignature {
   /** Order of appearance in the file, from 1. */
   index: number;
-  /** The /SubFilter name without the slash, or '' when none is found in the same dictionary. */
+  /** The /SubFilter name without the slash, or '' when none is found in the same dictionary or when `problem` is 'bad-range'. */
   subFilter: string;
   /** The two signed ranges as [start, end) pairs, or null when the ranges are unusable. */
   ranges: readonly [readonly [number, number], readonly [number, number]] | null;
@@ -106,7 +106,8 @@ function readRanges(file: Uint8Array, from: number): Ranges | null {
 function dictStart(file: Uint8Array, at: number): number {
   let depth = 0;
   let steps = 0;
-  for (let p = at - 1; p > 0 && steps < DICT_WINDOW; p--, steps++) {
+  // Jumps over hex strings are cheap in steps but not in bytes, so the distance is capped as well.
+  for (let p = at - 1; p > 0 && steps < DICT_WINDOW && at - p <= DICT_WINDOW + MAX_GAP_BYTES; p--, steps++) {
     if (file[p] === GT && file[p - 1] === GT) {
       depth++;
       p--;
@@ -152,12 +153,12 @@ function readName(file: Uint8Array, from: number, end: number): string {
 function readSubFilter(file: Uint8Array, at: number): string {
   const start = dictStart(file, at);
   if (start < 0) return '';
-  const budget = at - start + TOKEN.length + DICT_WINDOW;
+  const reach = 2 * DICT_WINDOW + MAX_GAP_BYTES + TOKEN.length;
   let depth = 0;
   let found = '';
   let seen = false;
   let p = start + 2;
-  for (let steps = 0; p < file.length && steps < budget; steps++) {
+  while (p < file.length && p - start <= reach) {
     const b = file[p] as number;
     if (b === LT && file[p + 1] === LT) {
       depth++;
@@ -254,6 +255,8 @@ export function findSignatures(file: Uint8Array): RawSignature[] {
   if (!isPdf) throw new ToolError('not-a-pdf', 'The file is not a PDF.', { field: 'data' });
 
   const found: RawSignature[] = [];
+  // Matches may share one gap; decode it once per call (local, so no state outlives the call).
+  const gaps = new Map<string, Decoded>();
   let at = 0;
   for (;;) {
     at = file.indexOf(SLASH, at);
@@ -289,7 +292,12 @@ export function findSignatures(file: Uint8Array): RawSignature[] {
     }
     const end = ranges[1][1];
     const base = { index, subFilter, ranges, coversWholeFile: end === file.length, bytesAfter: file.length - end };
-    const gap = readGap(file, ranges[0][1], ranges[1][0]);
+    const key = `${String(ranges[0][1])}:${String(ranges[1][0])}`;
+    let gap = gaps.get(key);
+    if (!gap) {
+      gap = readGap(file, ranges[0][1], ranges[1][0]);
+      gaps.set(key, gap);
+    }
     found.push('cms' in gap ? { ...base, cms: gap.cms, problem: '' } : { ...base, cms: null, problem: gap.problem });
   }
   return found;
