@@ -1,0 +1,258 @@
+import fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { ToolError } from '../errors.ts';
+import { findSignatures } from './byteRange.ts';
+import { MAX_CMS_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './limits.ts';
+
+const enc = new TextEncoder();
+const bytes = (s: string): Uint8Array => enc.encode(s);
+const hex = (b: readonly number[]): string => b.map((x) => x.toString(16).padStart(2, '0')).join('');
+
+interface Opts {
+  /** Dictionary text before /ByteRange. */
+  before?: string;
+  /** Dictionary text between /ByteRange and the gap. */
+  between?: string;
+  /** The gap bytes, written verbatim. */
+  gap?: string;
+  /** Text after the gap, still inside the second range. */
+  after?: string;
+  /** Appended after the second range (an incremental update). */
+  appended?: string;
+  /** Writes the /ByteRange token and array from the real offsets. */
+  format?: (a: string, b: string, c: string, d: string) => string;
+}
+
+// The array text depends on the offsets and the offsets on its length, so iterate until it settles.
+function pdfWith(o: Opts = {}): Uint8Array {
+  const format =
+    o.format ??
+    ((a, b, c, d) =>
+      `/ByteRange [${a.padStart(10, '0')} ${b.padStart(10, '0')} ${c.padStart(10, '0')} ${d.padStart(10, '0')}]`);
+  const gap = o.gap ?? `<${hex([0x30, 0x03, 0x02, 0x01, 0x05])}>`;
+  const head = `%PDF-1.7\n<< ${o.before ?? ''} `;
+  const mid = ` ${o.between ?? ''} `;
+  const tail = ` ${o.after ?? ''} >>\n%%EOF\n`;
+  let nums: [string, string, string, string] = ['0', '0', '0', '0'];
+  for (let i = 0; i < 6; i++) {
+    const b = head.length + format(...nums).length + mid.length;
+    const c = b + gap.length;
+    const d = tail.length;
+    nums = ['0', String(b), String(c), String(d)];
+  }
+  return bytes(head + format(...nums) + mid + gap + tail + (o.appended ?? ''));
+}
+
+const raw = (text: string): Uint8Array => bytes(`%PDF-1.7\n${text}`);
+
+describe('findSignatures', () => {
+  it('reads one well-formed signature', () => {
+    const file = pdfWith({ before: '/SubFilter /adbe.pkcs7.detached' });
+    const [sig, ...rest] = findSignatures(file);
+    expect(rest).toEqual([]);
+    expect(sig?.index).toBe(1);
+    expect(sig?.problem).toBe('');
+    expect(sig?.subFilter).toBe('adbe.pkcs7.detached');
+    expect(sig?.cms).toEqual(new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x05]));
+    expect(sig?.coversWholeFile).toBe(true);
+    expect(sig?.bytesAfter).toBe(0);
+    const text = new TextDecoder().decode(file);
+    const gapStart = text.indexOf('<30');
+    expect(sig?.ranges).toEqual([
+      [0, gapStart],
+      [gapStart + 12, file.length],
+    ]);
+  });
+
+  it.each([
+    ['no spaces', (a: string, b: string, c: string, d: string) => `/ByteRange[${a} ${b} ${c} ${d}]`],
+    ['padded', (a: string, b: string, c: string, d: string) => `/ByteRange [ ${a} ${b} ${c} ${d} ]`],
+    ['line breaks', (a: string, b: string, c: string, d: string) => `/ByteRange [${a}\n${b}\r\n${c}\n${d}\n]`],
+  ])('accepts the %s array form', (_n, format) => {
+    const [sig] = findSignatures(pdfWith({ format }));
+    expect(sig?.problem).toBe('');
+    expect(sig?.ranges).not.toBeNull();
+  });
+
+  it('accepts whitespace and lower-case digits in the hex string, rejects an odd digit count', () => {
+    const [ok] = findSignatures(pdfWith({ gap: '<30 03\n02 01 0a>' }));
+    expect(ok?.cms).toEqual(new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x0a]));
+    const [odd] = findSignatures(pdfWith({ gap: '<3003020>' }));
+    expect(odd).toMatchObject({ problem: 'bad-contents', cms: null });
+  });
+
+  it('removes zero padding by the outer length, not by stripping zeros', () => {
+    const padded = (b: number[], zeros: number): string => `<${hex(b)}${'00'.repeat(zeros)}>`;
+    const [a] = findSignatures(pdfWith({ gap: padded([0x30, 0x03, 0x02, 0x01, 0x00], 6) }));
+    expect(a?.cms).toEqual(new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x00]));
+    const long = [0x30, 0x82, 0x01, 0x00, ...new Array<number>(256).fill(7)];
+    const [b] = findSignatures(pdfWith({ gap: padded(long, 4) }));
+    expect(b?.cms).toEqual(new Uint8Array(long));
+  });
+
+  it('keeps every decoded byte of an indefinite-length blob', () => {
+    // Inner end-of-contents pairs look like padding, so the end cannot be told without parsing.
+    const blob = [0x30, 0x80, 0xa0, 0x80, 0x02, 0x01, 0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
+    const [sig] = findSignatures(pdfWith({ gap: `<${hex(blob)}>` }));
+    expect(sig?.cms).toEqual(new Uint8Array(blob));
+  });
+
+  it('rejects a length that runs past the bytes, non-zero trailing bytes, empty and all-zero contents', () => {
+    for (const gap of ['<30050102>', '<3003020105 07>', '<>', '<00000000>', '<1f03020105>', '<30850000000001>']) {
+      const [sig] = findSignatures(pdfWith({ gap }));
+      expect(sig, gap).toMatchObject({ problem: 'bad-contents', cms: null });
+    }
+  });
+
+  it('rejects a gap that is not exactly one hex string', () => {
+    for (const gap of ['(literal)', '<3003020105>x', ' <3003020105>', '<30zz>', '<3003>  <0201>']) {
+      const [sig] = findSignatures(pdfWith({ gap }));
+      expect(sig, gap).toMatchObject({ problem: 'bad-contents', cms: null });
+    }
+  });
+
+  it('reports contents above the limit without throwing', () => {
+    const digits = 2 * MAX_CMS_BYTES + 2;
+    const [sig] = findSignatures(pdfWith({ gap: `<${'30'.repeat(digits / 2)}>` }));
+    expect(sig).toMatchObject({ problem: 'contents-too-large', cms: null });
+    expect(sig?.ranges).not.toBeNull();
+  });
+
+  describe('unusable ranges', () => {
+    const n = (s: string): Uint8Array => raw(`<< /ByteRange [${s}] /Contents <3003020105> >> ${'x'.repeat(100)}`);
+    it.each([
+      ['first start not 0', '1 10 20 5'],
+      ['second before first', '0 50 20 5'],
+      ['overlap', '0 30 20 5'],
+      ['b too large', '0 99999 100000 5'],
+      ['d too large', '0 10 20 99999'],
+      ['above 2^53', '0 10 20 9007199254740993'],
+      ['huge digits', `0 10 20 ${'9'.repeat(400)}`],
+      ['negative', '0 10 20 -5'],
+      ['three numbers', '0 10 20'],
+      ['five numbers', '0 10 20 5 1'],
+      ['reals', '0 10 20 5.5'],
+      ['letters', '0 10 20 x'],
+      ['empty', ''],
+    ])('%s', (_name, body) => {
+      const [sig] = findSignatures(n(body));
+      expect(sig).toMatchObject({ problem: 'bad-range', ranges: null, cms: null, bytesAfter: 0 });
+    });
+
+    it('also a missing array', () => {
+      const [sig] = findSignatures(raw('<< /ByteRange 5 >>'));
+      expect(sig).toMatchObject({ problem: 'bad-range', ranges: null });
+    });
+  });
+
+  it('checks ranges before the gap', () => {
+    const [sig] = findSignatures(raw('<< /ByteRange [1 2 3 4] /Contents (x) >>'));
+    expect(sig?.problem).toBe('bad-range');
+  });
+
+  it('counts bytes appended after the second range', () => {
+    const [sig] = findSignatures(pdfWith({ appended: '1 0 obj\n<< >>\nendobj\n' }));
+    expect(sig).toMatchObject({ problem: '', coversWholeFile: false, bytesAfter: 21 });
+  });
+
+  describe('sub-filter', () => {
+    it('is read before or after /ByteRange in the same dictionary', () => {
+      const [a] = findSignatures(pdfWith({ before: '/SubFilter /ETSI.CAdES.detached' }));
+      const [b] = findSignatures(pdfWith({ between: '/SubFilter /ETSI.CAdES.detached' }));
+      expect(a?.subFilter).toBe('ETSI.CAdES.detached');
+      expect(b?.subFilter).toBe('ETSI.CAdES.detached');
+    });
+
+    it('is empty when none is present, and decodes #xx escapes', () => {
+      expect(findSignatures(pdfWith())[0]?.subFilter).toBe('');
+      expect(findSignatures(pdfWith({ before: '/SubFilter /My#20Filter' }))[0]?.subFilter).toBe('My Filter');
+    });
+
+    it('does not read the sub-filter of a neighbouring dictionary', () => {
+      const one = '<< /SubFilter /first /ByteRange [0 1 2 3] /Contents <00> >>';
+      const two = '<< /ByteRange [0 1 2 3] /Contents <00> >>';
+      const three = '<< /ByteRange [0 1 2 3] /Contents <00> /SubFilter /third >>';
+      const sigs = findSignatures(raw(`${one}\n${two}\n${three}\n`));
+      expect(sigs.map((s) => s.subFilter)).toEqual(['first', '', 'third']);
+    });
+
+    it('ignores a sub-filter in a nested dictionary', () => {
+      const [sig] = findSignatures(pdfWith({ before: '/Prop << /SubFilter /nested >>' }));
+      expect(sig?.subFilter).toBe('');
+    });
+
+    it('is found when the dictionary ends after a long contents string', () => {
+      const gap = `<${'30'.repeat(8000)}>`;
+      const [sig] = findSignatures(pdfWith({ before: '/SubFilter /adbe.pkcs7.detached', gap }));
+      expect(sig?.subFilter).toBe('adbe.pkcs7.detached');
+    });
+  });
+
+  it('numbers signatures in order of appearance', () => {
+    const sigs = findSignatures(raw('<< /ByteRange [0 1 2 3] >> << /ByteRange [0 1 2 3] >>'));
+    expect(sigs.map((s) => s.index)).toEqual([1, 2]);
+  });
+
+  it('does not treat a longer name as /ByteRange', () => {
+    expect(findSignatures(raw('<< /ByteRangeX [0 1 2 3] >>'))).toEqual([]);
+  });
+
+  describe('limits and errors', () => {
+    it('returns [] without /ByteRange', () => {
+      expect(findSignatures(raw('1 0 obj << >> endobj'))).toEqual([]);
+    });
+
+    it('accepts exactly the maximum number of matches and refuses one more', () => {
+      const entry = '<< /ByteRange [0 1 2 3] >>\n';
+      expect(findSignatures(raw(entry.repeat(MAX_SIGNATURES)))).toHaveLength(MAX_SIGNATURES);
+      expect(() => findSignatures(raw(entry.repeat(MAX_SIGNATURES + 1)))).toThrow(
+        expect.objectContaining({ name: 'ToolError', code: 'too-many-signatures', field: 'data' }),
+      );
+    });
+
+    it('requires %PDF- in the first 1,024 bytes', () => {
+      expect(() => findSignatures(bytes('hello'))).toThrow(
+        expect.objectContaining({ code: 'not-a-pdf', field: 'data' }),
+      );
+      const late = bytes(`${' '.repeat(1020)}%PDF-1.7`);
+      expect(() => findSignatures(late)).toThrow(expect.objectContaining({ code: 'not-a-pdf' }));
+      const edge = bytes(`${' '.repeat(1019)}%PDF-1.7`);
+      expect(findSignatures(edge)).toEqual([]);
+    });
+
+    it('refuses a file above the size limit', () => {
+      const big = new Uint8Array(MAX_PDF_BYTES + 1);
+      big.set(bytes('%PDF-1.7'));
+      expect(() => findSignatures(big)).toThrow(expect.objectContaining({ code: 'file-too-large', field: 'data' }));
+      expect(findSignatures(big.subarray(0, MAX_PDF_BYTES))).toEqual([]);
+    });
+  });
+
+  it('never throws anything but the three ToolError codes', () => {
+    const allowed = new Set(['not-a-pdf', 'file-too-large', 'too-many-signatures']);
+    const fragment = fc.oneof(
+      fc.uint8Array({ maxLength: 40 }),
+      fc
+        .array(fc.oneof(fc.nat(), fc.constantFrom('-1', '1.5', 'x', '99999999999999999999')), { maxLength: 6 })
+        .map((xs) => bytes(` /ByteRange [${xs.join(' ')}] `)),
+      fc
+        .constantFrom('<<', '>>', '<', '>', '/SubFilter', '/SubFilter /a#', '(', '/ByteRange', '/ByteRange[')
+        .map(bytes),
+    );
+    fc.assert(
+      fc.property(fc.array(fragment, { maxLength: 30 }), fc.boolean(), (parts, withHeader) => {
+        const body = parts.flatMap((p) => [...p]);
+        const file = new Uint8Array([...(withHeader ? bytes('%PDF-') : []), ...body]);
+        try {
+          for (const s of findSignatures(file)) {
+            if (s.ranges) expect(s.ranges[1][1]).toBeLessThanOrEqual(file.length);
+          }
+        } catch (e) {
+          expect(e).toBeInstanceOf(ToolError);
+          expect(allowed.has((e as ToolError).code)).toBe(true);
+        }
+      }),
+      { numRuns: 300 },
+    );
+  });
+});
