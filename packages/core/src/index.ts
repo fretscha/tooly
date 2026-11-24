@@ -113,3 +113,4 @@ export {
   type SignatureStatus,
 } from './pdfsig/verify.ts';
 export { MAX_CERTIFICATES, MAX_CMS_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './pdfsig/limits.ts';
+export { EXAMPLE_SIGNED_PDF_BASE64 } from './pdfsig/exampleSignedPdf.ts';

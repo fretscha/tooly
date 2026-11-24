@@ -1,8 +1,10 @@
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { decodeBase64 } from '../base64.ts';
 import { seededSource } from '../testSupport.ts';
 import { findSignatures } from './byteRange.ts';
+import { EXAMPLE_SIGNED_PDF_BASE64 } from './exampleSignedPdf.ts';
 import { MAX_CERTIFICATES, MAX_CMS_NODES } from './limits.ts';
 import { buildSignedPdf, replaceContents, type BuildOptions } from './signedPdfBuilder.ts';
 import { checkPdfSignatures, type SignatureRow } from './verify.ts';
@@ -470,6 +472,24 @@ describe('checkPdfSignatures', () => {
   it('reports a PDF without signatures', async () => {
     const report = await checkPdfSignatures(enc.encode('%PDF-1.7\n1 0 obj\n<< >>\nendobj\n%%EOF\n'));
     expect(report).toEqual({ signatureCount: 0, summary: 'no-signatures', signatures: [], certificates: [] });
+  });
+
+  it('verifies the committed example', async () => {
+    const report = await checkPdfSignatures(decodeBase64(EXAMPLE_SIGNED_PDF_BASE64, 'base64'));
+    expect(report.summary).toBe('all-intact');
+    expect(report.signatures[0]).toMatchObject({
+      signer: 'CN=Tooly Test Signer',
+      signingTime: '2026-11-23T10:00:00Z',
+      validAtSigningTime: 'yes',
+      signatureAlgorithm: 'ECDSA P-256',
+      digestAlgorithm: 'SHA-256',
+      coversWholeFile: true,
+      selfSigned: true,
+    });
+    expect(report.certificates[0]).toMatchObject({
+      validFrom: '2026-01-01T00:00:00Z',
+      validTo: '2036-01-01T00:00:00Z',
+    });
   });
 
   it('never depends on the clock', async () => {
