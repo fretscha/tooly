@@ -1,4 +1,4 @@
-import { registry } from '@tooly/tools';
+import { LEGACY_SLUGS, registry } from '@tooly/tools';
 import { expect, test } from '../fixtures.ts';
 import { message, modeTitleKey, toolNameKey } from '../support/messages.ts';
 
@@ -23,6 +23,14 @@ const cases = registry.tools.flatMap((tool) =>
 test.describe('legacy alias URLs', () => {
   test('the registry has aliases to test', () => {
     expect(cases.length).toBeGreaterThan(0);
+  });
+
+  // The loop below is built from the registry, so a legacy slug that lost its alias would silently drop out of it.
+  test('every slug of the legacy list is visited, and none twice', () => {
+    const visited = cases.map(({ alias }) => alias.slug);
+    expect(new Set(visited).size).toBe(visited.length);
+    expect(LEGACY_SLUGS.filter((slug) => !visited.includes(slug))).toEqual([]);
+    expect(visited.filter((slug) => LEGACY_SLUGS.includes(slug))).toHaveLength(LEGACY_SLUGS.length);
   });
 
   for (const { tool, alias, mode } of cases) {
@@ -142,7 +150,26 @@ const GERMAN_ALIASES_2E = TOOLS_2E.flatMap((slug) =>
 // The last old slug, taken over by Milestone 2F.
 const GERMAN_ALIASES_2F = [{ alias: 'pdf-signature-checker', tool: 'pdf-signature', mode: 'check', controls: [] }];
 
+// Every alias of the registry in German, so that no old slug is left to the hand-written lists above; the controls
+// that an alias sets are checked where a list above names them.
+const KNOWN_CONTROLS = new Map(GERMAN_ALIASES.map((entry) => [entry.alias, entry.controls]));
+const GERMAN_ALL = registry.tools.flatMap((tool) =>
+  tool.aliases.map((entry) => ({
+    alias: entry.slug,
+    tool: tool.slug,
+    mode: entry.mode,
+    controls: KNOWN_CONTROLS.get(entry.slug) ?? [],
+  })),
+);
+
 test.describe('German legacy alias URLs', () => {
+  test('every slug of the legacy list is visited in German, and none twice', () => {
+    const visited = GERMAN_ALL.map((entry) => entry.alias);
+    expect(new Set(visited).size).toBe(visited.length);
+    expect(LEGACY_SLUGS.filter((slug) => !visited.includes(slug))).toEqual([]);
+    expect(visited.filter((slug) => LEGACY_SLUGS.includes(slug))).toHaveLength(LEGACY_SLUGS.length);
+  });
+
   test('the Milestone 2C tools bring seventeen old slugs', () => {
     expect(GERMAN_ALIASES_2C).toHaveLength(17);
   });
@@ -200,13 +227,7 @@ test.describe('German legacy alias URLs', () => {
     );
   });
 
-  for (const { alias, tool, mode, controls } of [
-    ...GERMAN_ALIASES,
-    ...GERMAN_ALIASES_2C,
-    ...GERMAN_ALIASES_2D,
-    ...GERMAN_ALIASES_2E,
-    ...GERMAN_ALIASES_2F,
-  ]) {
+  for (const { alias, tool, mode, controls } of GERMAN_ALL) {
     test(`/de/${alias} lands on the German ${tool} page in ${mode} mode`, async ({ page, site, request }) => {
       // Static hosts have unprefixed alias pages only (legacy URLs never had a locale prefix); the server redirects
       // /de/<alias> itself, so the German alias URLs exist on the server hosts only.

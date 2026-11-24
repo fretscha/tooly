@@ -82,7 +82,44 @@ pnpm build
 
 The URLs of the old it-tools slugs that these tools replace (`json-prettify`, `text-diff`, `sql-prettify`, ...) redirect
 to the right tool and mode. No old slug is pending any more (`PENDING_LEGACY_SLUGS` in
-`packages/tools/src/legacySlugs.ts` is empty).
+`packages/tools/src/legacySlugs.ts` is empty). The tables below are complete: each of the 86 old slugs has a row in
+exactly one of them, and a test pins that list to the tools' aliases.
+
+### Old URLs of the data tools
+
+| Old URL                    | Opens                                       |
+| -------------------------- | ------------------------------------------- |
+| `/base64-string-converter` | `/codec`, encode (base64)                   |
+| `/url-encoder`             | `/codec`, encode (url)                      |
+| `/html-entities`           | `/codec`, encode (html-entities)            |
+| `/text-to-binary`          | `/codec`, encode (binary)                   |
+| `/text-to-unicode`         | `/codec`, encode (unicode-escape)           |
+| `/text-to-nato-alphabet`   | `/codec`, encode (nato)                     |
+| `/base64-file-converter`   | `/file-base64`, encode                      |
+| `/text-diff`               | `/diff`, text                               |
+| `/json-diff`               | `/diff`, json                               |
+| `/json-prettify`           | `/format`, convert (json to json)           |
+| `/json-minify`             | `/format`, convert (json to json, indent 0) |
+| `/yaml-prettify`           | `/format`, convert (yaml to yaml)           |
+| `/xml-formatter`           | `/format`, convert (xml to xml)             |
+| `/json-to-yaml-converter`  | `/format`, convert (json to yaml)           |
+| `/yaml-to-json-converter`  | `/format`, convert (yaml to json)           |
+| `/json-to-toml`            | `/format`, convert (json to toml)           |
+| `/toml-to-json`            | `/format`, convert (toml to json)           |
+| `/toml-to-yaml`            | `/format`, convert (toml to yaml)           |
+| `/yaml-to-toml`            | `/format`, convert (yaml to toml)           |
+| `/json-to-csv`             | `/format`, convert (json to csv)            |
+| `/json-to-xml`             | `/format`, convert (json to xml)            |
+| `/xml-to-json`             | `/format`, convert (xml to json)            |
+| `/sql-prettify`            | `/sql-format`, format                       |
+
+### Old URLs of the identifier tools
+
+| Old URL           | Opens                     |
+| ----------------- | ------------------------- |
+| `/uuid-generator` | `/id`, generate (uuid-v4) |
+| `/ulid-generator` | `/id`, generate (ulid)    |
+| `/jwt-parser`     | `/jwt`, decode            |
 
 ### Old URLs of the crypto tools
 
