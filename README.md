@@ -404,8 +404,12 @@ host they report `webcrypto-unavailable`.
   check** whether the signer's certificate is trusted or qualified (no chain is built to a trusted root, no eIDAS
   trusted list is read), whether a certificate was revoked (no CRL or OCSP is fetched; the tool makes no network
   request), timestamp tokens (one is noted, not checked), or which signature a PDF viewer shows (and it reads no
-  `/Reason`, `/Location`, `/Name` or field names). The signing time is the signer's own claim; a certificate's dates are
-  compared with that claim, never with today. Limits (`packages/core/src/pdfsig/limits.ts`): a file of at most
+  `/Reason`, `/Location`, `/Name` or field names). A signature says nothing about bytes added after it; only the signer
+  of the entry that covers the whole file signed the file as it is now. Bytes added after an earlier signature are
+  expected when someone else signed later, and that earlier signer did not sign them. The signing time is the signer's
+  own claim; a certificate's dates are compared with that claim, never with today. An empty signing time is normal for
+  signatures that keep the claimed time outside the signature data (the CMS), for example in the PDF's signature
+  dictionary; the tool then shows none. Limits (`packages/core/src/pdfsig/limits.ts`): a file of at most
   10,485,760 bytes (10 MiB, `file-too-large` above); at most 25 `/ByteRange` entries (`too-many-signatures` above); a
   signature's data at most 262,144 bytes after hex decoding (`unsupported`, detail `contents-too-large`); at most 100
   certificates read per signature (the rest are not listed). The signature data is parsed with at most 5,000 ASN.1 nodes
@@ -424,8 +428,9 @@ host they report `webcrypto-unavailable`.
   2^32 or more; an EC key with explicit curve parameters or a compressed point; and any key WebCrypto refuses. Signatures are found by their `/ByteRange` in the raw bytes, without reading the
   PDF's object tree: one inside a compressed object stream is not seen (a real signature cannot be there), and a
   `/ByteRange` written into a comment or a string is listed as a signature although a PDF viewer would not show it.
-  Bytes appended after a signature can declare ranges that include it, so the same signature can be listed twice; the
-  second entry is never `intact`, and it means the file was changed after that signature. One or two bytes after the
+  The same signature can be listed more than once: bytes appended after it can declare ranges that include it (that
+  entry is not `intact`, and it means the file was changed after that signature), and a file can hold further entries
+  with exactly its ranges (those are `intact` too); compare the ranges and the signer of such entries. One or two bytes after the
   signed range, such as a line break added by a transfer, also give `intact-then-changed`: look at "Bytes added
   afterwards". Files prepared for long-term validation (LTV) often carry supporting data (such as certificate status
   information) added after the last signature (then `intact-then-changed`) or a document timestamp (sub-filter
