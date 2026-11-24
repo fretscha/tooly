@@ -1,10 +1,13 @@
 import { ToolError } from '../errors.ts';
-import { MAX_CMS_BYTES, MAX_GAP_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './limits.ts';
+import { MAX_CMS_BYTES, MAX_DICT_SCAN_BYTES, MAX_GAP_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './limits.ts';
 
 export interface RawSignature {
   /** Order of appearance in the file, from 1. */
   index: number;
-  /** The /SubFilter name without the slash, or '' when none is found in the same dictionary or when `problem` is 'bad-range'. */
+  /**
+   * The /SubFilter name without the slash, or '' when none is found in the same dictionary, when the look-around ran
+   * out of its work budget, or when `problem` is 'bad-range'.
+   */
   subFilter: string;
   /** The two signed ranges as [start, end) pairs, or null when the ranges are unusable. */
   ranges: readonly [readonly [number, number], readonly [number, number]] | null;
@@ -27,7 +30,6 @@ const TOKEN = new TextEncoder().encode('/ByteRange');
 const SUB_FILTER = new TextEncoder().encode('/SubFilter');
 const MAGIC = new TextEncoder().encode('%PDF-');
 const HEADER_WINDOW = 1024;
-const DICT_WINDOW = 4096;
 // The array holds four short numbers; anything that needs more room is not a usable /ByteRange.
 const ARRAY_WINDOW = 256;
 
@@ -102,23 +104,31 @@ function readRanges(file: Uint8Array, from: number): Ranges | null {
   ];
 }
 
-/** Start of the innermost `<<` that encloses `at`, looking back at most DICT_WINDOW bytes; -1 when not found. */
-function dictStart(file: Uint8Array, at: number): number {
+/**
+ * Start of the innermost `<<` that encloses `at`, or -1. Every byte looked at costs one unit of `budget.left`, hex
+ * strings included, so the whole look-around for one match has a hard bound in bytes.
+ */
+function dictStart(file: Uint8Array, at: number, budget: { left: number }): number {
   let depth = 0;
-  let steps = 0;
-  // Jumps over hex strings are cheap in steps but not in bytes, so the distance is capped as well.
-  for (let p = at - 1; p > 0 && steps < DICT_WINDOW && at - p <= DICT_WINDOW + MAX_GAP_BYTES; p--, steps++) {
+  let p = at - 1;
+  while (p > 0) {
+    if (--budget.left < 0) return -1;
     if (file[p] === GT && file[p - 1] === GT) {
       depth++;
-      p--;
+      p -= 2;
     } else if (file[p] === GT) {
-      // The end of a hex string such as /Contents, which is longer than the window: jump over it as one step.
-      const open = file.subarray(Math.max(0, p - MAX_GAP_BYTES), p).lastIndexOf(LT);
-      if (open < 0) return -1;
-      p = Math.max(0, p - MAX_GAP_BYTES) + open;
+      // The end of a hex string such as /Contents, which is far longer than a dictionary's keys: walk back over it.
+      p--;
+      while (p >= 0 && file[p] !== LT) {
+        if (--budget.left < 0) return -1;
+        p--;
+      }
+      p--;
     } else if (file[p] === LT && file[p - 1] === LT) {
       if (depth === 0) return p - 1;
       depth--;
+      p -= 2;
+    } else {
       p--;
     }
   }
@@ -147,18 +157,19 @@ function readName(file: Uint8Array, from: number, end: number): string {
 
 /**
  * The /SubFilter of the dictionary that holds the /ByteRange token at `at`. Only the dictionary's own level counts,
- * so a neighbouring signature or a nested dictionary cannot lend its value. Hex strings are jumped over whole,
- * because /Contents is far longer than the window and may sit between the keys.
+ * so a neighbouring signature or a nested dictionary cannot lend its value. Hex strings are walked over,
+ * because /Contents is far longer than the keys and may sit between them; all of it is paid from one byte budget.
  */
 function readSubFilter(file: Uint8Array, at: number): string {
-  const start = dictStart(file, at);
+  const budget = { left: MAX_DICT_SCAN_BYTES };
+  const start = dictStart(file, at, budget);
   if (start < 0) return '';
-  const reach = 2 * DICT_WINDOW + MAX_GAP_BYTES + TOKEN.length;
   let depth = 0;
   let found = '';
   let seen = false;
   let p = start + 2;
-  while (p < file.length && p - start <= reach) {
+  while (p < file.length) {
+    if (--budget.left < 0) return '';
     const b = file[p] as number;
     if (b === LT && file[p + 1] === LT) {
       depth++;
@@ -168,9 +179,12 @@ function readSubFilter(file: Uint8Array, at: number): string {
       depth--;
       p += 2;
     } else if (b === LT) {
-      const close = file.subarray(p + 1, p + 1 + MAX_GAP_BYTES).indexOf(GT);
-      if (close < 0) return '';
-      p += close + 2;
+      p++;
+      while (p < file.length && file[p] !== GT) {
+        if (--budget.left < 0) return '';
+        p++;
+      }
+      p++;
     } else if (depth === 0 && !seen && b === SLASH && matchesAt(file, p, SUB_FILTER)) {
       const after = file[p + SUB_FILTER.length];
       if (after === undefined || isWhite(after) || isDelimiter(after)) {
@@ -298,7 +312,9 @@ export function findSignatures(file: Uint8Array): RawSignature[] {
       gap = readGap(file, ranges[0][1], ranges[1][0]);
       gaps.set(key, gap);
     }
-    found.push('cms' in gap ? { ...base, cms: gap.cms, problem: '' } : { ...base, cms: null, problem: gap.problem });
+    found.push(
+      'cms' in gap ? { ...base, cms: gap.cms.slice(), problem: '' } : { ...base, cms: null, problem: gap.problem },
+    );
   }
   return found;
 }
