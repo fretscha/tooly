@@ -288,7 +288,7 @@ async function digestRanges(file: Uint8Array, ranges: NonNullable<RawSignature['
   return new Uint8Array(await globalThis.crypto.subtle.digest(hash, data));
 }
 
-async function selfSigned(cert: pkijs.Certificate, engine: pkijs.ICryptoEngine): Promise<boolean> {
+async function selfSigned(cert: pkijs.Certificate, engine: pkijs.CryptoEngine): Promise<boolean> {
   if (!sameBytes(nameBytes(cert.subject), nameBytes(cert.issuer))) return false;
   try {
     return await engine.verifyWithPublicKey(

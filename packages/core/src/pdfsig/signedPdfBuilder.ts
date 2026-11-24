@@ -1,5 +1,7 @@
 // Test support only, never exported from the index: builds small signed PDFs for the tests and the example fixture.
-// It holds a private key in memory for one call; nothing it generates is written anywhere by this module.
+// It holds a private key in memory for one call; nothing it generates is written anywhere by this module. It uses the
+// engine pkijs sets up from globalThis.crypto on import: the engine's declared type differs between the libs of the
+// packages that check this file, so passing one explicitly does not type-check everywhere.
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
 import { findSignatures } from './byteRange.ts';
@@ -33,7 +35,6 @@ const OID_SIGNING_TIME = '1.2.840.113549.1.9.5';
 const OID_TIMESTAMP_TOKEN = '1.2.840.113549.1.9.16.2.14';
 const OID_CN = '2.5.4.3';
 
-const engine = new pkijs.CryptoEngine({ name: 'tooly-test', crypto: globalThis.crypto });
 const enc = new TextEncoder();
 const latin1 = new TextDecoder('latin1');
 
@@ -41,10 +42,16 @@ const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padSt
 const fromHex = (h: string): Uint8Array => Uint8Array.from(h.match(/../g) ?? [], (x) => Number.parseInt(x, 16));
 const pad10 = (n: number): string => String(n).padStart(10, '0');
 
-// RSA key generation takes a noticeable fraction of a second; tests reuse one key per algorithm and digest.
-const keys = new Map<string, Promise<CryptoKeyPair>>();
+// Declared here: the root tsconfig, which checks the fixture script, has no DOM or WebWorker lib.
+interface KeyPair {
+  publicKey: CryptoKey;
+  privateKey: CryptoKey;
+}
 
-function keyPair(algorithm: BuildOptions['algorithm'], digest: string): Promise<CryptoKeyPair> {
+// RSA key generation takes a noticeable fraction of a second; tests reuse one key per algorithm and digest.
+const keys = new Map<string, Promise<KeyPair>>();
+
+function keyPair(algorithm: BuildOptions['algorithm'], digest: string): Promise<KeyPair> {
   const id = `${algorithm}/${digest}`;
   let pair = keys.get(id);
   if (!pair) {
@@ -90,8 +97,8 @@ async function certificate(spec: CertSpec): Promise<pkijs.Certificate> {
   cert.issuer = name(spec.issuer);
   cert.notBefore = time(spec.notBefore);
   cert.notAfter = time(spec.notAfter);
-  await cert.subjectPublicKeyInfo.importKey(spec.publicKey, engine);
-  await cert.sign(spec.signingKey, spec.digest, engine);
+  await cert.subjectPublicKeyInfo.importKey(spec.publicKey);
+  await cert.sign(spec.signingKey, spec.digest);
   return cert;
 }
 
@@ -144,7 +151,7 @@ async function buildCms(options: BuildOptions, signedBytes: Uint8Array<ArrayBuff
     ],
     ...(options.includeCertificate === false ? {} : { certificates }),
   });
-  await signed.sign(keys.privateKey, 0, digest, undefined, engine);
+  await signed.sign(keys.privateKey, 0, digest);
   if (options.timestampAttribute) {
     const token = new asn1js.Sequence({ value: [new asn1js.ObjectIdentifier({ value: OID_SIGNED_DATA })] });
     const info = signed.signerInfos[0] as pkijs.SignerInfo;
