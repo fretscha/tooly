@@ -165,7 +165,7 @@ const WORST_INPUT: Record<string, Row> = {
   // (4 shapes at L, the largest ASCII text at M, Q and H, 7 runs each): 12 to 29 ms warm, 52 ms for the very first call
   // of the process (the 'a' shape, a cold start). The exact text below, scratchpad/2e/measure-qr-mixed.ts: 41 ms first,
   // 20 to 22 ms after. Below the 100 ms limit, so not heavy.
-  // A Wi-Fi payload is under 200 bytes (5 ms).
+  // A Wi-Fi payload is at most a few hundred bytes (341 with the 32-backslash SSID and 63 astral characters; 5 ms).
   'qr/text': accepted({
     text: Array.from({ length: 2_953 }, (_, i) => String.fromCharCode(33 + ((i * i * 7 + i * 13) % 90))).join(''),
     ecc: 'L',
@@ -174,7 +174,7 @@ const WORST_INPUT: Record<string, Row> = {
   }),
   'qr/wifi': accepted({
     ssid: '\\'.repeat(32),
-    password: ';'.repeat(63),
+    password: '😀'.repeat(63),
     encryption: 'WPA',
     hidden: true,
     ecc: 'H',

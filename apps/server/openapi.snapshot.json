@@ -10140,8 +10140,7 @@
                   },
                   "password": {
                     "type": "string",
-                    "maxLength": 126,
-                    "description": "A Wi-Fi password has at most 63 characters.",
+                    "maxLength": 63,
                     "default": ""
                   },
                   "encryption": {

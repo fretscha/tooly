@@ -1,5 +1,6 @@
 import { toJsonSchema } from '@valibot/to-json-schema';
 import type * as v from 'valibot';
+import { codePointBound } from './maxCodePoints.ts';
 
 export type JsonObject = Record<string, unknown>;
 export type SchemaSide = 'input' | 'output';
@@ -33,6 +34,9 @@ export function toolJsonSchema(schema: v.GenericSchema, side: SchemaSide): JsonO
       // the schema and its message becomes the description. Any other unconvertible action still throws.
       overrideAction: ({ valibotAction, jsonSchema }) => {
         if (valibotAction.type !== 'check') return undefined;
+        // The bound itself is the schema, and a reader needs no second sentence for it.
+        const bound = codePointBound(valibotAction);
+        if (bound !== undefined) return { ...jsonSchema, maxLength: bound };
         const { message } = valibotAction as { message?: unknown };
         // Without a message the dropped constraint would leave no trace at all, so that is refused.
         if (typeof message !== 'string') throw new Error('a check without a message cannot be described');

@@ -1,5 +1,6 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
+import { toolJsonSchema } from '../../jsonSchema.ts';
 import { createFixedDeps } from '../../testing.ts';
 import { createRegistry } from '../../registry.ts';
 import { qrTool as tool } from './tool.ts';
@@ -108,6 +109,13 @@ describe('qr wifi', () => {
     expect(v.safeParse(wifi.input, { ...wifiInput, ssid: 'a'.repeat(33) }).success).toBe(false);
     expect(v.safeParse(wifi.input, { ...wifiInput, password: 'a'.repeat(63) }).success).toBe(true);
     expect(v.safeParse(wifi.input, { ...wifiInput, password: 'a'.repeat(64) }).success).toBe(false);
+  });
+
+  it('publishes the password bound as 63 characters, and refuses a huge string with one message', () => {
+    const schema = toolJsonSchema(wifi.input, 'input') as { properties: { password: { maxLength?: number } } };
+    expect(schema.properties.password.maxLength).toBe(63);
+    const huge = v.safeParse(wifi.input, { ...wifiInput, password: 'a'.repeat(1_000_000) });
+    expect(huge.issues?.map((issue) => issue.message)).toEqual(['A Wi-Fi password has at most 63 characters.']);
   });
 
   it('counts the password in code points, as the minimum of 8 does, and says so', () => {
