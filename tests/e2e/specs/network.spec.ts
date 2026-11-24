@@ -96,14 +96,6 @@ test.describe('every Milestone 2E mode is in the network check', () => {
   });
 });
 
-test.describe('the Milestone 2F tool is in the network check', () => {
-  test('pdf-signature runs its one mode in the browser, through the form driver that uploads the example', () => {
-    const tool = registry.getTool('pdf-signature');
-    expect(tool?.modes.map((mode) => [mode.id, mode.runsOn])).toEqual([['check', 'browser']]);
-    expect(driverFor({ slug: 'pdf-signature' })).toBeDefined();
-  });
-});
-
 test.describe('the stopwatch in the network check', () => {
   test('its driver starts the timer: the time it holds is not zero', async ({ page, site }) => {
     const mode = registry.getTool('stopwatch')?.modes[0];

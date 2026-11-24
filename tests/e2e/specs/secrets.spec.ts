@@ -210,6 +210,8 @@ function secretModeTests(cases: SecretCase[]): void {
       await expect
         .poll(async () => (await outputText((output ?? page.locator('body')).first())).trim(), { timeout: 30_000 })
         .not.toBe('');
+      // A shown value missing from the result would make the leak check below pass for the wrong reason.
+      for (const value of shown) await expect((output ?? page.locator('body')).first()).toContainText(value);
 
       await waitForSettingsWrite(page);
       for (const needle of [...needles, ...shown]) expect(page.url()).not.toContain(encodeURIComponent(needle));
@@ -404,8 +406,21 @@ test.describe('milestone 2E web tools keep credentials out of the page state', (
   ]);
 });
 
-// The file is never in the URL or storage, so nothing typed can leak; what the result shows about the signer (the test
-// certificate's name) may be in the result only, and nowhere after a reload.
-test.describe('milestone 2F: the PDF signature checker keeps the signer out of the page state', () => {
-  secretModeTests([{ slug: 'pdf-signature', mode: 'check', fields: {}, needles: [], shown: ['Tooly Test Signer'] }]);
+// What the result shows about the signer (the test certificate's name) may be in the result only, and nowhere after a
+// reload. The file itself must be on no surface: a 60-character slice of its Base64 (aligned to whole bytes, so it is
+// part of the Base64 of the whole file) is looked for everywhere, so storing or linking the file would be caught.
+const PDF_EXAMPLE = (registry.getMode('pdf-signature', 'check')?.mode.example as { data: Uint8Array } | undefined)
+  ?.data;
+const PDF_BASE64_SLICE = Buffer.from(PDF_EXAMPLE ?? new Uint8Array())
+  .toString('base64')
+  .slice(400, 460);
+
+test.describe('milestone 2F: the PDF signature checker keeps the signer and the file out of the page state', () => {
+  test('the needle is a real slice of the example', () => {
+    expect(PDF_BASE64_SLICE).toHaveLength(60);
+  });
+
+  secretModeTests([
+    { slug: 'pdf-signature', mode: 'check', fields: {}, needles: [PDF_BASE64_SLICE], shown: ['Tooly Test Signer'] },
+  ]);
 });
