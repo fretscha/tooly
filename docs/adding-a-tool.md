@@ -309,6 +309,12 @@ Labels come from messages in both catalogues; hyphens in slugs, fields and value
 
 The page build passes exactly these messages to the browser, in the page's locale (`formMessages` in `lib/i18n.ts`).
 
+A table cell shows its raw value (only a top-level string field and a list of strings get `_value_` labels). When a
+result needs explaining, such as what a status means or what the tool does not check, give the tool an optional page
+note, `tool_<slug>_note`, in both catalogues. The page renders it below the tool at build time (`lib/toolNote.ts`), as
+text: paragraphs separated by a blank line, and a block whose lines start with `- ` (after an optional title line) as
+a list. `pdf-signature` uses it for its legend and its list of what is not checked.
+
 **When to write a custom UI** (`--ui custom`): only when the form cannot express the tool. For example an input the
 schema types as an object (a JSON payload edited as text), output that needs more than text and tables (a colour
 swatch, a diff), interaction across modes (the codec's swap button), or a field that depends on another field's value.
