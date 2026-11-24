@@ -1146,8 +1146,8 @@ describe('every string the report writes from the file is bounded (follow-up N-1
 
   it('keeps the result of 25 entries that share such a CMS small', async () => {
     const report = await checkPdfSignatures(await serialAndAlgorithms());
-    // Per entry about 5 kB of signature row and 4 kB of certificate row (JSON doubles every backslash of the \01
-    // escapes); before the bound the serial alone gave 2 × 200 kB per entry, 10 MB in all.
+    // Per entry about 6 kB of signature row and 4 kB of certificate row (JSON doubles every backslash of the \01
+    // escapes), 253 kB in all; before the bound the serial alone gave 2 × 200 kB per entry, 10 MB in all.
     expect(JSON.stringify(report).length).toBeLessThan(300_000);
   });
 });
