@@ -420,7 +420,7 @@ host they report `webcrypto-unavailable`.
   Bytes appended after a signature can declare ranges that include it, so the same signature can be listed twice; the
   second entry is never `intact`, and it means the file was changed after that signature. One or two bytes after the
   signed range, such as a line break added by a transfer, also give `intact-then-changed`: look at "Bytes added
-  afterwards". Files prepared for long-term archiving often carry supporting data (such as certificate status
+  afterwards". Files prepared for long-term validation (LTV) often carry supporting data (such as certificate status
   information) added after the last signature (then `intact-then-changed`) or a document timestamp (sub-filter
   `ETSI.RFC3161`, listed as `unsupported`, so the result is `problems`): neither means that the signatures shown as
   intact were broken. Dates are UTC to the second; a

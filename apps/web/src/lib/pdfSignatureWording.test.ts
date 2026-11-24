@@ -4,10 +4,11 @@ import { LOCALES } from './locale.ts';
 
 // "Intact" means the signed bytes match and the signature matches them under the key that came with it. Words such as
 // "valid", "gültig" or "verified" read as a legal or trust verdict, which the tool does not give. The only phrases kept
-// name a certificate's own validity dates or the API's status code `signature-invalid`, and are listed here.
+// name a certificate's own validity dates, the API's status code `signature-invalid` or the name of the PDF profile for
+// long-term validation (LTV), and are listed here.
 const KEPT: Record<string, string[]> = {
-  en: ['Valid from (UTC)', 'Valid to (UTC)', 'signature-invalid'],
-  de: ['Gültig ab (UTC)', 'Gültig bis (UTC)', 'Gültigkeitszeitraum', 'signature-invalid'],
+  en: ['Valid from (UTC)', 'Valid to (UTC)', 'signature-invalid', 'long-term validation (LTV)'],
+  de: ['Gültig ab (UTC)', 'Gültig bis (UTC)', 'Gültigkeitszeitraum', 'signature-invalid', 'Langzeitvalidierung (LTV)'],
 };
 
 const catalogue = (locale: string): Record<string, string> =>
