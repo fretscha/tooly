@@ -1,5 +1,6 @@
 import { registry } from '@tooly/tools';
 import { describe, expect, it } from 'vitest';
+import { LOCALES } from './locale.ts';
 import { noteBlocks, toolNote } from './toolNote.ts';
 
 describe('noteBlocks', () => {
@@ -33,6 +34,23 @@ describe('toolNote', () => {
     if (!tool) throw new Error('pdf-signature is not registered');
     expect(toolNote(tool, 'en')).toContain('What "intact" means');
     expect(toolNote(tool, 'de')).toContain('Was „intakt“ bedeutet');
+  });
+
+  // A custom UI may own a `tool_<slug>_note` message with inputs of its own (rich-text does); the page note has a key
+  // nothing else uses, so such a message is never rendered without its inputs.
+  const WITH_PAGE_NOTE = ['pdf-signature'];
+  for (const locale of LOCALES) {
+    it(`gives a note only to ${WITH_PAGE_NOTE.join(', ')} in ${locale}, and never one with a missing input`, () => {
+      const noted = registry.tools.filter((tool) => toolNote(tool, locale) !== undefined).map((tool) => tool.slug);
+      expect(noted).toEqual(WITH_PAGE_NOTE);
+      for (const slug of noted) {
+        expect(toolNote({ slug }, locale)).not.toContain('undefined');
+      }
+    });
+  }
+
+  it("does not take the rich-text editor's own note for a page note", () => {
+    expect(toolNote({ slug: 'rich-text' }, 'en')).toBeUndefined();
   });
 
   it('is undefined for a tool without a note', () => {

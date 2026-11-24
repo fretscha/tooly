@@ -40,12 +40,20 @@ test.describe('PDF signature checker', () => {
       await site.gotoTool('pdf-signature', {}, locale === 'de' ? { locale } : {});
       const note = page.locator('[data-tool-note]');
       await expect(note.getByRole('heading', { level: 2 })).toHaveText(message(locale, 'tool_note_heading'));
-      const text = message(locale, 'tool_pdf_signature_note');
+      const text = message(locale, 'tool_pdf_signature_page_note');
       // Each paragraph's first sentence and every list item are on the page as written.
       for (const line of text.split('\n').filter((entry) => entry.trim() !== '')) {
         const shown = line.startsWith('- ') ? line.slice(2) : (line.split(': ')[0] ?? line);
         await expect(note).toContainText(shown);
       }
+    }
+  });
+  // The rich-text editor owns a `tool_rich_text_note` message with inputs; it must not appear as a page note.
+  test('gives the rich-text page no page note', async ({ page, site }) => {
+    for (const locale of ['en', 'de'] as const) {
+      await site.gotoTool('rich-text', {}, locale === 'de' ? { locale } : {});
+      await expect(page.locator('[data-tool-note]')).toHaveCount(0);
+      await expect(page.locator('body')).not.toContainText('undefined');
     }
   });
 });

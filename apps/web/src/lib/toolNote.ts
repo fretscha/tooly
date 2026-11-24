@@ -3,8 +3,10 @@ import { m } from '../paraglide/messages.js';
 import type { Locale } from './locale.ts';
 
 /**
- * The optional note of a tool page (`tool_<slug>_note`): text the generic form cannot show next to a result, such as
- * what a verdict means and what the tool does not check. Read at build time, so the browser loads no catalogue.
+ * The optional note of a tool page (`tool_<slug>_page_note`): text the generic form cannot show next to a result,
+ * such as what a verdict means and what the tool does not check. Read at build time, so the browser loads no
+ * catalogue. The key has its own suffix because a custom UI may own a `tool_<slug>_note` message with inputs
+ * (rich-text does), which would render here without them.
  */
 export type NoteBlock = { kind: 'paragraph'; text: string } | { kind: 'list'; title: string; items: string[] };
 
@@ -36,6 +38,6 @@ export function noteBlocks(text: string): NoteBlock[] {
 type Message = (inputs?: Record<string, never>, options?: { locale?: Locale }) => string;
 
 export function toolNote(tool: Pick<ToolDef, 'slug'>, locale: Locale): string | undefined {
-  const candidate: unknown = (m as Record<string, unknown>)[`tool_${tool.slug.replaceAll('-', '_')}_note`];
+  const candidate: unknown = (m as Record<string, unknown>)[`tool_${tool.slug.replaceAll('-', '_')}_page_note`];
   return typeof candidate === 'function' ? (candidate as Message)({}, { locale }) : undefined;
 }

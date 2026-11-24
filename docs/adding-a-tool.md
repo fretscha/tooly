@@ -311,7 +311,8 @@ The page build passes exactly these messages to the browser, in the page's local
 
 A table cell shows its raw value (only a top-level string field and a list of strings get `_value_` labels). When a
 result needs explaining, such as what a status means or what the tool does not check, give the tool an optional page
-note, `tool_<slug>_note`, in both catalogues. The page renders it below the tool at build time (`lib/toolNote.ts`), as
+note, `tool_<slug>_page_note`, in both catalogues (not `tool_<slug>_note`, which custom UIs use for their own
+messages). The page renders it below the tool at build time (`lib/toolNote.ts`), as
 text: paragraphs separated by a blank line, and a block whose lines start with `- ` (after an optional title line) as
 a list. `pdf-signature` uses it for its legend and its list of what is not checked.
 
