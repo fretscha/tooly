@@ -139,6 +139,18 @@ curl -s -X POST $B/api/v1/file-base64/encode -H "Authorization: Bearer $T" -F da
 
 **JSON with Base64.** In a JSON body, the binary field is a standard Base64 string.
 
+**Body size.** Every request body is at most `MAX_BODY_BYTES` (1,048,576 bytes by default); a larger one gets 413
+`payload-too-large` before the tool runs. Two tools take more than that in the web UI and the CLI. `pdf-signature`
+checks files up to 10 MiB: set `MAX_BODY_BYTES=11534336` (11 MiB) to accept them as a raw or multipart body (a JSON
+body carries the file as Base64, a third larger). `encrypt` decrypts ciphertexts of up to 4,100,000 characters, so the
+ciphertext of an ASCII text over about 786,000 characters needs a raised `MAX_BODY_BYTES` too. The limit applies to
+every route, so raise it only as far as you need. See [configuration.md](configuration.md).
+
+```sh
+curl -s -X POST $B/api/v1/pdf-signature/check -H "Authorization: Bearer $T" \
+  -H 'Content-Type: application/octet-stream' --data-binary @signed.pdf
+```
+
 **Binary results.** A mode that produces a file answers with the bytes, not JSON. The content type comes from the
 result's MIME type when it is well formed (otherwise `application/octet-stream`), and the response is always an
 attachment with a sandboxing policy:

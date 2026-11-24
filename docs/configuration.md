@@ -38,6 +38,13 @@ shown.
 The reference table is checked against `apps/server/src/config.ts` by a test
 (`apps/server/src/test/configDocs.test.ts`), so a variable cannot be added or removed without updating this page.
 
+**`MAX_BODY_BYTES` and large files.** The default of 1 MiB fits every tool's input except two, which take more in the
+web UI and the CLI. `pdf-signature` checks PDFs up to 10 MiB: with `MAX_BODY_BYTES=11534336` (11 MiB) the API takes them
+as a raw or multipart body; a JSON body carries the file as Base64 and needs about a third more. `encrypt` refuses with
+413 the decryption of a ciphertext above about 1 MiB (an ASCII text over about 786,000 characters) unless the limit is
+raised. The limit applies to every API and internal route, so raise it only as far as you need, together with the
+`client_max_body_size` of a reverse proxy in front (see below).
+
 ## Compression and memory
 
 The server compresses static files (text, JavaScript, JSON, SVG, XML above 1 KiB) with brotli or gzip, depending on

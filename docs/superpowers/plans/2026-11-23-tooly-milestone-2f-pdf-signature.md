@@ -19,7 +19,7 @@
 - **Core code is pure:** no DOM, no `Date.now()`, no `new Date()` without an argument, no `Math.random()`. The verdict never depends on today's date: a certificate's validity is compared with the signing time the signature claims, never with now. `globalThis.crypto.subtle` is allowed (as in `key-pair`). The web main thread never imports values from `@tooly/core`.
 - **One answer everywhere.** Browser, API and CLI give the same output for the same file. Dates are written as UTC ISO 8601 (`2026-11-23T10:00:00Z`); names as RFC 4514 strings built by own code from the parsed attributes, never by a locale-dependent API.
 - **The file is hostile.** Every offset and length read from the file is checked against the file length before use. No library exception reaches the caller: everything pkijs, asn1js or WebCrypto throws (including `RangeError` from deep recursion) is caught per signature and becomes that signature's `status`, never a failed run and never a crash. Library error texts are never passed on. Messages never contain file content.
-- **Bounds in input units:** file at most 10,485,760 bytes; at most 50 `/ByteRange` matches (`too-many-signatures` above); one CMS blob at most 262,144 bytes after hex decoding (status `malformed` above); at most 100 certificates read per signature. These constants live in `packages/core/src/pdfsig/limits.ts` and the README quotes them.
+- **Bounds in input units:** file at most 10,485,760 bytes; at most 25 `/ByteRange` matches (`too-many-signatures` above; lowered to 25 in Task 2 on measurement); one CMS blob at most 262,144 bytes after hex decoding (status `malformed` above); at most 100 certificates read per signature. These constants live in `packages/core/src/pdfsig/limits.ts` and the README quotes them.
 - **Errors:** `ToolError` with a stable kebab-case `code` and the field name `data`; never a bare `Error` for something a user can cause. A PDF without signatures is a result (`signatureCount: 0`), not an error.
 - **Privacy:** the file is never in `urlFields` or `persistFields`; nothing about it is stored. The e2e leak check covers it (signer name as the needle).
 - **TDD:** failing test first, watch it fail for the right reason, then implement. Tests build their signed PDFs with the builder of Task 2; no test asserts wall-clock time except where a step says so, and then with a bound at least ten times the measured value.
@@ -66,7 +66,7 @@ Inputs the spec implies that are most likely to bite. Each has a test in the tas
 ```ts
 // limits.ts
 export const MAX_PDF_BYTES = 10_485_760;
-export const MAX_SIGNATURES = 50;
+export const MAX_SIGNATURES = 25; // (lowered to 25 in Task 2 on measurement)
 export const MAX_CMS_BYTES = 262_144;
 export const MAX_CERTIFICATES = 100;
 

@@ -527,6 +527,51 @@ to closures, never with `eval` or `new Function` (the built chunk contains neith
   expression is one of four codes with a fixed message. An error in the evaluator's own code is not disguised as
   one: it is thrown as an internal error, which the server logs without the input.
 
+## PDF signature checker: a hostile file
+
+The `pdf-signature` tool reads a file the user did not write and may have been sent by an attacker, in the page's Web
+Worker, in the server's worker pool (the `check` mode is `heavy`) and in the CLI. Everything in it is treated as
+hostile input: every offset and length it declares, the signature data and the certificates inside it. The tool never
+builds the PDF's object tree, follows no cross-reference table and decompresses nothing.
+
+- **The reader** (`packages/core/src/pdfsig/byteRange.ts`) makes one forward pass over the raw bytes for the token
+  `/ByteRange`; it converts no part of the file to a string and runs no regular expression over it. Every byte it
+  reads goes through one reader that counts it, and the look-around for the dictionary's `/SubFilter` has a fixed
+  allowance per match (`MAX_DICT_SCAN_BYTES`), so no layout of brackets and hex strings can make the scan cost more
+  than that per match. The four numbers of a range are read digit by digit, so no number above 2^53 - 1 is formed,
+  and each is checked against the file length before any byte is read through it; ranges that start anywhere but 0,
+  overlap, are out of order, end past the file, or do not contain their own `/ByteRange` token are `bad-range` and
+  are not read. The signature data is taken only from the gap between the two ranges, which must hold exactly one hex
+  string; its size is checked before anything is allocated (`contents-too-large` above 262,144 bytes after decoding).
+  A gap that overlaps an earlier one without being identical to it is refused unread (`bad-contents`), so the gaps
+  that are decoded are disjoint and cost at most the file length together. The file is at most 10,485,760 bytes and
+  holds at most 25 `/ByteRange` entries (`file-too-large`, `too-many-signatures`): these three are the only errors of
+  a run; everything else is a result.
+- **The parse of the signature data** is bounded by asn1js's own parser, counted in the units it reads: at most 5,000
+  nodes and 100 levels of nesting per blob (`MAX_CMS_NODES`, `MAX_CMS_DEPTH` in `packages/core/src/pdfsig/limits.ts`).
+  The size of the blob is not used as an estimate of its cost. pkijs is handed the SignedData without its certificate
+  and revocation-list sets, and the code never reads the pkijs getters that would parse parts again
+  (`Extension.parsedValue`, `PublicKeyInfo.parsedKey`); the only further parses (a subject key identifier, an ECDSA
+  signature value) allow one and three nodes. At most 100 certificates are read per signature. Times are read from
+  their own bytes (only the UTC forms with seconds and `Z`), so the answer does not depend on the machine's time zone,
+  and the verdict never depends on the current date. pkijs is never given a way to fetch anything: no OCSP, no CRL,
+  no AIA, and the tool makes no network request on any surface.
+- **Library exceptions are contained per signature.** Whatever asn1js, pkijs or WebCrypto throws while one signature
+  is checked (a `RangeError` from deep recursion included) ends that signature only, as `malformed` with detail
+  `bad-cms`; the next signature is still checked, the run does not fail and the worker does not crash. A library's
+  error text is never passed on, and the tool's own messages never contain file content.
+- **Measured worst cases** at the limits, in Node on the development machine with the worker pool's 256 MB heap
+  limit, for a 10 MiB file with 25 entries: an intact signature with 100 certificates and 4,650 nodes took 1.0 to 1.1
+  seconds and 24 MB; a hostile file that makes the signer search compute many subject key identifiers 0.8 seconds; an
+  ECDSA-heavy file with 150 filler certificates 0.9 seconds and 38 MB. All are well inside the 5 second limit of the
+  browser worker and of `CALL_TIMEOUT_MS`. A browser's own figures can differ.
+- **Privacy.** The file is in neither `urlFields` nor `persistFields`, so the web UI never writes it, or anything read
+  from it, to the page URL or to browser storage. An e2e test (`tests/e2e/specs/secrets.spec.ts`) checks the signer's
+  name of the example: allowed inside the result element, nowhere else, and nowhere after a reload.
+- **What the result does not mean.** "Intact" says the covered bytes and the signature match the certificate that came
+  with the signature; it is not a trust decision (no chain to a trusted root, no eIDAS trusted list, no revocation
+  check, no timestamp verification). The page, the README and this document say so.
+
 ## Supply chain
 
 - **Release-age gate.** The repository uses pnpm 11, whose default `minimumReleaseAge` of one day refuses package
