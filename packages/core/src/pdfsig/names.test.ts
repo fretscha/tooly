@@ -62,4 +62,40 @@ describe('distinguishedName', () => {
   it('gives an empty string for an empty name', () => {
     expect(distinguishedName([])).toBe('');
   });
+
+  describe('characters that would change what a reader sees (fix round 1)', () => {
+    it.each([
+      ['C1 control U+009B (8-bit CSI)', 'a\u009bb', 'a\\c2\\9bb'],
+      ['C1 control U+0080', '\u0080x', '\\c2\\80x'],
+      ['right-to-left override U+202E', 'evil‮txt.exe', 'evil\\e2\\80\\aetxt.exe'],
+      ['Arabic letter mark U+061C', 'a؜b', 'a\\d8\\9cb'],
+      ['left-to-right mark U+200E', 'a‎b', 'a\\e2\\80\\8eb'],
+      ['right-to-left mark U+200F', 'a‏b', 'a\\e2\\80\\8fb'],
+      ['isolate U+2066', 'a⁦b', 'a\\e2\\81\\a6b'],
+      ['pop isolate U+2069', 'a⁩b', 'a\\e2\\81\\a9b'],
+      ['line separator U+2028', 'a b', 'a\\e2\\80\\a8b'],
+      ['paragraph separator U+2029', 'a b', 'a\\e2\\80\\a9b'],
+      ['zero-width space U+200B', 'a​b', 'a\\e2\\80\\8bb'],
+      ['zero-width joiner U+200D (format)', 'a‍b', 'a\\e2\\80\\8db'],
+      ['soft hyphen U+00AD (format)', 'a­b', 'a\\c2\\adb'],
+      ['byte order mark U+FEFF (format)', '﻿a', '\\ef\\bb\\bfa'],
+      ['an unpaired surrogate', 'a\uD800b', 'a\\ef\\bf\\bdb'],
+      ['the replacement character of invalid input', 'a�b', 'a\\ef\\bf\\bdb'],
+    ])('escapes %s as its UTF-8 bytes', (_name, value, expected) => {
+      expect(distinguishedName([[{ type: CN, value }]])).toBe(`CN=${expected}`);
+    });
+
+    it('keeps a surrogate pair, letters with marks and other scripts', () => {
+      expect(distinguishedName([[{ type: CN, value: 'é 😀 Ελλάδα' }]])).toBe('CN=é 😀 Ελλάδα');
+    });
+  });
+
+  describe('values that are not strings (fix round 1)', () => {
+    it('writes an encoded value as #hex without escaping the #', () => {
+      expect(distinguishedName([[{ type: '2.5.4.99', value: '#0403616263', encoded: true }]])).toBe(
+        '2.5.4.99=#0403616263',
+      );
+      expect(distinguishedName([[{ type: CN, value: '#0403' }]])).toBe('CN=\\#0403');
+    });
+  });
 });

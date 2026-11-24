@@ -19,15 +19,30 @@ const SHORT_NAMES: ReadonlyMap<string, string> = new Map([
 ]);
 
 const SPECIAL = new Set([',', '+', '"', '\\', '<', '>', ';']);
+const utf8 = new TextEncoder();
+
+// Characters that change what a reader sees without being seen: C0 and C1 controls, DEL, line and paragraph
+// separators, format characters (bidi controls such as U+202E, zero-width characters, the byte order mark), lone
+// surrogates, and U+FFFD, which stands for input that did not decode.
+const FORMAT_OR_SURROGATE = /[\p{Cf}\p{Cs}]/u;
+
+function invisible(ch: string): boolean {
+  const code = ch.codePointAt(0) ?? 0;
+  if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) return true;
+  if (code === 0x2028 || code === 0x2029 || code === 0xfffd) return true;
+  return FORMAT_OR_SURROGATE.test(ch);
+}
+
+/** RFC 4514 allows any character as \XX pairs of its UTF-8 bytes; a lone surrogate encodes as U+FFFD's bytes. */
+const hexPairs = (ch: string): string =>
+  Array.from(utf8.encode(ch), (b) => `\\${b.toString(16).padStart(2, '0')}`).join('');
 
 function escapeValue(value: string): string {
-  // Code points, not grapheme clusters: only ASCII characters are ever escaped, so splitting a cluster cannot matter.
+  // Code points, not grapheme clusters: only single code points are ever escaped, so splitting a cluster cannot matter.
   const chars = Array.from(value);
   return chars
     .map((ch, i) => {
-      const code = ch.codePointAt(0) ?? 0;
-      // Control characters would let a name rewrite what the reader sees; RFC 4514 allows any character as \XX.
-      if (code < 0x20 || code === 0x7f) return `\\${code.toString(16).padStart(2, '0')}`;
+      if (invisible(ch)) return hexPairs(ch);
       if (SPECIAL.has(ch)) return `\\${ch}`;
       if (i === 0 && (ch === '#' || ch === ' ')) return `\\${ch}`;
       if (i === chars.length - 1 && ch === ' ') return `\\${ch}`;
@@ -38,11 +53,16 @@ function escapeValue(value: string): string {
 
 /**
  * RFC 4514 string of a parsed name: most specific RDN first, values escaped, unknown types as dotted OIDs. `rdns` is
- * in encoded order (most general first), as a certificate stores it.
+ * in encoded order (most general first), as a certificate stores it. A value marked `encoded` is a value that is not a
+ * string, already written as `#` and the hex of its BER (RFC 4514 2.4), and is written unescaped.
  */
-export function distinguishedName(rdns: readonly { type: string; value: string }[][]): string {
+export function distinguishedName(rdns: readonly { type: string; value: string; encoded?: boolean }[][]): string {
   return rdns
     .toReversed()
-    .map((rdn) => rdn.map(({ type, value }) => `${SHORT_NAMES.get(type) ?? type}=${escapeValue(value)}`).join('+'))
+    .map((rdn) =>
+      rdn
+        .map(({ type, value, encoded }) => `${SHORT_NAMES.get(type) ?? type}=${encoded ? value : escapeValue(value)}`)
+        .join('+'),
+    )
     .join(',');
 }
