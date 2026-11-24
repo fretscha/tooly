@@ -75,6 +75,23 @@ describe('pdf-signature manifest', () => {
     expect(report.signatures[0]).toMatchObject({ status: 'intact', coversWholeFile: false });
   });
 
+  it('says not-all-checked when an entry after an intact signature is one the tool does not check', async () => {
+    // A document timestamp appended with its own /ByteRange: listed as unsupported, never as a problem.
+    const pad = (n: number): string => String(n).padStart(10, '0');
+    const head = (b: number, c: number, d: number): string =>
+      `\n<< /Type /Sig /SubFilter /ETSI.RFC3161 /ByteRange [0 ${pad(b)} ${pad(c)} ${pad(d)}] /Contents `;
+    const gap = '<3003020105>';
+    const tail = ' >>\n';
+    const b = example.length + head(0, 0, 0).length;
+    const text = head(b, b + gap.length, tail.length) + gap + tail;
+    const report = await check(new Uint8Array([...example, ...new TextEncoder().encode(text)]));
+    expect(report.signatures.map((s) => [s.status, s.detail])).toEqual([
+      ['intact', ''],
+      ['unsupported', 'sub-filter'],
+    ]);
+    expect(report.summary).toBe('not-all-checked');
+  });
+
   it('does not offer eidas as a keyword: the tool checks nothing eIDAS-specific', () => {
     expect(tool.keywords).not.toContain('eidas');
   });

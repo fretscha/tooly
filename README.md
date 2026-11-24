@@ -397,18 +397,20 @@ host they report `webcrypto-unavailable`.
   with `invalid-phone`. A `phone-context` starting with `+` is read only when no default country is given.
 - **PDF signature checker:** says for each signature whether the bytes it covers are unchanged and whether the signature
   over them matches under the key of the certificate that came with it, and shows who signed. The headline is
-  `all-intact` only when every signature is intact and one of them covers the whole file; when every signature is
-  intact but bytes follow the last one, it is `intact-then-changed` (those bytes are signed by nobody). **It does not
+  `problems` when an entry failed its check (`digest-mismatch`, `signature-invalid`, `no-signer-certificate`,
+  `malformed`); otherwise `not-all-checked` when an entry could not be checked (`unsupported`: the tool then cannot say
+  whether the file is unchanged); otherwise `all-intact` when one of the signatures covers the whole file, and
+  `intact-then-changed` when bytes follow the last one (those bytes are signed by nobody). **It does not
   check** whether the signer's certificate is trusted or qualified (no chain is built to a trusted root, no eIDAS
   trusted list is read), whether a certificate was revoked (no CRL or OCSP is fetched; the tool makes no network
   request), timestamp tokens (one is noted, not checked), or which signature a PDF viewer shows (and it reads no
   `/Reason`, `/Location`, `/Name` or field names). The signing time is the signer's own claim; a certificate's dates are
   compared with that claim, never with today. Limits (`packages/core/src/pdfsig/limits.ts`): a file of at most
   10,485,760 bytes (10 MiB, `file-too-large` above); at most 25 `/ByteRange` entries (`too-many-signatures` above); a
-  signature's data at most 262,144 bytes after hex decoding (`malformed`, detail `contents-too-large`); at most 100
+  signature's data at most 262,144 bytes after hex decoding (`unsupported`, detail `contents-too-large`); at most 100
   certificates read per signature (the rest are not listed). The signature data is parsed with at most 5,000 ASN.1 nodes
   and 100 levels of nesting; a real signature above that (one that embeds large revocation lists) is reported
-  `malformed`, detail `bad-cms`. Checked formats (`/SubFilter`): `adbe.pkcs7.detached` and `ETSI.CAdES.detached`; any
+  `unsupported`, detail `too-complex`: a limit of the tool, not a fault of the file. Checked formats (`/SubFilter`): `adbe.pkcs7.detached` and `ETSI.CAdES.detached`; any
   other (`adbe.pkcs7.sha1`, `adbe.x509.rsa_sha1`, `ETSI.RFC3161` document timestamps) is listed as `unsupported`. A
   sub-filter the reader cannot read (a name with a byte outside `!` to `~` after `#xx` escapes are decoded, or one it
   cannot reach within its allowance) is shown empty, and the signature data is still checked as a detached signature;
@@ -427,7 +429,7 @@ host they report `webcrypto-unavailable`.
   signed range, such as a line break added by a transfer, also give `intact-then-changed`: look at "Bytes added
   afterwards". Files prepared for long-term validation (LTV) often carry supporting data (such as certificate status
   information) added after the last signature (then `intact-then-changed`) or a document timestamp (sub-filter
-  `ETSI.RFC3161`, listed as `unsupported`, so the result is `problems`): neither means that the signatures shown as
+  `ETSI.RFC3161`, listed as `unsupported`, so the result is `not-all-checked`): neither means that the signatures shown as
   intact were broken. Dates are UTC to the second; a
   signing time that is not a plain UTC time ending in `Z` is reported as absent. Names are RFC 4514 strings in which
   invisible, bidirectional and control characters are written as `\XX` UTF-8 byte pairs; a name longer than 1,024

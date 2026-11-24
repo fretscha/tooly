@@ -44,6 +44,26 @@ test.describe('PDF signature checker', () => {
     await expect(result.getByRole('cell', { name: 'intact', exact: true })).toBeVisible();
   });
 
+  test('says not every entry could be checked when an unsupported entry follows an intact one', async ({
+    page,
+    site,
+  }) => {
+    await site.gotoTool('pdf-signature');
+    // A document timestamp appended with its own /ByteRange: listed as unsupported, never as a problem.
+    const pad = (n: number): string => String(n).padStart(10, '0');
+    const head = (b: number, c: number, d: number): string =>
+      `\n<< /Type /Sig /SubFilter /ETSI.RFC3161 /ByteRange [0 ${pad(b)} ${pad(c)} ${pad(d)}] /Contents `;
+    const gap = '<3003020105>';
+    const tail = ' >>\n';
+    const b = example.length + head(0, 0, 0).length;
+    const text = head(b, b + gap.length, tail.length) + gap + tail;
+    const result = await check(page, new Uint8Array([...example, ...new TextEncoder().encode(text)]));
+    await expect(result).toContainText(message('en', 'tool_pdf_signature_value_summary_not_all_checked'));
+    await expect(result).not.toContainText(message('en', 'tool_pdf_signature_value_summary_problems'));
+    await expect(result.getByRole('cell', { name: 'intact', exact: true })).toBeVisible();
+    await expect(result.getByRole('cell', { name: 'unsupported', exact: true })).toBeVisible();
+  });
+
   test('shows the note on what intact means and what is not checked, in English and German', async ({ page, site }) => {
     for (const locale of ['en', 'de'] as const) {
       await site.gotoTool('pdf-signature', {}, locale === 'de' ? { locale } : {});

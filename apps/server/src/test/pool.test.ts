@@ -575,14 +575,15 @@ describe('pdf signature on the real registry', () => {
     });
   }, 30_000);
 
-  it('answers a CMS of 10,000 nested constructed headers with malformed, and the thread serves the next call', async () => {
+  // Deeper than the parser's limit: not checked (too-complex), and the worker survives.
+  it('answers a CMS of 10,000 nested constructed headers with too-complex, and the thread serves the next call', async () => {
     const post = octets(buildApp(real, {}, realRegistry).request);
     const nested = await post(pdfWithContents('3080'.repeat(10_000)));
     expect(nested.status).toBe(200);
     expect(await nested.json()).toMatchObject({
       signatureCount: 1,
-      summary: 'problems',
-      signatures: [{ status: 'malformed', detail: 'bad-cms' }],
+      summary: 'not-all-checked',
+      signatures: [{ status: 'unsupported', detail: 'too-complex' }],
     });
     const next = await post(example);
     expect(next.status).toBe(200);

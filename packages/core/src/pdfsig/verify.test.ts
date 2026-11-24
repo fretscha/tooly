@@ -206,14 +206,16 @@ describe('checkPdfSignatures', () => {
     });
   });
 
-  it('gives bad-cms for a CMS above the parser node limit', async () => {
+  it('gives unsupported, too-complex for a CMS above the parser node limit', async () => {
     const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 300_000 });
     const many = edit(file, (signed) => {
       const cert = signed.certificates?.[0] as pkijs.Certificate;
       // Each copy of the builder's certificate is more than 25 nodes.
       signed.certificates = Array.from({ length: Math.ceil(MAX_CMS_NODES / 25) }, () => cert);
     });
-    expect(await firstRow(many)).toMatchObject({ status: 'malformed', detail: 'bad-cms' });
+    const report = await checkPdfSignatures(many);
+    expect(report.signatures[0]).toMatchObject({ status: 'unsupported', detail: 'too-complex', signer: '' });
+    expect(report.summary).toBe('not-all-checked');
   });
 
   describe('changed files', () => {
@@ -438,9 +440,11 @@ describe('checkPdfSignatures', () => {
       expect(await firstRow(literal)).toMatchObject({ status: 'malformed', detail: 'bad-contents' });
     });
 
-    it('passes contents-too-large on as the detail', async () => {
+    it('gives unsupported, contents-too-large for signature data above the size limit', async () => {
       const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 600_000 });
-      expect(await firstRow(file)).toMatchObject({ status: 'malformed', detail: 'contents-too-large' });
+      const report = await checkPdfSignatures(file);
+      expect(report.signatures[0]).toMatchObject({ status: 'unsupported', detail: 'contents-too-large' });
+      expect(report.summary).toBe('not-all-checked');
     });
 
     const nested = (header: number[], count: number): Uint8Array =>
@@ -469,9 +473,6 @@ describe('checkPdfSignatures', () => {
           new Uint8Array([0x30, 0x0d, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x07, 0x01, 0xa0, 0x00]),
         'bad-cms',
       ],
-      ['10,000 nested 30 80 headers', () => nested([0x30, 0x80], 10_000), 'bad-cms', ' '],
-      ['10,000 nested 30 80 headers ended by zeros', () => nested([0x30, 0x80], 10_000), 'bad-cms'],
-      ['2,000 nested constructed OCTET STRINGs', () => nested([0x24, 0x80], 2_000), 'bad-cms'],
       ['2,000 nested primitive OCTET STRINGs', () => definiteOctets(2_000), 'bad-cms'],
       [
         'an inner length of 84 7f ff ff ff',
@@ -521,6 +522,22 @@ describe('checkPdfSignatures', () => {
       expect(report.signatures[0]).toMatchObject({ status: 'malformed', detail, signer: '' });
       expect(report.signatures[1]).toMatchObject({ status: 'intact', signer: 'CN=Two' });
       expect(report.summary).toBe('problems');
+    });
+
+    it.each<[string, () => Uint8Array, ('0' | ' ')?]>([
+      ['10,000 nested 30 80 headers', () => nested([0x30, 0x80], 10_000), ' '],
+      ['10,000 nested 30 80 headers ended by zeros', () => nested([0x30, 0x80], 10_000)],
+      ['2,000 nested constructed OCTET STRINGs', () => nested([0x24, 0x80], 2_000)],
+    ])('%s is deeper than the parser allows: unsupported, too-complex', async (_name, blob, pad = '0') => {
+      const first = await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 50_000, subject: 'One' });
+      const both = await buildSignedPdf(
+        { algorithm: 'ECDSA-P256', subject: 'Two' },
+        replaceContents(first, 1, blob(), pad),
+      );
+      const report = await checkPdfSignatures(both);
+      expect(report.signatures[0]).toMatchObject({ status: 'unsupported', detail: 'too-complex', signer: '' });
+      expect(report.signatures[1]).toMatchObject({ status: 'intact', signer: 'CN=Two' });
+      expect(report.summary).toBe('not-all-checked');
     });
 
     it('the reader errors still throw', async () => {
@@ -1003,6 +1020,45 @@ describe('keys the tool cannot check (final fix M-3)', () => {
       }),
     );
     expect(row).toMatchObject({ status: 'signature-invalid', detail: '' });
+  });
+});
+
+describe('summary (final fix I-3)', () => {
+  const intact = (subject: string, base?: Uint8Array): Promise<Uint8Array> =>
+    buildSignedPdf({ algorithm: 'ECDSA-P256', subject }, base);
+  // A document timestamp: listed, not checked.
+  const timestamp = (base: Uint8Array): Promise<Uint8Array> =>
+    buildSignedPdf({ algorithm: 'ECDSA-P256', subject: 'TSA', subFilter: 'ETSI.RFC3161' }, base);
+
+  it('is not-all-checked for an intact signature followed by a document timestamp', async () => {
+    const report = await checkPdfSignatures(await timestamp(await intact('Signer')));
+    expect(report.signatures.map((s) => [s.status, s.detail])).toEqual([
+      ['intact', ''],
+      ['unsupported', 'sub-filter'],
+    ]);
+    expect(report.summary).toBe('not-all-checked');
+  });
+
+  it('is not-all-checked when no entry could be checked', async () => {
+    const report = await checkPdfSignatures(await buildSignedPdf({ algorithm: 'ECDSA-P256', subFilter: 'x.y' }));
+    expect(report.summary).toBe('not-all-checked');
+  });
+
+  it('is problems when an entry failed, whatever else could not be checked', async () => {
+    const both = await timestamp(await intact('Signer'));
+    const report = await checkPdfSignatures(flip(both, 20));
+    expect(report.signatures.map((s) => s.status)).toEqual(['digest-mismatch', 'unsupported']);
+    expect(report.summary).toBe('problems');
+  });
+
+  it.each([
+    ['digest-mismatch', (f: Uint8Array) => flip(f, 20)],
+    ['malformed', (f: Uint8Array) => replaceContents(f, 1, new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x05]))],
+  ])('is problems for %s next to an unsupported entry', async (status, spoil) => {
+    const one = spoil(await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 8192 }));
+    const report = await checkPdfSignatures(await timestamp(one));
+    expect(report.signatures[0]?.status).toBe(status);
+    expect(report.summary).toBe('problems');
   });
 });
 

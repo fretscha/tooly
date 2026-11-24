@@ -9516,6 +9516,7 @@
                         "no-signatures",
                         "all-intact",
                         "intact-then-changed",
+                        "not-all-checked",
                         "problems"
                       ],
                       "type": "string"

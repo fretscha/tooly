@@ -47,7 +47,7 @@ const certificateRow = v.object({
 // Core's PdfSignatureReport; tool.test.ts checks that the two types are equal.
 const report = v.object({
   signatureCount: v.number(),
-  summary: v.picklist(['no-signatures', 'all-intact', 'intact-then-changed', 'problems']),
+  summary: v.picklist(['no-signatures', 'all-intact', 'intact-then-changed', 'not-all-checked', 'problems']),
   signatures: v.array(signatureRow),
   certificates: v.array(certificateRow),
 });

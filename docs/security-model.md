@@ -542,13 +542,16 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
   and each is checked against the file length before any byte is read through it; ranges that start anywhere but 0,
   overlap, are out of order, end past the file, or do not contain their own `/ByteRange` token are `bad-range` and
   are not read. The signature data is taken only from the gap between the two ranges, which must hold exactly one hex
-  string; its size is checked before anything is allocated (`contents-too-large` above 262,144 bytes after decoding).
+  string; its size is checked before anything is allocated (`unsupported` with detail `contents-too-large` above
+  262,144 bytes after decoding).
   A gap that overlaps an earlier one without being identical to it is refused unread (`bad-contents`), so the gaps
   that are decoded are disjoint and cost at most the file length together. The file is at most 10,485,760 bytes and
   holds at most 25 `/ByteRange` entries (`file-too-large`, `too-many-signatures`): these three are the only errors of
   a run; everything else is a result.
 - **The parse of the signature data** is bounded by asn1js's own parser, counted in the units it reads: at most 5,000
   nodes and 100 levels of nesting per blob (`MAX_CMS_NODES`, `MAX_CMS_DEPTH` in `packages/core/src/pdfsig/limits.ts`).
+  A blob that reaches either limit is `unsupported` with detail `too-complex` (asn1js reports its limits by their own
+  error texts, which the code compares and the tests reach), so a large but ordinary signature is not called broken.
   The size of the blob is not used as an estimate of its cost. pkijs is handed the SignedData without its certificate
   and revocation-list sets, and the code never reads the pkijs getters that would parse parts again
   (`Extension.parsedValue`, `PublicKeyInfo.parsedKey`); the only further parses (a subject key identifier, an ECDSA
@@ -572,8 +575,9 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
   under the key of the certificate that came with it; it is not a trust decision (no chain to a trusted root, no eIDAS
   trusted list, no revocation check, no timestamp check). The headline `all-intact` also needs one of the signatures to
   cover the whole file; when every signature is intact but bytes follow the last one, the headline is
-  `intact-then-changed`, so a file extended after signing is never summarised as all intact. The page, the README and
-  this document say so.
+  `intact-then-changed`, so a file extended after signing is never summarised as all intact. An entry the tool does
+  not check (`unsupported`) gives `not-all-checked` unless another entry failed (`problems`): the tool does not call
+  such a file unchanged. The page, the README and this document say so.
 
 ## Supply chain
 

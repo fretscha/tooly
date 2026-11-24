@@ -11,13 +11,16 @@ export type SignatureStatus =
   | 'digest-mismatch' // the signed bytes were changed
   | 'signature-invalid' // digest matches but the signature does not verify
   | 'no-signer-certificate' // the CMS names a signer whose certificate is not in it
-  | 'unsupported' // sub-filter or algorithm the tool does not verify
+  | 'unsupported' // not checked: a sub-filter, algorithm or key the tool does not check, or data beyond its limits
   | 'malformed'; // ranges, contents or CMS unusable
 
 export interface SignatureRow {
   index: number;
   status: SignatureStatus;
-  /** '' or one of: bad-range, bad-contents, contents-too-large, bad-cms, sub-filter, digest-algorithm, signature-algorithm, signer-count */
+  /**
+   * '' or one of: bad-range, bad-contents, bad-cms, signer-count (malformed); contents-too-large, too-complex,
+   * sub-filter, digest-algorithm, signature-algorithm (unsupported)
+   */
   detail: string;
   subFilter: string;
   coversWholeFile: boolean;
@@ -61,10 +64,12 @@ export interface CertificateRow {
 export interface PdfSignatureReport {
   signatureCount: number;
   /**
-   * all-intact: every entry is intact and one of them covers the whole file. intact-then-changed: every entry is
-   * intact, but none covers the whole file, so bytes after the last signature are signed by nobody.
+   * In this order: no-signatures without entries; problems when an entry failed its check (digest-mismatch,
+   * signature-invalid, no-signer-certificate, malformed); not-all-checked when none failed but one is unsupported;
+   * all-intact when every entry is intact and one of them covers the whole file; intact-then-changed when every entry
+   * is intact but none covers the whole file, so bytes after the last signature are signed by nobody.
    */
-  summary: 'no-signatures' | 'all-intact' | 'intact-then-changed' | 'problems';
+  summary: 'no-signatures' | 'all-intact' | 'intact-then-changed' | 'not-all-checked' | 'problems';
   signatures: SignatureRow[];
   certificates: CertificateRow[];
 }
@@ -109,6 +114,13 @@ const CURVES: ReadonlyMap<string, string> = new Map([
 
 /** Thrown inside this module only; the per-signature catch turns it, like anything else thrown, into bad-cms. */
 class BadCms extends Error {}
+
+/** The CMS has more nodes or deeper nesting than the parser's limits allow: not checked, rather than malformed. */
+class TooComplex extends Error {}
+
+// How asn1js reports that a parse reached its own limits (asn1js 4.1.0, pinned; it exports no code for them).
+// verify.test.ts reaches both limits, so a changed text shows up there as bad-cms instead of too-complex.
+const PARSER_LIMITS = new Set(['Maximum ASN.1 node count exceeded', 'Maximum ASN.1 nesting depth exceeded']);
 
 /** Ends the checks of one signature with a status; carries no input. */
 class Verdict {
@@ -550,7 +562,7 @@ async function digestRanges(file: Uint8Array, ranges: NonNullable<RawSignature['
  */
 function parseSignedData(cms: Uint8Array): { signed: pkijs.SignedData; schema: asn1js.Sequence } {
   const parsed = asn1js.fromBER(cms, { maxDepth: MAX_CMS_DEPTH, maxNodes: MAX_CMS_NODES, parseEmbedded: false });
-  if (parsed.offset === -1) throw new BadCms();
+  if (parsed.offset === -1) throw PARSER_LIMITS.has(parsed.result.error) ? new TooComplex() : new BadCms();
   // An indefinite-length blob reaches us with the gap's zero padding still behind it; anything else is not padding.
   for (let i = parsed.offset; i < cms.length; i++) if (cms[i] !== 0) throw new BadCms();
   const info = new pkijs.ContentInfo({ schema: parsed.result });
@@ -691,8 +703,8 @@ async function checkBytes(
   }
 }
 
-/** Analyses of the distinct gaps of one call, keyed by the gap; null when the CMS was unusable. */
-type Analyses = Map<string, Analysis | null>;
+/** Analyses of the distinct gaps of one call, keyed by the gap; the detail when the CMS could not be read. */
+type Analyses = Map<string, Analysis | 'bad-cms' | 'too-complex'>;
 
 async function checkOne(
   file: Uint8Array,
@@ -700,6 +712,9 @@ async function checkOne(
   analyses: Analyses,
 ): Promise<{ row: SignatureRow; certs: CertificateRow[] }> {
   const row = blankRow(raw);
+  // A blob above the size limit is not read: not checked, rather than malformed.
+  if (raw.problem === 'contents-too-large')
+    return { row: { ...row, status: 'unsupported', detail: raw.problem }, certs: [] };
   if (raw.problem !== '') return { row: { ...row, detail: raw.problem }, certs: [] };
   // A sub-filter that could not be read ('': hidden by text the reader does not understand, or out of its allowance)
   // is not a reason to refuse: the CMS checks refuse what is not a detached signature. The gate carries no security
@@ -715,14 +730,15 @@ async function checkOne(
   if (analysis === undefined) {
     try {
       analysis = await analyse(cms);
-    } catch {
+    } catch (e) {
       // Whatever pkijs, asn1js or WebCrypto threw (a RangeError from deep recursion included) ends this CMS only.
       // Its text is never passed on, and nothing half-read about the signer is kept.
-      analysis = null;
+      analysis = e instanceof TooComplex ? 'too-complex' : 'bad-cms';
     }
     analyses.set(gap, analysis);
   }
-  if (!analysis) return { row: { ...row, detail: 'bad-cms' }, certs: [] };
+  if (analysis === 'too-complex') return { row: { ...row, status: 'unsupported', detail: analysis }, certs: [] };
+  if (analysis === 'bad-cms') return { row: { ...row, detail: analysis }, certs: [] };
   const filled = { ...row, ...analysis.fields };
   const certs = analysis.certRows.map((c) => ({ signature: raw.index, ...c }));
   let verdict: Verdict;
@@ -754,10 +770,23 @@ export async function checkPdfSignatures(file: Uint8Array): Promise<PdfSignature
     signatures.push(row);
     certificates.push(...certs);
   }
-  let summary: PdfSignatureReport['summary'] = 'problems';
-  if (signatures.length === 0) summary = 'no-signatures';
-  else if (signatures.every((s) => s.status === 'intact')) {
-    summary = signatures.some((s) => s.coversWholeFile) ? 'all-intact' : 'intact-then-changed';
-  }
-  return { signatureCount: signatures.length, summary, signatures, certificates };
+  return { signatureCount: signatures.length, summary: summaryOf(signatures), signatures, certificates };
+}
+
+/**
+ * What the table adds up to. A failed check outweighs one that could not be made, and one that could not be made
+ * leaves the question open: the tool cannot say the file is unchanged when it could not check every entry.
+ */
+const FAILED: ReadonlySet<SignatureStatus> = new Set([
+  'digest-mismatch',
+  'signature-invalid',
+  'no-signer-certificate',
+  'malformed',
+]);
+
+function summaryOf(signatures: readonly SignatureRow[]): PdfSignatureReport['summary'] {
+  if (signatures.length === 0) return 'no-signatures';
+  if (signatures.some((s) => FAILED.has(s.status))) return 'problems';
+  if (signatures.some((s) => s.status === 'unsupported')) return 'not-all-checked';
+  return signatures.some((s) => s.coversWholeFile) ? 'all-intact' : 'intact-then-changed';
 }
