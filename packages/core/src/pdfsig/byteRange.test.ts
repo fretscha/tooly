@@ -208,6 +208,43 @@ describe('findSignatures', () => {
       expect(sig?.subFilter).toBe('');
     });
 
+    describe('literal strings in the dictionary (final fix I-1)', () => {
+      // PDF text strings: `<` and `>` are ordinary bytes inside ( ... ), and UTF-16BE letters carry them (о is 04 3E).
+      const strings = [
+        '(a > b)',
+        '(see >> below)',
+        '(x << y)',
+        '(\u0004>\u0004:)',
+        '(\u0004"\u0004>\u0004<)',
+        '(\u0001>)',
+        '(a (nested > ) b)',
+        '(smile :\\) >> and \\( <<)',
+        '(path C:\\\\)',
+      ];
+
+      it.each(strings)('reads the sub-filter past %j before /ByteRange', (text) => {
+        const [sig] = findSignatures(pdfWith({ before: `/SubFilter /adbe.pkcs7.detached /Reason ${text}` }));
+        expect(sig?.subFilter).toBe('adbe.pkcs7.detached');
+      });
+
+      it.each(strings)('reads the sub-filter past %j when the string comes first', (text) => {
+        const [sig] = findSignatures(pdfWith({ before: `/Reason ${text} /SubFilter /adbe.pkcs7.detached` }));
+        expect(sig?.subFilter).toBe('adbe.pkcs7.detached');
+      });
+
+      it.each(strings)('reads the sub-filter past %j after /ByteRange', (text) => {
+        const [sig] = findSignatures(pdfWith({ after: `/Reason ${text} /SubFilter /adbe.pkcs7.detached` }));
+        expect(sig?.subFilter).toBe('adbe.pkcs7.detached');
+      });
+
+      it('does not read a /SubFilter written inside a string', () => {
+        const before = '/Reason (\\) /SubFilter /evil) /SubFilter /adbe.pkcs7.detached';
+        expect(findSignatures(pdfWith({ before }))[0]?.subFilter).toBe('adbe.pkcs7.detached');
+        const after = '/Reason (/SubFilter /evil) /SubFilter /adbe.pkcs7.detached';
+        expect(findSignatures(pdfWith({ after }))[0]?.subFilter).toBe('adbe.pkcs7.detached');
+      });
+    });
+
     it('is found when the dictionary ends after a long contents string', () => {
       const gap = `<${'30'.repeat(8000)}>`;
       const [sig] = findSignatures(pdfWith({ before: '/SubFilter /adbe.pkcs7.detached', gap }));
@@ -408,6 +445,15 @@ describe('findSignatures', () => {
 
       it('(h) all tokens then / repeated', () => {
         check(after(head + tok.repeat(MAX_SIGNATURES), '/'), 0);
+      });
+
+      it('(i) all tokens then ( repeated', () => {
+        check(after(head + tok.repeat(MAX_SIGNATURES), '('), 0);
+      });
+
+      it('(j) one << then all tokens, then a long backslash run before each )', () => {
+        const tokens = '/ByteRange [0 10485760 10485760 0] '.repeat(MAX_SIGNATURES);
+        check(after(`${head}<<${fill(`${'\\'.repeat(4095)})`, 1_000_000)}${tokens}`, `${'\\'.repeat(4095)})`), 0);
       });
     });
 

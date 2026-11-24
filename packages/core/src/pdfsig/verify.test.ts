@@ -320,19 +320,34 @@ describe('checkPdfSignatures', () => {
   });
 
   describe('unsupported signatures', () => {
-    it.each(['adbe.pkcs7.sha1', 'ETSI.RFC3161', 'adbe.x509.rsa_sha1', ''])(
+    it.each(['adbe.pkcs7.sha1', 'ETSI.RFC3161', 'adbe.x509.rsa_sha1'])(
       'the sub-filter %j is listed but not verified',
       async (subFilter) => {
-        const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', subFilter: subFilter || 'x' });
+        const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', subFilter });
         // Garbage contents prove that nothing was parsed.
         const garbage = replaceContents(file, 1, new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x05]));
-        const text = new TextDecoder('latin1').decode(garbage);
-        const patched = subFilter === '' ? enc.encode(text.replace('/SubFilter /x ', '/Foo /x       ')) : garbage;
-        const row = await firstRow(patched);
+        const row = await firstRow(garbage);
         expect(row).toMatchObject({ status: 'unsupported', detail: 'sub-filter', subFilter, signer: '' });
         expect(row.digestAlgorithm).toBe('');
       },
     );
+
+    // A name with a byte outside 0x21-0x7e is read as '', like one hidden by text the reader cannot follow.
+    const unreadable = { algorithm: 'ECDSA-P256', subFilter: 'ETSI.CAdES.detached#01' } as const;
+
+    it('checks the CMS of an entry whose sub-filter could not be read, and keeps the sub-filter empty', async () => {
+      const row = await firstRow(await buildSignedPdf(unreadable));
+      expect(row).toMatchObject({ status: 'intact', subFilter: '', signer: 'CN=Tooly Test Signer' });
+    });
+
+    it('still refuses a CMS that is not a detached signature when the sub-filter could not be read', async () => {
+      const row = await firstRow(
+        edit(await buildSignedPdf(unreadable), (signed) => {
+          signed.encapContentInfo.eContent = new asn1js.OctetString({ valueHex: new Uint8Array([1, 2, 3]) });
+        }),
+      );
+      expect(row).toMatchObject({ status: 'unsupported', detail: 'sub-filter', subFilter: '' });
+    });
 
     it('refuses a CMS without signed attributes', async () => {
       const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
@@ -774,6 +789,48 @@ describe('times (fix round 1)', () => {
       ['other', ''],
     ]);
   });
+});
+
+describe('literal strings in the signature dictionary (final fix I-1)', () => {
+  // Signing software writes /Name, /Reason, /Location and /ContactInfo next to /ByteRange; text outside Latin-1 is
+  // UTF-16BE behind FE FF, whose bytes include `<` and `>` (Cyrillic о is 04 3E, м 04 3C, Slovak ľ 01 3E).
+  const readable: [string, string][] = [
+    ['/Reason (a > b)', 'a > b'],
+    ['/Reason (see >> below)', 'see >> below'],
+    ['/Reason (x << y)', 'x << y'],
+    ['/Name UTF-16BE', '(\u00fe\u00ff\u0004"\u0004>\u0004<)'],
+    ['/Reason UTF-16BE', '(\u00fe\u00ff\u0004>\u0004:)'],
+    ['/Location UTF-16BE', '(\u00fe\u00ff\u0001>)'],
+    ['/Reason with escaped parentheses', '(smile :\\) >> \\( <<)'],
+    ['/Reason ending in an escaped backslash', '(C:\\\\ > D:\\\\)'],
+  ];
+  const entry = (name: string, text: string): string =>
+    `${name.split(' ')[0] ?? ''} ${text.startsWith('(') ? text : `(${text})`}`;
+
+  it.each(readable)('%s before /ByteRange is intact with its sub-filter', async (name, text) => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', dictionaryBefore: entry(name, text) });
+    const report = await checkPdfSignatures(file);
+    expect(report.signatures[0]).toMatchObject({ status: 'intact', subFilter: 'ETSI.CAdES.detached' });
+    expect(report.summary).toBe('all-intact');
+  });
+
+  it.each(readable)('%s after the contents is intact with its sub-filter', async (name, text) => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', dictionaryAfter: entry(name, text) });
+    const report = await checkPdfSignatures(file);
+    expect(report.signatures[0]).toMatchObject({ status: 'intact', subFilter: 'ETSI.CAdES.detached' });
+    expect(report.summary).toBe('all-intact');
+  });
+
+  it.each([
+    ['before', { dictionaryBefore: '/Reason (a ( b >)' }],
+    ['after', { dictionaryAfter: '/Reason (a ( b >)' }],
+  ])(
+    'an unbalanced parenthesis %s /ByteRange hides the sub-filter, and the CMS is still checked',
+    async (_n, extra) => {
+      const report = await checkPdfSignatures(await buildSignedPdf({ algorithm: 'ECDSA-P256', ...extra }));
+      expect(report.signatures[0]).toMatchObject({ status: 'intact', subFilter: '' });
+    },
+  );
 });
 
 describe('serial numbers (fix round 1)', () => {

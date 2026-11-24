@@ -38,14 +38,17 @@ const NAME_WINDOW = 256;
 
 const LT = 0x3c;
 const GT = 0x3e;
+const LPAREN = 0x28;
+const RPAREN = 0x29;
+const BACKSLASH = 0x5c;
 const SLASH = 0x2f;
 const LBRACKET = 0x5b;
 const RBRACKET = 0x5d;
 
 const isWhite = (b: number): boolean => b === 0 || b === 9 || b === 10 || b === 12 || b === 13 || b === 32;
 const isDelimiter = (b: number): boolean =>
-  b === 0x28 ||
-  b === 0x29 ||
+  b === LPAREN ||
+  b === RPAREN ||
   b === LT ||
   b === GT ||
   b === LBRACKET ||
@@ -187,6 +190,52 @@ function readRanges(r: Reader, from: number): Ranges | null {
   ];
 }
 
+/**
+ * The `(` that opens the literal string whose `)` is at `close`, or -1. Inside a literal string `<`, `>` and `/` are
+ * plain bytes (UTF-16BE text carries them: Cyrillic о is 04 3E), and parentheses nest unless escaped. Read backwards, a
+ * parenthesis is escaped when an odd number of backslashes precede it: the byte before that run is not a backslash, so
+ * the run pairs up from its start exactly as a forward reader pairs it. Only a string that is not valid PDF (an
+ * unescaped unbalanced parenthesis, or a name ending in a backslash right before the string) is matched wrongly.
+ */
+function literalStart(r: Reader, close: number): number {
+  let depth = 1;
+  let p = close - 1;
+  while (p >= 0) {
+    const b = r.at(p);
+    if (b !== LPAREN && b !== RPAREN) {
+      p--;
+      continue;
+    }
+    let q = p - 1;
+    while (q >= 0 && r.at(q) === BACKSLASH) q--;
+    if ((p - 1 - q) % 2 === 0) {
+      depth += b === RPAREN ? 1 : -1;
+      if (depth === 0) return p;
+    }
+    // The backslashes were read already and are not parentheses.
+    p = q;
+  }
+  return -1;
+}
+
+/** The `)` that closes the literal string opened at `open`, or the file length when it is never closed. */
+function literalEnd(r: Reader, open: number): number {
+  let depth = 1;
+  let p = open + 1;
+  while (p < r.length) {
+    const b = r.at(p);
+    if (b === BACKSLASH) {
+      // The escaped byte is not read: whatever it is, it neither opens nor closes anything.
+      p += 2;
+      continue;
+    }
+    if (b === LPAREN) depth++;
+    else if (b === RPAREN && --depth === 0) return p;
+    p++;
+  }
+  return r.length;
+}
+
 /** Start of the innermost `<<` that encloses `at`, or -1. */
 function dictStart(r: Reader, at: number): number {
   let depth = 0;
@@ -204,6 +253,11 @@ function dictStart(r: Reader, at: number): number {
       p--;
       for (let c = prev; p >= 0 && c !== LT; c = r.at(--p));
       p--;
+    } else if (b === RPAREN) {
+      // The end of a literal string such as /Reason or /Name: walk back over it, brackets inside included.
+      const open = literalStart(r, p);
+      if (open < 0) return -1;
+      p = open - 1;
     } else if (b === LT && r.at(p - 1) === LT) {
       if (depth === 0) return p - 1;
       depth--;
@@ -248,8 +302,9 @@ function readName(r: Reader, from: number, end: number): string {
 /**
  * The /SubFilter of the dictionary that holds the /ByteRange token at `at`. Only the dictionary's own level counts,
  * so a neighbouring signature or a nested dictionary cannot lend its value. Hex strings are walked over, because
- * /Contents is far longer than the keys and may sit between them. Everything it reads, in both directions, is paid
- * from one allowance per match; when that is spent the answer is ''.
+ * /Contents is far longer than the keys and may sit between them, and so are literal strings, whose text may hold
+ * any byte. Everything it reads, in both directions, is paid from one allowance per match; when that is spent the
+ * answer is ''.
  */
 function readSubFilter(r: Reader, at: number): string {
   return r.bounded(MAX_DICT_SCAN_BYTES, '', () => {
@@ -275,6 +330,8 @@ function scanDict(r: Reader, from: number): string {
       p++;
       while (p < r.length && r.at(p) !== GT) p++;
       p++;
+    } else if (b === LPAREN) {
+      p = literalEnd(r, p) + 1;
     } else if (b === GT && r.at(p + 1) === GT) {
       if (depth === 0) return found;
       depth--;

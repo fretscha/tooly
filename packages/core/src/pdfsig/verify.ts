@@ -565,8 +565,12 @@ async function verifyOne(
 async function checkOne(file: Uint8Array, raw: RawSignature): Promise<{ row: SignatureRow; certs: CertificateRow[] }> {
   const row = blankRow(raw);
   if (raw.problem !== '') return { row: { ...row, detail: raw.problem }, certs: [] };
-  if (!SUPPORTED_SUB_FILTERS.has(raw.subFilter))
+  // A sub-filter that could not be read ('': hidden by text the reader does not understand, or out of its allowance)
+  // is not a reason to refuse: the CMS checks below refuse what is not a detached signature. The gate carries no
+  // security weight; the digest and signature checks do.
+  if (raw.subFilter !== '' && !SUPPORTED_SUB_FILTERS.has(raw.subFilter)) {
     return { row: { ...row, status: 'unsupported', detail: 'sub-filter' }, certs: [] };
+  }
   const cms = raw.cms;
   if (!cms) return { row: { ...row, detail: 'bad-contents' }, certs: [] };
   const certs: CertificateRow[] = [];

@@ -32,6 +32,12 @@ export interface BuildOptions {
   signatureDigest?: 'SHA-1' | 'SHA-256' | 'SHA-384' | 'SHA-512';
   /** Writes the signing-time value verbatim: tag 0x17 (UTCTime) or 0x18 (GeneralizedTime) and its ASCII content. */
   rawSigningTime?: { tag: 0x17 | 0x18; text: string };
+  /**
+   * Signature dictionary entries written between /SubFilter and /ByteRange, and after the /Contents gap. Each
+   * character is one byte (code points up to U+00FF), so a UTF-16BE PDF string can be written as its bytes.
+   */
+  dictionaryBefore?: string;
+  dictionaryAfter?: string;
 }
 
 const OID_DATA = '1.2.840.113549.1.7.1';
@@ -44,6 +50,17 @@ const OID_CN = '2.5.4.3';
 
 const enc = new TextEncoder();
 const latin1 = new TextDecoder('latin1');
+
+/** One byte per character, so string offsets are byte offsets; a character above U+00FF is a mistake in a test. */
+function bytesOf(text: string): Uint8Array {
+  const out = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code > 0xff) throw new Error('The builder writes characters up to U+00FF only.');
+    out[i] = code;
+  }
+  return out;
+}
 
 const hex = (b: Uint8Array): string => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 const fromHex = (h: string): Uint8Array => Uint8Array.from(h.match(/../g) ?? [], (x) => Number.parseInt(x, 16));
@@ -216,7 +233,8 @@ export async function buildSignedPdf(options: BuildOptions, base?: Uint8Array): 
   const digits = options.placeholderHexDigits ?? 8192;
   const placeholder = '/ByteRange [0 0000000000 0000000000 0000000000]';
   const subFilter = options.subFilter ?? 'ETSI.CAdES.detached';
-  const sigDict = `<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /${subFilter} ${placeholder} /Contents `;
+  const before = options.dictionaryBefore === undefined ? '' : `${options.dictionaryBefore} `;
+  const sigDict = `<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /${subFilter} ${before}${placeholder} /Contents `;
   const gap = `<${'0'.repeat(digits)}>`;
   const prefix = base ?? new Uint8Array();
 
@@ -254,12 +272,12 @@ export async function buildSignedPdf(options: BuildOptions, base?: Uint8Array): 
   const head = `${lead}${String(number)} 0 obj\n${sigDict}`;
   const b = prefix.length + head.length;
   const c = b + gap.length;
-  const close = ' >>\nendobj\n';
+  const close = `${options.dictionaryAfter === undefined ? '' : ` ${options.dictionaryAfter}`} >>\nendobj\n`;
   const tail =
     `${close}xref\n${firstRows}${pad10(objectAt)} 00000 n \n` +
     `trailer\n<< /Size ${String(number + 1)}${trailerExtra} >>\nstartxref\n${String(c + close.length)}\n%%EOF\n`;
   const ranges = `/ByteRange [0 ${pad10(b)} ${pad10(c)} ${pad10(tail.length)}]`;
-  const file = concat(prefix, enc.encode(head.replace(placeholder, ranges)), enc.encode(gap), enc.encode(tail));
+  const file = concat(prefix, bytesOf(head.replace(placeholder, ranges)), bytesOf(gap), bytesOf(tail));
 
   const cms = await buildCms(options, concat(file.subarray(0, b), file.subarray(c)));
   const cmsHex = hex(cms);

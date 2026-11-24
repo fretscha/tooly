@@ -410,8 +410,10 @@ host they report `webcrypto-unavailable`.
   and 100 levels of nesting; a real signature above that (one that embeds large revocation lists) is reported
   `malformed`, detail `bad-cms`. Checked formats (`/SubFilter`): `adbe.pkcs7.detached` and `ETSI.CAdES.detached`; any
   other (`adbe.pkcs7.sha1`, `adbe.x509.rsa_sha1`, `ETSI.RFC3161` document timestamps) is listed as `unsupported`. A
-  sub-filter name with a byte outside `!` to `~` (after `#xx` escapes are decoded) is read as an empty name, and is
-  therefore listed as `unsupported` too. Checked algorithms: digests SHA-1 (flagged as weak), SHA-256, SHA-384 and
+  sub-filter the reader cannot read (a name with a byte outside `!` to `~` after `#xx` escapes are decoded, or one it
+  cannot reach within its allowance) is shown empty, and the signature data is still checked as a detached signature;
+  data that is not one (a document timestamp, a signature that carries its content) is `unsupported`. Text strings in
+  the signature dictionary (`/Name`, `/Reason`, also in UTF-16) are skipped by the reader. Checked algorithms: digests SHA-1 (flagged as weak), SHA-256, SHA-384 and
   SHA-512; signatures RSA PKCS#1 v1.5, RSA-PSS (MGF1 with the same hash, trailer field 1) and ECDSA on P-256, P-384 and
   P-521, where the signature's own hash must be the digest algorithm. Brainpool curves, Ed25519 and Ed448 are listed as
   `unsupported`, named by their OID. Signatures are found by their `/ByteRange` in the raw bytes, without reading the
