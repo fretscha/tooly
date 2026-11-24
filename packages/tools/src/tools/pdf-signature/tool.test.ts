@@ -68,6 +68,17 @@ describe('pdf-signature manifest', () => {
     expect(report.signatures[0]?.status).toBe('digest-mismatch');
   });
 
+  it('says intact-then-changed when bytes follow the last signature', async () => {
+    const appended = new Uint8Array([...example, ...new TextEncoder().encode('9 0 obj\n<< >>\nendobj\n')]);
+    const report = await check(appended);
+    expect(report.summary).toBe('intact-then-changed');
+    expect(report.signatures[0]).toMatchObject({ status: 'intact', coversWholeFile: false });
+  });
+
+  it('does not offer eidas as a keyword: the tool checks nothing eIDAS-specific', () => {
+    expect(tool.keywords).not.toContain('eidas');
+  });
+
   it('reports a PDF without signatures as a result', async () => {
     const report = await check(new TextEncoder().encode('%PDF-1.7\n1 0 obj << >> endobj\n%%EOF\n'));
     expect(report).toEqual({ signatureCount: 0, summary: 'no-signatures', signatures: [], certificates: [] });

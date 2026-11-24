@@ -60,7 +60,11 @@ export interface CertificateRow {
 
 export interface PdfSignatureReport {
   signatureCount: number;
-  summary: 'no-signatures' | 'all-intact' | 'problems';
+  /**
+   * all-intact: every entry is intact and one of them covers the whole file. intact-then-changed: every entry is
+   * intact, but none covers the whole file, so bytes after the last signature are signed by nobody.
+   */
+  summary: 'no-signatures' | 'all-intact' | 'intact-then-changed' | 'problems';
   signatures: SignatureRow[];
   certificates: CertificateRow[];
 }
@@ -591,11 +595,10 @@ export async function checkPdfSignatures(file: Uint8Array): Promise<PdfSignature
     signatures.push(row);
     certificates.push(...certs);
   }
-  const summary =
-    signatures.length === 0
-      ? 'no-signatures'
-      : signatures.every((s) => s.status === 'intact')
-        ? 'all-intact'
-        : 'problems';
+  let summary: PdfSignatureReport['summary'] = 'problems';
+  if (signatures.length === 0) summary = 'no-signatures';
+  else if (signatures.every((s) => s.status === 'intact')) {
+    summary = signatures.some((s) => s.coversWholeFile) ? 'all-intact' : 'intact-then-changed';
+  }
   return { signatureCount: signatures.length, summary, signatures, certificates };
 }

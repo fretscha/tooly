@@ -9515,6 +9515,7 @@
                       "enum": [
                         "no-signatures",
                         "all-intact",
+                        "intact-then-changed",
                         "problems"
                       ],
                       "type": "string"

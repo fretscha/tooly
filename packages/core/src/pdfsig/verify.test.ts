@@ -128,7 +128,8 @@ describe('checkPdfSignatures', () => {
       const update = enc.encode('6 0 obj\n<< >>\nendobj\n');
       const appended = new Uint8Array([...file, ...update]);
       const report = await checkPdfSignatures(appended);
-      expect(report.summary).toBe('all-intact');
+      // Intact, but the bytes after the last signature are signed by nobody: the headline must not say all is well.
+      expect(report.summary).toBe('intact-then-changed');
       expect(report.signatures[0]).toMatchObject({
         status: 'intact',
         coversWholeFile: false,
@@ -150,6 +151,17 @@ describe('checkPdfSignatures', () => {
         [1, 'CN=First Signer'],
         [2, 'CN=Second Signer'],
       ]);
+    });
+
+    it('says intact-then-changed for two intact signatures with bytes appended after the second', async () => {
+      const first = await buildSignedPdf({ algorithm: 'ECDSA-P256', subject: 'First Signer', serial: '01' });
+      const both = await buildSignedPdf({ algorithm: 'ECDSA-P256', subject: 'Second Signer', serial: '02' }, first);
+      const report = await checkPdfSignatures(new Uint8Array([...both, ...enc.encode('7 0 obj\n<< >>\nendobj\n')]));
+      expect(report.signatures.map((s) => [s.status, s.coversWholeFile])).toEqual([
+        ['intact', false],
+        ['intact', false],
+      ]);
+      expect(report.summary).toBe('intact-then-changed');
     });
 
     it('lists a CA certificate as other and the signer as not self-signed', async () => {

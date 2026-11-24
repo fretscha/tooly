@@ -47,7 +47,7 @@ const certificateRow = v.object({
 // Core's PdfSignatureReport; tool.test.ts checks that the two types are equal.
 const report = v.object({
   signatureCount: v.number(),
-  summary: v.picklist(['no-signatures', 'all-intact', 'problems']),
+  summary: v.picklist(['no-signatures', 'all-intact', 'intact-then-changed', 'problems']),
   signatures: v.array(signatureRow),
   certificates: v.array(certificateRow),
 });
@@ -73,18 +73,7 @@ export const pdfSignatureSpec = defineToolSpec({
   name: 'PDF signature checker',
   description: 'Check whether the signatures in a PDF still match its content and show who signed.',
   category: 'validate',
-  keywords: [
-    'pdf',
-    'signature',
-    'signed',
-    'digital signature',
-    'cms',
-    'pkcs7',
-    'pades',
-    'cades',
-    'certificate',
-    'eidas',
-  ],
+  keywords: ['pdf', 'signature', 'signed', 'digital signature', 'cms', 'pkcs7', 'pades', 'cades', 'certificate'],
   aliases: [{ slug: 'pdf-signature-checker', mode: 'check' }],
   modes: [checkModeSpec],
 });
