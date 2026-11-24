@@ -10,14 +10,14 @@ export type OptionDef =
   | { names: readonly string[]; kind: 'value'; key: string }
   | { names: readonly string[]; kind: 'list'; key: string }
   /**
-   * `apply` returns false for a value it cannot use, and the option is then skipped and named. `substitution` says
-   * whether the shell would have run a command inside the value (see `Word`).
+   * `apply` returns false for a value it cannot use, and the option is then skipped and named. `live` lists where in
+   * the value the shell would have run a command (see `Word`).
    */
   | {
       names: readonly string[];
       kind: 'custom';
       keys: readonly string[];
-      apply: (values: Values, text: string, substitution: boolean) => boolean;
+      apply: (values: Values, text: string, live: readonly number[]) => boolean;
     };
 
 // Maps from the input are built without a prototype, so a key such as `__proto__` is just a key.
@@ -104,16 +104,27 @@ const entrypoint = (values: Values, text: string): boolean => {
 };
 
 // Compose runs no commands. `$(pwd)` and `` `pwd` `` are the working directory, which Compose interpolates from its
-// own environment as `${PWD}`; any other substitution cannot be written, so the volume is skipped and named. In the
-// Compose form a `$(` that the shell kept literal is already `$$(`, so a pair of dollars is stepped over as a whole.
+// own environment as `${PWD}`; any other substitution cannot be written, so the volume is skipped and named. Only a
+// substitution the shell would run (`live`, offsets into `text`) counts: a literal one in the same word stays as
+// typed. In the Compose form a `$(` that the shell kept literal is already `$$(`, so a pair of dollars is stepped over
+// as a whole.
 const PWD_IDIOM = /\$\$|\$\(pwd\)|`pwd`/g;
 const RUNS = /\$\$|\$\(|`/g;
-const runsCommand = (spec: string): boolean => Array.from(spec.matchAll(RUNS)).some(([found]) => found !== '$$');
 // `%cd%` and other cmd.exe variables are expanded by Windows' shell only; Compose has no equivalent.
 const CMD_VARIABLE = /%[A-Za-z_][A-Za-z0-9_]*%/;
-const volume = (values: Values, text: string, substitution: boolean): boolean => {
-  const spec = substitution ? text.replace(PWD_IDIOM, (found) => (found === '$$' ? found : '${PWD}')) : text;
-  if ((substitution && runsCommand(spec)) || CMD_VARIABLE.test(spec)) return false;
+const volume = (values: Values, text: string, live: readonly number[]): boolean => {
+  const isLive = new Set(live);
+  const pwd = new Set<number>();
+  const spec = text.replace(PWD_IDIOM, (found, offset: number) => {
+    if (found === '$$' || !isLive.has(offset)) return found;
+    // The whole match is covered, so the closing backtick of `pwd` is not read as the start of another command.
+    for (let at = offset; at < offset + found.length; at += 1) pwd.add(at);
+    return '${PWD}';
+  });
+  const runs = Array.from(text.matchAll(RUNS)).some(
+    (found) => found[0] !== '$$' && isLive.has(found.index) && !pwd.has(found.index),
+  );
+  if (runs || CMD_VARIABLE.test(spec)) return false;
   listOf(values, 'volumes').push(spec);
   return true;
 };

@@ -5,6 +5,9 @@ function fail(): never {
   throw new ToolError('invalid-command', INVALID, { field: 'command' });
 }
 
+const BLANK_IN_SUBSTITUTION =
+  'An unquoted command substitution with spaces is one shell word, which a Compose file cannot express.';
+
 const BLANK = new Set([' ', '\t', '\n', '\r']);
 // What a backslash keeps inside double quotes; before any other character it stays a backslash.
 const DOUBLE_ESCAPES = new Set(['"', '\\', '$', '`']);
@@ -25,8 +28,29 @@ export interface Word {
    * backslash. Compose runs no commands, and `compose` alone cannot tell such a backtick from a literal one.
    */
   substitution: boolean;
+  /**
+   * Where in `compose` each such `$(` or backtick starts. A word can hold a live substitution next to a literal one
+   * (`'`pwd`'"$(pwd)"`), and only the live one may be read as the working directory.
+   */
+  live: number[];
   /** The shell would end the command inside this word: an unquoted, unescaped `;`, `|` or `&&`. */
   operator: boolean;
+}
+
+// An unquoted `$(...)` or backtick pair is one word to the shell however many blanks it holds; cutting it at the blanks
+// would put its pieces into the service (a service named `pwd`). Quoted ones never reach this check.
+// Returns where the substitution ends, so that its closing backtick is not read as the start of another one.
+function refuseBlanksInSubstitution(command: string, start: number): number {
+  const backtick = command[start] === '`';
+  let depth = 0;
+  for (let at = start + (backtick ? 1 : 2); at < command.length; at += 1) {
+    const char = command.charAt(at);
+    if (backtick ? char === '`' : char === ')' && depth === 0) return at;
+    if (BLANK.has(char)) throw new ToolError('invalid-command', BLANK_IN_SUBSTITUTION, { field: 'command' });
+    if (!backtick && char === '(') depth += 1;
+    if (!backtick && char === ')') depth -= 1;
+  }
+  return command.length;
 }
 
 const literal = (text: string): string => text.replaceAll('$', '$$$$');
@@ -41,7 +65,9 @@ export function splitWordsDetailed(command: string): Word[] {
   let text = '';
   let compose = '';
   let substitution = false;
+  let live: number[] = [];
   let operator = false;
+  let checkedUntil = -1;
   let inWord = false;
   let i = 0;
   const length = command.length;
@@ -58,7 +84,10 @@ export function splitWordsDetailed(command: string): Word[] {
   // A character the shell reads with its meaning (unquoted or inside double quotes) at `at`.
   const addActive = (at: number): void => {
     const char = command.charAt(at);
-    if (char === '`' || (char === '$' && command[at + 1] === '(')) substitution = true;
+    if (char === '`' || (char === '$' && command[at + 1] === '(')) {
+      substitution = true;
+      live.push(compose.length);
+    }
     add(char);
   };
   const addLiteral = (chars: string): void => {
@@ -113,10 +142,11 @@ export function splitWordsDetailed(command: string): Word[] {
         i += 2;
       }
     } else if (BLANK.has(char)) {
-      if (inWord) words.push({ text, compose, substitution, operator });
+      if (inWord) words.push({ text, compose, substitution, live, operator });
       text = '';
       compose = '';
       substitution = false;
+      live = [];
       operator = false;
       inWord = false;
       i += 1;
@@ -125,13 +155,16 @@ export function splitWordsDetailed(command: string): Word[] {
       i = end < 0 ? length : end;
     } else {
       if (char === '$' && command[i + 1] === "'") fail();
+      if (i > checkedUntil && ((char === '$' && command[i + 1] === '(') || char === '`')) {
+        checkedUntil = refuseBlanksInSubstitution(command, i);
+      }
       if (char === ';' || char === '|' || (char === '&' && command[i + 1] === '&')) operator = true;
       addActive(i);
       inWord = true;
       i += 1;
     }
   }
-  if (inWord) words.push({ text, compose, substitution, operator });
+  if (inWord) words.push({ text, compose, substitution, live, operator });
   return words;
 }
 

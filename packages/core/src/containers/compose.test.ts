@@ -415,6 +415,29 @@ describe('volume sources that are not volume names', () => {
     expect(parse(result.compose).services.app.volumes).toEqual(['$$(pwd):/a', '`pwd`:/b', '`pwd`:/c']);
   });
 
+  test('an unquoted substitution that holds whitespace is one shell word the tool cannot express: invalid-command', () => {
+    for (const command of [
+      'docker run -v $( pwd ):/x app',
+      'docker run -v $(dirname $0):/x app',
+      'docker run -v `dirname $0`:/x app',
+      'docker run -v $(unclosed /x app',
+    ])
+      expect(() => runToCompose(command), command).toThrow(code('invalid-command'));
+    // Without whitespace the word stays one word; `;` inside it is still an operator, so it is a refusal as before.
+    expect(() => runToCompose('docker run -v $(a;b):/x app')).toThrow(code('shell-operator'));
+    expect(runToCompose('docker run -v $(pwd):/x app').ignored).toEqual([]);
+  });
+
+  test('a literal `pwd` next to a live substitution in the same word is not rewritten', () => {
+    const mixed = runToCompose(`docker run -v '\`pwd\`'"$(pwd)":/a -v "$(pwd)"'\`pwd\`':/b -v '$(pwd)'"$(pwd)":/c app`);
+    expect(mixed.ignored).toEqual([]);
+    expect(parse(mixed.compose).services.app.volumes).toEqual(['`pwd`${PWD}:/a', '${PWD}`pwd`:/b', '$$(pwd)${PWD}:/c']);
+    const other = runToCompose(`docker run -v '\`pwd\`'"$(id)":/a app`);
+    expect(other.ignored).toEqual(['-v']);
+    const equals = runToCompose(`docker run --volume='\`pwd\`'"$(pwd)":/a app`);
+    expect(parse(equals.compose).services.app.volumes).toEqual(['`pwd`${PWD}:/a']);
+  });
+
   test('only a source that is a legal volume name is declared at the top level', () => {
     const doc = yamlOf(`docker run -v data:/a -v my.vol_1-x:/b -v 9x:/c -v _x:/d -v 'a b:/e' -v x@y:/f app`);
     expect(doc.volumes).toEqual({ data: {}, 'my.vol_1-x': {}, '9x': {} });

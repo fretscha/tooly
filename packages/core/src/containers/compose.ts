@@ -86,7 +86,7 @@ export function runToCompose(command: string): { compose: string; ignored: strin
 
   // Options are recognised on the typed text, and every value that is written is the Compose form of its word.
   let nameText: string | undefined;
-  const apply = (option: OptionDef, name: string, text: string, typed: string, substitution: boolean): void => {
+  const apply = (option: OptionDef, name: string, text: string, typed: string, live: readonly number[]): void => {
     if (option.kind === 'value' && option.key === 'container_name' && text !== '') nameText = typed;
     if (text === '') {
       ignored.add(name);
@@ -94,7 +94,7 @@ export function runToCompose(command: string): { compose: string; ignored: strin
       values.set(option.key, text);
     } else if (option.kind === 'list') {
       listOf(values, option.key).push(text);
-    } else if (option.kind === 'custom' && !option.apply(values, text, substitution)) {
+    } else if (option.kind === 'custom' && !option.apply(values, text, live)) {
       ignored.add(name);
     }
   };
@@ -127,10 +127,11 @@ export function runToCompose(command: string): { compose: string; ignored: strin
       } else if (takesValue(option)) {
         if (equals < 0) {
           const value = next();
-          apply(option, name, value.compose, value.text, value.substitution);
+          apply(option, name, value.compose, value.text, value.live);
         } else {
-          const text = current.compose.slice(current.compose.indexOf('=') + 1);
-          apply(option, name, text, word.slice(equals + 1), current.substitution);
+          const cut = current.compose.indexOf('=') + 1;
+          const live = current.live.filter((start) => start >= cut).map((start) => start - cut);
+          apply(option, name, current.compose.slice(cut), word.slice(equals + 1), live);
         }
       } else if (option.kind === 'flag') {
         const given = equals < 0 ? 'true' : word.slice(equals + 1);
@@ -149,7 +150,7 @@ export function runToCompose(command: string): { compose: string; ignored: strin
       else if (takesValue(option)) {
         if (index < letters.length - 1) missingValue();
         const value = next();
-        apply(option, name, value.compose, value.text, value.substitution);
+        apply(option, name, value.compose, value.text, value.live);
       } else if (option.kind === 'flag') values.set(option.key, true);
     });
   }
