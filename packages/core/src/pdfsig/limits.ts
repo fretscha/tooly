@@ -6,10 +6,12 @@ export const MAX_CMS_BYTES = 262_144;
 export const MAX_CERTIFICATES = 100;
 // Twice the hex digits a blob may have, plus the brackets: leaves room for whitespace between digits.
 export const MAX_GAP_BYTES = 4 * MAX_CMS_BYTES + 2;
-// How far from a /ByteRange token the dictionary around it is read (each way), in bytes.
+// The part of the look-around allowance below for the dictionary's own keys and strings, per direction, in bytes. It
+// is not a window: the look-around stops when the allowance is spent, wherever that is.
 export const DICT_WINDOW_BYTES = 4096;
-// One work budget per match for the whole /SubFilter look-around, in bytes examined: a hostile file cannot make the
-// look-around cost more than this per match, however its hex strings and brackets are laid out.
+// One work budget per match for the whole /SubFilter look-around, in bytes examined: room for the keys and strings
+// on both sides plus one /Contents hex string. A hostile file cannot make the look-around cost more than this per
+// match, however its hex strings, literal strings and brackets are laid out.
 export const MAX_DICT_SCAN_BYTES = 2 * DICT_WINDOW_BYTES + MAX_GAP_BYTES;
 // asn1js's own parser limits for one CMS blob, counted by the parser itself as it reads. Nesting deeper than 100 levels
 // is never seen in CMS (a signature with its chain is about 15 deep), and a stack of that depth is safe in every engine.
@@ -18,7 +20,7 @@ export const MAX_DICT_SCAN_BYTES = 2 * DICT_WINDOW_BYTES + MAX_GAP_BYTES;
 // parts of them on its own), its lazy getters that re-parse (Extension.parsedValue, PublicKeyInfo.parsedKey) are never
 // read, and the only other parses (a subject key identifier, an ECDSA signature value) allow one and three nodes.
 // A certificate takes roughly 50 to 200 nodes, so a signer chain with a timestamp token fits; a CMS with large
-// embedded CRLs does not and gives bad-cms.
+// embedded CRLs does not and is unsupported with detail too-complex.
 export const MAX_CMS_DEPTH = 100;
 export const MAX_CMS_NODES = 5_000;
 // A written name (subject or issuer) longer than this is cut, with … at the cut. Real names are far shorter; without a

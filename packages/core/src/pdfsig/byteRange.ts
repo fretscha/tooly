@@ -386,7 +386,7 @@ function trimPadding(decoded: Uint8Array): Uint8Array | null {
 /** Decodes the gap in one pass, so a gap costs its length once. */
 function readGap(r: Reader, from: number, to: number): Decoded {
   if (to - from < 2 || r.at(from) !== LT || r.at(to - 1) !== GT) return { problem: 'bad-contents' };
-  // Fifty matches may share one gap, so the bound is applied before the gap is looked at.
+  // Every match (up to MAX_SIGNATURES) may share one gap, so the bound is applied before the gap is looked at.
   if (to - from > MAX_GAP_BYTES) return { problem: 'contents-too-large' };
   // Never more than MAX_CMS_BYTES: a digit beyond that ends the decoding as contents-too-large.
   const decoded = new Uint8Array(Math.min(Math.ceil((to - from - 2) / 2), MAX_CMS_BYTES));
