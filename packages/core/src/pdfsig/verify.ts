@@ -713,8 +713,9 @@ async function checkOne(
 ): Promise<{ row: SignatureRow; certs: CertificateRow[] }> {
   const row = blankRow(raw);
   // A blob above the size limit is not read: not checked, rather than malformed.
-  if (raw.problem === 'contents-too-large')
+  if (raw.problem === 'contents-too-large') {
     return { row: { ...row, status: 'unsupported', detail: raw.problem }, certs: [] };
+  }
   if (raw.problem !== '') return { row: { ...row, detail: raw.problem }, certs: [] };
   // A sub-filter that could not be read ('': hidden by text the reader does not understand, or out of its allowance)
   // is not a reason to refuse: the CMS checks refuse what is not a detached signature. The gate carries no security
