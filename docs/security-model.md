@@ -568,9 +568,12 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
 - **Privacy.** The file is in neither `urlFields` nor `persistFields`, so the web UI never writes it, or anything read
   from it, to the page URL or to browser storage. An e2e test (`tests/e2e/specs/secrets.spec.ts`) checks the signer's
   name of the example: allowed inside the result element, nowhere else, and nowhere after a reload.
-- **What the result does not mean.** "Intact" says the covered bytes and the signature match the certificate that came
-  with the signature; it is not a trust decision (no chain to a trusted root, no eIDAS trusted list, no revocation
-  check, no timestamp verification). The page, the README and this document say so.
+- **What the result does not mean.** "Intact" says the covered bytes are unchanged and the signature matches them
+  under the key of the certificate that came with it; it is not a trust decision (no chain to a trusted root, no eIDAS
+  trusted list, no revocation check, no timestamp check). The headline `all-intact` also needs the last signature to
+  cover the whole file; when every signature is intact but bytes follow the last one, the headline is
+  `intact-then-changed`, so a file extended after signing is never summarised as all intact. The page, the README and
+  this document say so.
 
 ## Supply chain
 

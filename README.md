@@ -358,34 +358,36 @@ host they report `webcrypto-unavailable`.
   `fixed-line-or-mobile`, ...) in the API and the command line, and a translated label on the page.
   A `tel:` URI is read, with its `ext` parameter; `isub` is dropped, and a `phone-context` that is a domain is refused
   with `invalid-phone`. A `phone-context` starting with `+` is read only when no default country is given.
-- **PDF signature checker:** says for each signature whether the bytes it covers are unchanged and whether the
-  signature over them verifies with the certificate that came with it, and shows who signed. **It does not check**
-  whether the signer's certificate is trusted or qualified (no chain is built to a trusted root, no eIDAS trusted
-  list is read), whether a certificate was revoked (no CRL or OCSP is fetched; the tool makes no network request),
-  timestamp tokens (one is noted, not verified), or which signature a PDF viewer shows (and it reads no `/Reason`,
-  `/Location`, `/Name` or field names). The signing time is the signer's own claim; a certificate's validity is
-  compared with it, never with today. Limits (`packages/core/src/pdfsig/limits.ts`): a file of at most 10,485,760
-  bytes (10 MiB, `file-too-large` above); at most 25 `/ByteRange` entries (`too-many-signatures` above); a signature's
-  data at most 262,144 bytes after hex decoding (`malformed`, detail `contents-too-large`); at most 100 certificates
-  read per signature (the rest are not listed). The signature data is parsed with at most 5,000 ASN.1 nodes and 100
-  levels of nesting; a real signature above that (one that embeds large revocation lists) is reported `malformed`,
-  detail `bad-cms`. Verified formats (`/SubFilter`): `adbe.pkcs7.detached` and `ETSI.CAdES.detached`; any other
-  (`adbe.pkcs7.sha1`, `adbe.x509.rsa_sha1`, `ETSI.RFC3161` document timestamps, a name with a byte outside `!` to
-  `~`) is listed as `unsupported`. Verified algorithms: digests SHA-1 (flagged as weak), SHA-256, SHA-384 and
-  SHA-512; signatures RSA PKCS#1 v1.5, RSA-PSS (MGF1 with the same hash, trailer field 1) and ECDSA on P-256, P-384
-  and P-521, where the signature's own hash must be the digest algorithm. Brainpool curves, Ed25519 and Ed448 are
-  listed as `unsupported`, named by their OID. Signatures are found by their `/ByteRange` in the raw bytes, without
-  reading the PDF's object tree: one inside a compressed object stream is not seen (a real signature cannot be there),
-  and a `/ByteRange` written into a comment or a string is listed as a signature although a PDF viewer would not show
-  it. Bytes appended
-  after a signature can declare ranges that include it, so the same signature can be listed twice; the second entry is
-  never `intact`, and it means the file was changed after that signature. Dates are UTC to the second; a signing time
-  that is not a plain UTC time ending in `Z` is reported as absent. Names are RFC 4514 strings in which invisible,
-  bidirectional and control characters are written as `\XX` UTF-8 byte pairs; a serial number is the hex of its
-  encoded bytes (a leading `00` kept). Through the HTTP API a request body is at most `MAX_BODY_BYTES` (1,048,576 bytes
-  by default), so PDFs above about 1 MiB are refused with 413; set `MAX_BODY_BYTES=11534336` (11 MiB) to accept 10 MiB
-  files sent as a raw or multipart body (a JSON body carries the file as Base64, a third larger), or check them in the
-  web UI or the CLI.
+- **PDF signature checker:** says for each signature whether the bytes it covers are unchanged and whether the signature
+  over them matches under the key of the certificate that came with it, and shows who signed. The headline is
+  `all-intact` only when every signature is intact and the last one covers the whole file; when every signature is
+  intact but bytes follow the last one, it is `intact-then-changed` (those bytes are signed by nobody). **It does not
+  check** whether the signer's certificate is trusted or qualified (no chain is built to a trusted root, no eIDAS
+  trusted list is read), whether a certificate was revoked (no CRL or OCSP is fetched; the tool makes no network
+  request), timestamp tokens (one is noted, not checked), or which signature a PDF viewer shows (and it reads no
+  `/Reason`, `/Location`, `/Name` or field names). The signing time is the signer's own claim; a certificate's dates are
+  compared with that claim, never with today. Limits (`packages/core/src/pdfsig/limits.ts`): a file of at most
+  10,485,760 bytes (10 MiB, `file-too-large` above); at most 25 `/ByteRange` entries (`too-many-signatures` above); a
+  signature's data at most 262,144 bytes after hex decoding (`malformed`, detail `contents-too-large`); at most 100
+  certificates read per signature (the rest are not listed). The signature data is parsed with at most 5,000 ASN.1 nodes
+  and 100 levels of nesting; a real signature above that (one that embeds large revocation lists) is reported
+  `malformed`, detail `bad-cms`. Checked formats (`/SubFilter`): `adbe.pkcs7.detached` and `ETSI.CAdES.detached`; any
+  other (`adbe.pkcs7.sha1`, `adbe.x509.rsa_sha1`, `ETSI.RFC3161` document timestamps) is listed as `unsupported`. A
+  sub-filter name with a byte outside `!` to `~` (after `#xx` escapes are decoded) is read as an empty name, and is
+  therefore listed as `unsupported` too. Checked algorithms: digests SHA-1 (flagged as weak), SHA-256, SHA-384 and
+  SHA-512; signatures RSA PKCS#1 v1.5, RSA-PSS (MGF1 with the same hash, trailer field 1) and ECDSA on P-256, P-384 and
+  P-521, where the signature's own hash must be the digest algorithm. Brainpool curves, Ed25519 and Ed448 are listed as
+  `unsupported`, named by their OID. Signatures are found by their `/ByteRange` in the raw bytes, without reading the
+  PDF's object tree: one inside a compressed object stream is not seen (a real signature cannot be there), and a
+  `/ByteRange` written into a comment or a string is listed as a signature although a PDF viewer would not show it.
+  Bytes appended after a signature can declare ranges that include it, so the same signature can be listed twice; the
+  second entry is never `intact`, and it means the file was changed after that signature. Dates are UTC to the second; a
+  signing time that is not a plain UTC time ending in `Z` is reported as absent. Names are RFC 4514 strings in which
+  invisible, bidirectional and control characters are written as `\XX` UTF-8 byte pairs; a serial number is the hex of
+  its encoded bytes (a leading `00` kept). Through the HTTP API a request body is at most `MAX_BODY_BYTES` (1,048,576
+  bytes by default), so PDFs above about 1 MiB are refused with 413; set `MAX_BODY_BYTES=11534336` (11 MiB) to accept 10
+  MiB files sent as a raw or multipart body (a JSON body carries the file as Base64, a third larger), or check them in
+  the web UI or the CLI.
 - **Math evaluator:** scalar expressions only, in a part of the expression language of mathjs 15, at most 1,000
   characters, evaluated with a fresh scope each time (variables and functions do not carry over). Every expression is
   checked against an allowlist before it runs, and anything else is refused with `function-disabled`.

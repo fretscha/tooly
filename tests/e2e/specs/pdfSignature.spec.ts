@@ -35,6 +35,15 @@ test.describe('PDF signature checker', () => {
     await expect(result).toContainText(message('en', 'tool_pdf_signature_value_summary_problems'));
   });
 
+  test('says the file was extended when bytes follow the last signature', async ({ page, site }) => {
+    await site.gotoTool('pdf-signature');
+    const extended = new Uint8Array([...example, ...new TextEncoder().encode('9 0 obj\n<< >>\nendobj\n')]);
+    const result = await check(page, extended);
+    await expect(result).toContainText(message('en', 'tool_pdf_signature_value_summary_intact_then_changed'));
+    await expect(result).not.toContainText(message('en', 'tool_pdf_signature_value_summary_all_intact'));
+    await expect(result.getByRole('cell', { name: 'intact', exact: true })).toBeVisible();
+  });
+
   test('shows the note on what intact means and what is not checked, in English and German', async ({ page, site }) => {
     for (const locale of ['en', 'de'] as const) {
       await site.gotoTool('pdf-signature', {}, locale === 'de' ? { locale } : {});
@@ -48,6 +57,7 @@ test.describe('PDF signature checker', () => {
       }
     }
   });
+
   // The rich-text editor owns a `tool_rich_text_note` message with inputs; it must not appear as a page note.
   test('gives the rich-text page no page note', async ({ page, site }) => {
     for (const locale of ['en', 'de'] as const) {
