@@ -13,8 +13,11 @@ export const DICT_WINDOW_BYTES = 4096;
 export const MAX_DICT_SCAN_BYTES = 2 * DICT_WINDOW_BYTES + MAX_GAP_BYTES;
 // asn1js's own parser limits for one CMS blob, counted by the parser itself as it reads. Nesting deeper than 100 levels
 // is never seen in CMS (a signature with its chain is about 15 deep), and a stack of that depth is safe in every engine.
-// Parsing costs about 5 microseconds per node in asn1js and pkijs together, so the node count, not the byte count,
-// is what bounds the work. A certificate takes roughly 50 to 200 nodes, so a signer chain with a timestamp token fits;
-// a CMS with large embedded CRLs does not and gives bad-cms.
+// Parsing costs about 5 microseconds per node in asn1js and pkijs together. These limits bound the one parse of the
+// blob; verify.ts keeps everything else within it: pkijs gets no attribute certificates or CRLs (it would re-parse
+// parts of them on its own), its lazy getters that re-parse (Extension.parsedValue, PublicKeyInfo.parsedKey) are never
+// read, and the only other parses (a subject key identifier, an ECDSA signature value) allow one and three nodes.
+// A certificate takes roughly 50 to 200 nodes, so a signer chain with a timestamp token fits; a CMS with large
+// embedded CRLs does not and gives bad-cms.
 export const MAX_CMS_DEPTH = 100;
 export const MAX_CMS_NODES = 5_000;

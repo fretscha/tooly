@@ -1,5 +1,6 @@
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
+import { sha1 } from '@noble/hashes/legacy.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { decodeBase64 } from '../base64.ts';
 import { seededSource } from '../testSupport.ts';
@@ -532,5 +533,224 @@ describe('checkPdfSignatures', () => {
     const late = await checkPdfSignatures(file);
     expect(late).toEqual(early);
     expect(early.summary).toBe('all-intact');
+  });
+});
+
+/** A SEQUENCE of `n` NULLs: cheap bytes, many nodes for any parser that reads them. */
+const nullSequence = (n: number): Uint8Array<ArrayBuffer> => {
+  const len = 2 * n;
+  const out = new Uint8Array(5 + len);
+  out.set([0x30, 0x83, (len >> 16) & 0xff, (len >> 8) & 0xff, len & 0xff]);
+  for (let i = 0; i < n; i++) out.set([0x05, 0x00], 5 + 2 * i);
+  return out;
+};
+
+/** NULLs decoded by asn1js, from anyone (pkijs included), while `run` is pending: a deterministic work measure. */
+async function countNullDecodes(run: () => Promise<unknown>): Promise<number> {
+  const proto = asn1js.Null.prototype as { fromBER: (...args: unknown[]) => number };
+  const original = proto.fromBER;
+  let count = 0;
+  proto.fromBER = function (this: unknown, ...args: unknown[]) {
+    count++;
+    return original.apply(this, args);
+  };
+  try {
+    await run();
+  } finally {
+    proto.fromBER = original;
+  }
+  return count;
+}
+
+describe('bounded work outside the CMS parse (fix round 1)', () => {
+  it('does not parse subject key identifier extensions beyond one primitive', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 100_000 });
+    const heavy = edit(file, (signed) => {
+      const cert = signed.certificates?.[0] as pkijs.Certificate;
+      cert.extensions = [
+        new pkijs.Extension({ extnID: '2.5.29.14', critical: false, extnValue: nullSequence(9_000).buffer }),
+      ];
+      cert.tbsView = new Uint8Array(cert.encodeTBS().toBER());
+      signed.certificates = [cert, cert];
+      (signed.signerInfos[0] as pkijs.SignerInfo).sid = new asn1js.Primitive({
+        idBlock: { tagClass: 3, tagNumber: 0 },
+        valueHex: new Uint8Array(20),
+      });
+    });
+    let row: SignatureRow | undefined;
+    const nulls = await countNullDecodes(async () => {
+      row = await firstRow(heavy);
+    });
+    expect(row?.status).toBe('no-signer-certificate');
+    expect(nulls).toBeLessThan(100);
+  });
+
+  it('finds the signer by a subject key identifier extension or by the SHA-1 of its key', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+    const keyId = (cert: pkijs.Certificate): Uint8Array<ArrayBuffer> =>
+      new Uint8Array(sha1(cert.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView));
+    const bySha1 = edit(file, (signed) => {
+      const cert = signed.certificates?.[0] as pkijs.Certificate;
+      (signed.signerInfos[0] as pkijs.SignerInfo).sid = new asn1js.Primitive({
+        idBlock: { tagClass: 3, tagNumber: 0 },
+        valueHex: keyId(cert),
+      });
+    });
+    expect(await firstRow(bySha1)).toMatchObject({ status: 'intact', signer: 'CN=Tooly Test Signer' });
+    const byExtension = edit(file, (signed) => {
+      const cert = signed.certificates?.[0] as pkijs.Certificate;
+      const id = new Uint8Array([1, 2, 3, 4]);
+      cert.extensions = [
+        new pkijs.Extension({
+          extnID: '2.5.29.14',
+          critical: false,
+          extnValue: new asn1js.OctetString({ valueHex: id }).toBER(),
+        }),
+      ];
+      cert.tbsView = new Uint8Array(cert.encodeTBS().toBER());
+      (signed.signerInfos[0] as pkijs.SignerInfo).sid = new asn1js.Primitive({
+        idBlock: { tagClass: 3, tagNumber: 0 },
+        valueHex: id,
+      });
+    });
+    // The certificate was re-encoded, so it no longer verifies with its own key; the CMS signature still does.
+    expect(await firstRow(byExtension)).toMatchObject({ status: 'intact', selfSigned: false });
+  });
+
+  it('does not parse an ECDSA signature value beyond SEQUENCE { INTEGER, INTEGER }', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 100_000 });
+    const heavy = edit(file, (signed) => {
+      (signed.signerInfos[0] as pkijs.SignerInfo).signature = new asn1js.OctetString({ valueHex: nullSequence(9_990) });
+      const cert = signed.certificates?.[0] as pkijs.Certificate;
+      cert.signatureValue = new asn1js.BitString({ valueHex: nullSequence(9_990) });
+    });
+    let row: SignatureRow | undefined;
+    const nulls = await countNullDecodes(async () => {
+      row = await firstRow(heavy);
+    });
+    expect(row).toMatchObject({ status: 'signature-invalid', selfSigned: false });
+    expect(nulls).toBeLessThan(100);
+  });
+
+  it('refuses an ECDSA signature value with bytes after its SEQUENCE', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+    const trailing = edit(file, (signed) => {
+      const info = signed.signerInfos[0] as pkijs.SignerInfo;
+      const value = info.signature.valueBlock.valueHexView;
+      info.signature = new asn1js.OctetString({ valueHex: new Uint8Array([...value, 0x05, 0x00]) });
+    });
+    expect((await firstRow(trailing)).status).toBe('signature-invalid');
+  });
+});
+
+describe('RSA-PSS parameters (fix round 1)', () => {
+  it.each<[NonNullable<BuildOptions['signatureDigest']>, boolean]>([
+    ['SHA-1', true],
+    ['SHA-512', false],
+  ])('a PSS hash of %s under a SHA-256 digest is unsupported', async (signatureDigest, weak) => {
+    const file = await buildSignedPdf({ algorithm: 'RSA-PSS-2048', digest: 'SHA-256', signatureDigest });
+    expect(await firstRow(file)).toMatchObject({
+      status: 'unsupported',
+      detail: 'signature-algorithm',
+      digestAlgorithm: 'SHA-256',
+      weakDigest: weak,
+    });
+  });
+
+  it('a PSS salt length beyond any key size is unsupported', async () => {
+    const file = await buildSignedPdf({ algorithm: 'RSA-PSS-2048' });
+    const salty = edit(file, (signed) => {
+      const info = signed.signerInfos[0] as pkijs.SignerInfo;
+      const params = new pkijs.RSASSAPSSParams({ schema: info.signatureAlgorithm.algorithmParams });
+      params.saltLength = 100_000;
+      info.signatureAlgorithm = new pkijs.AlgorithmIdentifier({
+        algorithmId: info.signatureAlgorithm.algorithmId,
+        algorithmParams: params.toSchema(),
+      });
+    });
+    expect(await firstRow(salty)).toMatchObject({ status: 'unsupported', detail: 'signature-algorithm' });
+  });
+});
+
+describe('times (fix round 1)', () => {
+  const savedTz = process.env.TZ;
+  afterEach(() => {
+    if (savedTz === undefined) delete process.env.TZ;
+    else process.env.TZ = savedTz;
+  });
+
+  it('the time zone of the process changes nothing', async () => {
+    const files = await Promise.all([
+      buildSignedPdf({ algorithm: 'ECDSA-P256', rawSigningTime: { tag: 0x18, text: '20261123100000Z' } }),
+      buildSignedPdf({ algorithm: 'ECDSA-P256', rawSigningTime: { tag: 0x18, text: '20261123100000' } }),
+    ]);
+    const results: unknown[] = [];
+    for (const tz of ['UTC', 'Asia/Tokyo', 'America/Los_Angeles']) {
+      process.env.TZ = tz;
+      // Proves the switch takes effect in this process (vitest runs core tests in forked processes).
+      results.push(new Date(2026, 0, 1).getTimezoneOffset());
+      for (const file of files) results.push(await checkPdfSignatures(file));
+    }
+    expect(new Set(results.filter((r) => typeof r === 'number')).size).toBe(3);
+    const reports = results.filter((r) => typeof r !== 'number');
+    for (const report of reports) expect(report).toEqual(reports[0 + (reports.indexOf(report) % 2)]);
+    expect((reports[0] as { signatures: SignatureRow[] }).signatures[0]?.signingTime).toBe('2026-11-23T10:00:00Z');
+  });
+
+  it.each<[string, 0x17 | 0x18, string, string]>([
+    ['GeneralizedTime with Z', 0x18, '20261123100000Z', '2026-11-23T10:00:00Z'],
+    ['UTCTime year 49', 0x17, '491123100000Z', '2049-11-23T10:00:00Z'],
+    ['UTCTime year 50', 0x17, '501123100000Z', '1950-11-23T10:00:00Z'],
+    ['a leap day', 0x17, '280229100000Z', '2028-02-29T10:00:00Z'],
+    ['GeneralizedTime year 0050', 0x18, '00501123100000Z', '0050-11-23T10:00:00Z'],
+    ['GeneralizedTime without Z', 0x18, '20261123100000', ''],
+    ['GeneralizedTime with an offset', 0x18, '20261123100000+0100', ''],
+    ['GeneralizedTime with a fraction', 0x18, '20261123100000.5Z', ''],
+    ['UTCTime garbage', 0x17, 'garbage', ''],
+    ['UTCTime month 13', 0x17, '261323100000Z', ''],
+    ['UTCTime month 00', 0x17, '260023100000Z', ''],
+    ['UTCTime 31 November', 0x17, '261131100000Z', ''],
+    ['UTCTime 29 February of a common year', 0x17, '270229100000Z', ''],
+    ['UTCTime hour 24', 0x17, '261123240000Z', ''],
+    ['UTCTime with bytes after Z', 0x17, '261123100000Zjunk', ''],
+    ['UTCTime without seconds', 0x17, '2611231000Z', ''],
+  ])('a signing time as %s (tag %s, %j) gives %j', async (_name, tag, text, expected) => {
+    const row = await firstRow(await buildSignedPdf({ algorithm: 'ECDSA-P256', rawSigningTime: { tag, text } }));
+    expect(row.status).toBe('intact');
+    expect(row.signingTime).toBe(expected);
+    if (expected === '') expect(row.validAtSigningTime).toBe('unknown');
+  });
+
+  it('a signer certificate date that does not parse makes the signature malformed', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+    const cms = cmsOf(file);
+    const at = indexOf(cms, enc.encode('260101000000Z'));
+    const broken = cms.slice();
+    broken.set(enc.encode('261301000000Z'), at);
+    expect(await firstRow(replaceContents(file, 1, broken))).toMatchObject({ status: 'malformed', detail: 'bad-cms' });
+  });
+
+  it('another certificate date that does not parse is left empty in its row', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256', issuer: 'Tooly CA' });
+    const cms = cmsOf(file);
+    const needle = enc.encode('260101000000Z');
+    const first = indexOf(cms, needle);
+    // The CA certificate comes second in the set: its notBefore is the second occurrence.
+    const second = first + 1 + indexOf(cms.subarray(first + 1), needle);
+    const broken = cms.slice();
+    broken.set(enc.encode('261301000000Z'), second);
+    const report = await checkPdfSignatures(replaceContents(file, 1, broken));
+    expect(report.signatures[0]?.status).toBe('intact');
+    expect(report.certificates.map((c) => [c.role, c.validFrom])).toEqual([
+      ['signer', '2026-01-01T00:00:00Z'],
+      ['other', ''],
+    ]);
+  });
+});
+
+describe('serial numbers (fix round 1)', () => {
+  it.each(['ff01', '00ff01', '01'])('writes the INTEGER content %s exactly as encoded', async (serial) => {
+    const row = await firstRow(await buildSignedPdf({ algorithm: 'ECDSA-P256', serial }));
+    expect(row).toMatchObject({ status: 'intact', serial });
   });
 });

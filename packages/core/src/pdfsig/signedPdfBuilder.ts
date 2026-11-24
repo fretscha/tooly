@@ -25,6 +25,13 @@ export interface BuildOptions {
   serial?: string;
   /** Common name of an issuing CA: the signer's certificate is then signed by that CA and both are embedded. */
   issuer?: string;
+  /**
+   * Hash of the signature itself (the key's hash, the RSA-PSS parameters); default `digest`. The message-digest
+   * attribute and the digestAlgorithm field still use `digest`, as a downgrade attempt would write them.
+   */
+  signatureDigest?: 'SHA-1' | 'SHA-256' | 'SHA-384' | 'SHA-512';
+  /** Writes the signing-time value verbatim: tag 0x17 (UTCTime) or 0x18 (GeneralizedTime) and its ASCII content. */
+  rawSigningTime?: { tag: 0x17 | 0x18; text: string };
 }
 
 const OID_DATA = '1.2.840.113549.1.7.1';
@@ -108,7 +115,8 @@ async function buildCms(options: BuildOptions, signedBytes: Uint8Array<ArrayBuff
   const notAfter = options.notAfter ?? new Date('2036-01-01T00:00:00Z');
   const subject = options.subject ?? 'Tooly Test Signer';
   const serial = options.serial ?? '7f01';
-  const keys = await keyPair(options.algorithm, digest);
+  const signatureDigest = options.signatureDigest ?? digest;
+  const keys = await keyPair(options.algorithm, signatureDigest);
   const dates = { notBefore, notAfter };
   const certificates: pkijs.Certificate[] = [];
   let signer: pkijs.Certificate;
@@ -132,7 +140,11 @@ async function buildCms(options: BuildOptions, signedBytes: Uint8Array<ArrayBuff
     new pkijs.Attribute({ type: OID_MESSAGE_DIGEST, values: [new asn1js.OctetString({ valueHex: messageDigest })] }),
   ];
   const signingTime = options.signingTime === undefined ? new Date('2026-11-23T10:00:00Z') : options.signingTime;
-  if (signingTime) {
+  if (options.rawSigningTime) {
+    const { tag, text } = options.rawSigningTime;
+    const value = new asn1js.Primitive({ idBlock: { tagClass: 1, tagNumber: tag }, valueHex: enc.encode(text) });
+    attributes.push(new pkijs.Attribute({ type: OID_SIGNING_TIME, values: [value] }));
+  } else if (signingTime) {
     const value =
       signingTime.getUTCFullYear() < 2050
         ? new asn1js.UTCTime({ valueDate: signingTime })
@@ -151,7 +163,18 @@ async function buildCms(options: BuildOptions, signedBytes: Uint8Array<ArrayBuff
     ],
     ...(options.includeCertificate === false ? {} : { certificates }),
   });
-  await signed.sign(keys.privateKey, 0, digest);
+  await signed.sign(keys.privateKey, 0, signatureDigest);
+  // pkijs names the signature's hash as the digest algorithm; the field is outside the signed attributes.
+  const digestOid = {
+    'SHA-1': '1.3.14.3.2.26',
+    'SHA-256': '2.16.840.1.101.3.4.2.1',
+    'SHA-384': '2.16.840.1.101.3.4.2.2',
+    'SHA-512': '2.16.840.1.101.3.4.2.3',
+  }[digest];
+  (signed.signerInfos[0] as pkijs.SignerInfo).digestAlgorithm = new pkijs.AlgorithmIdentifier({
+    algorithmId: digestOid,
+    algorithmParams: new asn1js.Null(),
+  });
   if (options.timestampAttribute) {
     const token = new asn1js.Sequence({ value: [new asn1js.ObjectIdentifier({ value: OID_SIGNED_DATA })] });
     const info = signed.signerInfos[0] as pkijs.SignerInfo;

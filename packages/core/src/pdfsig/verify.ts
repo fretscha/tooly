@@ -25,16 +25,17 @@ export interface SignatureRow {
   /** RFC 4514 subject of the signer certificate, '' when unknown. */
   signer: string;
   issuer: string;
-  /** Lower-case hex without separators. */
+  /** The serial INTEGER's content bytes exactly as encoded, lower-case hex (a leading 00 is kept: ff01 and 00ff01
+   * are different numbers). */
   serial: string;
-  /** Signed attribute as UTC ISO 8601, '' when absent. */
+  /** Signed attribute as UTC ISO 8601 to the second, '' when absent or not a valid UTC time. */
   signingTime: string;
   validAtSigningTime: 'yes' | 'no' | 'unknown';
   /** 'SHA-256' …, or the dotted OID when unknown. */
   digestAlgorithm: string;
   /** 'RSA PKCS#1 v1.5' | 'RSA-PSS' | 'ECDSA P-256' …, or the dotted OID. */
   signatureAlgorithm: string;
-  /** True for SHA-1. */
+  /** True when SHA-1 is involved: as the digest or as the signature's own hash. */
   weakDigest: boolean;
   /** Subject equals issuer and the certificate's signature verifies with its own key. */
   selfSigned: boolean;
@@ -48,7 +49,9 @@ export interface CertificateRow {
   role: 'signer' | 'other';
   subject: string;
   issuer: string;
+  /** As SignatureRow.serial. */
   serial: string;
+  /** UTC ISO 8601 to the second; '' when the date is not a valid UTC time. */
   validFrom: string;
   validTo: string;
   /** Fingerprint of the DER, lower-case hex. */
@@ -113,6 +116,20 @@ class Verdict {
   }
 }
 
+// Bytes that pkijs or asn1js would otherwise re-parse with asn1js's default limits (10,000 nodes each time) are parsed
+// here, with limits that fit exactly what may be there.
+const ONE_PRIMITIVE = { maxDepth: 0, maxNodes: 1, parseEmbedded: false, requireFullInput: true } as const;
+const TWO_INTEGERS = { maxDepth: 1, maxNodes: 3, parseEmbedded: false, requireFullInput: true } as const;
+
+// RFC 8017 needs sLen <= emLen - hLen - 2; 1,024 bytes is beyond any key WebCrypto accepts and keeps the number sane.
+const MAX_PSS_SALT = 1024;
+
+const CURVE_BYTES: ReadonlyMap<string, number> = new Map([
+  ['P-256', 32],
+  ['P-384', 48],
+  ['P-521', 66],
+]);
+
 const toHex = (bytes: Uint8Array): string => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
@@ -122,39 +139,61 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-/** UTC ISO 8601 to the second, written from the parsed instant (toISOString is locale-independent). */
-function iso(date: Date): string {
-  if (Number.isNaN(date.getTime())) throw new BadCms();
-  return date.toISOString().replace('.000Z', 'Z');
+const UTC_TIME = /^(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/;
+const GENERALIZED_TIME = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})Z$/;
+
+const daysIn = (year: number, month: number): number =>
+  month === 2
+    ? year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+      ? 29
+      : 28
+    : [4, 6, 9, 11].includes(month)
+      ? 30
+      : 31;
+
+/**
+ * The instant of a UTCTime or GeneralizedTime, read from its own bytes: only the UTC forms with seconds and Z that
+ * RFC 5280 allows, with real calendar ranges. asn1js's own conversion reads a time without Z as local time (so the
+ * answer would depend on the machine's time zone) and rolls invalid dates over; it is not used.
+ */
+function utcTime(node: unknown): Date | null {
+  // GeneralizedTime is a subclass of UTCTime in asn1js, so it is asked first.
+  const generalized = node instanceof asn1js.GeneralizedTime;
+  const utc = !generalized && node instanceof asn1js.UTCTime;
+  if ((!utc && !generalized) || node.idBlock.isConstructed) return null;
+  const bytes = node.valueBlock.valueHexView;
+  if (bytes.length > 15) return null;
+  const match = (utc ? UTC_TIME : GENERALIZED_TIME).exec(String.fromCharCode(...bytes));
+  if (!match) return null;
+  const [y, mo, d, h, mi, s] = match.slice(1).map(Number) as [number, number, number, number, number, number];
+  const year = utc ? (y < 50 ? 2000 + y : 1900 + y) : y;
+  if (mo < 1 || mo > 12 || d < 1 || d > daysIn(year, mo) || h > 23 || mi > 59 || s > 59) return null;
+  // Date.UTC maps years 0-99 to 1900-1999; setUTCFullYear does not.
+  const date = new Date(Date.UTC(2000, mo - 1, d, h, mi, s));
+  date.setUTCFullYear(year);
+  return date;
 }
 
-/** A positive serial's leading 00 is sign padding of the DER integer, not part of the number. */
-function serialHex(serial: asn1js.Integer): string {
-  const bytes = serial.valueBlock.valueHexView;
-  const trimmed = bytes.length > 1 && bytes[0] === 0 && (bytes[1] as number) >= 0x80 ? bytes.subarray(1) : bytes;
-  return toHex(trimmed);
-}
+/** UTC ISO 8601 to the second (toISOString is locale- and zone-independent; whole seconds only). */
+const iso = (date: Date): string => date.toISOString().replace('.000Z', 'Z');
 
-/** The RFC 4514 string of a parsed name, from its own encoding (pkijs flattens multi-valued RDNs). */
-function nameOf(name: pkijs.RelativeDistinguishedNames): string {
-  const parsed = asn1js.fromBER(name.valueBeforeDecode, { parseEmbedded: false });
-  if (parsed.offset === -1 || !(parsed.result instanceof asn1js.Sequence)) throw new BadCms();
-  const rdns = parsed.result.valueBlock.value.map((set) => {
+/** RFC 4514 string of a name node of our own parse (pkijs flattens multi-valued RDNs, so its objects are not used). */
+function nameOf(node: unknown): string {
+  if (!(node instanceof asn1js.Sequence)) throw new BadCms();
+  const rdns = node.valueBlock.value.map((set) => {
     if (!(set instanceof asn1js.Set)) throw new BadCms();
     return set.valueBlock.value.map((pair) => {
       if (!(pair instanceof asn1js.Sequence)) throw new BadCms();
       const [type, value] = pair.valueBlock.value;
       if (!(type instanceof asn1js.ObjectIdentifier) || !value) throw new BadCms();
       // RFC 4514 2.4: a value that is not a string is written as # and the hex of its encoding.
-      const text =
-        value instanceof asn1js.BaseStringBlock ? value.getValue() : `#${toHex(value.valueBeforeDecodeView)}`;
-      return { type: type.valueBlock.toString(), value: text };
+      return value instanceof asn1js.BaseStringBlock
+        ? { type: type.valueBlock.toString(), value: value.getValue() }
+        : { type: type.valueBlock.toString(), value: `#${toHex(value.valueBeforeDecodeView)}`, encoded: true };
     });
   });
   return distinguishedName(rdns);
 }
-
-const nameBytes = (name: pkijs.RelativeDistinguishedNames): Uint8Array => new Uint8Array(name.valueBeforeDecode);
 
 /** The only value of the single attribute of `type`; undefined when absent, bad-cms when repeated or multi-valued. */
 function attribute(attrs: readonly pkijs.Attribute[], type: string): unknown {
@@ -164,40 +203,79 @@ function attribute(attrs: readonly pkijs.Attribute[], type: string): unknown {
   return found[0].values[0] as unknown;
 }
 
-/** The embedded certificates (at most MAX_CERTIFICATES) with the exact bytes each was embedded as. */
-function certificatesOf(
-  signedDataSchema: asn1js.Sequence,
-  signed: pkijs.SignedData,
-): { cert: pkijs.Certificate; der: Uint8Array }[] {
-  const set = signedDataSchema.valueBlock.value.find(
-    (el) => el.idBlock.tagClass === 3 && el.idBlock.tagNumber === 0 && el instanceof asn1js.Constructed,
-  );
-  if (!(set instanceof asn1js.Constructed)) return [];
-  const parsed = signed.certificates ?? [];
-  const out: { cert: pkijs.Certificate; der: Uint8Array }[] = [];
-  // pkijs builds one entry per element of the set, in order, so the two lists line up.
-  for (let i = 0; i < Math.min(set.valueBlock.value.length, MAX_CERTIFICATES); i++) {
-    const cert = parsed[i];
-    const element = set.valueBlock.value[i];
-    if (cert instanceof pkijs.Certificate && element) out.push({ cert, der: element.valueBeforeDecodeView });
-  }
-  return out;
+/**
+ * An embedded certificate. pkijs checks its structure; everything this module reads comes from the nodes of our own
+ * bounded parse, so no pkijs getter (Extension.parsedValue, PublicKeyInfo.parsedKey) parses anything again.
+ */
+interface Embedded {
+  cert: pkijs.Certificate;
+  der: Uint8Array;
+  tbs: Uint8Array;
+  serial: Uint8Array;
+  issuer: asn1js.Sequence;
+  subject: asn1js.Sequence;
+  notBefore: Date | null;
+  notAfter: Date | null;
+  spki: Uint8Array;
 }
 
-function findSigner(
-  info: pkijs.SignerInfo,
-  certs: readonly { cert: pkijs.Certificate; der: Uint8Array }[],
-): pkijs.Certificate | null {
+function embedded(element: asn1js.BaseBlock): Embedded {
+  const cert = new pkijs.Certificate({ schema: element });
+  const tbs = element instanceof asn1js.Sequence ? element.valueBlock.value[0] : undefined;
+  if (!(tbs instanceof asn1js.Sequence)) throw new BadCms();
+  const fields = tbs.valueBlock.value;
+  // The version is an optional [0] in front.
+  const at = fields[0]?.idBlock.tagClass === 3 ? 1 : 0;
+  const [serial, , issuer, validity, subject, spki] = fields.slice(at, at + 6);
+  if (
+    !(serial instanceof asn1js.Integer) ||
+    !(issuer instanceof asn1js.Sequence) ||
+    !(validity instanceof asn1js.Sequence) ||
+    !(subject instanceof asn1js.Sequence) ||
+    !spki
+  ) {
+    throw new BadCms();
+  }
+  return {
+    cert,
+    der: element.valueBeforeDecodeView,
+    tbs: tbs.valueBeforeDecodeView,
+    serial: serial.valueBlock.valueHexView,
+    issuer,
+    subject,
+    notBefore: utcTime(validity.valueBlock.value[0]),
+    notAfter: utcTime(validity.valueBlock.value[1]),
+    spki: spki.valueBeforeDecodeView,
+  };
+}
+
+/** The certificates (at most MAX_CERTIFICATES) of the SignedData; attribute and other certificate formats are skipped. */
+function certificatesOf(signedData: asn1js.Sequence): Embedded[] {
+  const set = signedData.valueBlock.value.find((el) => el.idBlock.tagClass === 3 && el.idBlock.tagNumber === 0);
+  if (!(set instanceof asn1js.Constructed)) return [];
+  return set.valueBlock.value
+    .slice(0, MAX_CERTIFICATES)
+    .filter((el) => el.idBlock.tagClass === 1)
+    .map(embedded);
+}
+
+/** The subject key identifier of a certificate, from one primitive OCTET STRING that is the whole extension value. */
+function subjectKeyId(cert: pkijs.Certificate): Uint8Array | null {
+  const ext = cert.extensions?.find((e) => e.extnID === OID_SUBJECT_KEY_ID);
+  if (!ext || ext.extnValue.idBlock.isConstructed) return null;
+  const parsed = asn1js.fromBER(ext.extnValue.valueBlock.valueHexView, ONE_PRIMITIVE);
+  const value = parsed.result;
+  if (parsed.offset === -1 || !(value instanceof asn1js.OctetString) || value.idBlock.isConstructed) return null;
+  return value.valueBlock.valueHexView;
+}
+
+function findSigner(info: pkijs.SignerInfo, certs: readonly Embedded[]): Embedded | null {
   const sid: unknown = info.sid;
   if (sid instanceof pkijs.IssuerAndSerialNumber) {
     // Byte comparison: RFC 5652 matches the encoded issuer, and pkijs's own name comparison is locale-dependent.
-    const issuer = nameBytes(sid.issuer);
+    const issuer = new Uint8Array(sid.issuer.valueBeforeDecode);
     const serial = sid.serialNumber.valueBlock.valueHexView;
-    const match = certs.find(
-      ({ cert }) =>
-        sameBytes(nameBytes(cert.issuer), issuer) && sameBytes(cert.serialNumber.valueBlock.valueHexView, serial),
-    );
-    return match?.cert ?? null;
+    return certs.find((c) => sameBytes(c.issuer.valueBeforeDecodeView, issuer) && sameBytes(c.serial, serial)) ?? null;
   }
   // [0] SubjectKeyIdentifier, primitive or (BER) constructed around an OCTET STRING.
   if (!(sid instanceof asn1js.BaseBlock) || sid.idBlock.tagClass !== 3 || sid.idBlock.tagNumber !== 0) {
@@ -206,58 +284,142 @@ function findSigner(
   let keyId: Uint8Array;
   if (sid instanceof asn1js.Constructed) {
     const inner = sid.valueBlock.value[0];
-    if (!(inner instanceof asn1js.OctetString)) throw new BadCms();
+    if (sid.valueBlock.value.length !== 1 || !(inner instanceof asn1js.OctetString)) throw new BadCms();
     keyId = inner.valueBlock.valueHexView;
   } else if (sid instanceof asn1js.Primitive) {
     keyId = sid.valueBlock.valueHexView;
   } else {
     throw new BadCms();
   }
-  for (const { cert } of certs) {
-    const ext = cert.extensions?.find((e) => e.extnID === OID_SUBJECT_KEY_ID);
-    if (
-      ext &&
-      ext.parsedValue instanceof asn1js.OctetString &&
-      sameBytes(ext.parsedValue.valueBlock.valueHexView, keyId)
-    ) {
-      return cert;
-    }
+  for (const c of certs) {
+    const ski = subjectKeyId(c.cert);
+    if (ski && sameBytes(ski, keyId)) return c;
     // RFC 5280 4.2.1.2 method (1): the SHA-1 of the public key bits, for certificates without the extension.
-    if (sameBytes(sha1(cert.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView), keyId)) return cert;
+    if (sameBytes(sha1(c.cert.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView), keyId)) return c;
   }
   return null;
 }
 
+/** How to verify a signature with WebCrypto. */
 type Scheme =
-  | { family: 'rsa' | 'pss' | 'ecdsa'; label: string; hash: string }
+  | { family: 'rsa'; label: string; hash: string }
+  | { family: 'pss'; label: string; hash: string; saltLength: number }
+  | { family: 'ecdsa'; label: string; hash: string }
   | { family: 'unsupported'; label: string; hash: string };
 
-/** Classifies the SignerInfo's signature algorithm; `digest` is the name of its digest algorithm. */
-function schemeOf(algorithm: pkijs.AlgorithmIdentifier, digest: string): Scheme {
+/** The RSA-PSS parameters WebCrypto can verify: MGF1 with the message hash, trailer field 1, a sane salt length. */
+function pssScheme(params: unknown): Scheme {
+  const pss = new pkijs.RSASSAPSSParams({ schema: params });
+  const hash = DIGESTS.get(pss.hashAlgorithm.algorithmId) ?? '';
+  const mgf = pss.maskGenAlgorithm;
+  const mgfHash =
+    mgf.algorithmId === OID_MGF1 && mgf.algorithmParams
+      ? new pkijs.AlgorithmIdentifier({ schema: mgf.algorithmParams }).algorithmId
+      : '';
+  const salt = pss.saltLength;
+  const usable =
+    hash !== '' &&
+    DIGESTS.get(mgfHash) === hash &&
+    pss.trailerField === 1 &&
+    Number.isSafeInteger(salt) &&
+    salt >= 0 &&
+    salt <= MAX_PSS_SALT;
+  return usable
+    ? { family: 'pss', label: 'RSA-PSS', hash, saltLength: salt }
+    : { family: 'unsupported', label: 'RSA-PSS', hash };
+}
+
+/**
+ * Classifies a signature algorithm. With `digest` (a SignerInfo), the signature's own hash must be the digest
+ * algorithm: digestAlgorithm sits outside the signed attributes, so a mismatch could hide a weaker hash.
+ */
+function schemeOf(algorithm: pkijs.AlgorithmIdentifier, digest: string | null): Scheme {
   const id = algorithm.algorithmId;
-  if (id === OID_RSA) return { family: 'rsa', label: 'RSA PKCS#1 v1.5', hash: digest };
-  if (RSA_WITH.has(id)) {
-    const hash = RSA_WITH.get(id) ?? '';
-    return { family: hash === digest ? 'rsa' : 'unsupported', label: 'RSA PKCS#1 v1.5', hash };
+  let scheme: Scheme;
+  if (id === OID_RSA && digest !== null) scheme = { family: 'rsa', label: 'RSA PKCS#1 v1.5', hash: digest };
+  else if (RSA_WITH.has(id)) scheme = { family: 'rsa', label: 'RSA PKCS#1 v1.5', hash: RSA_WITH.get(id) ?? '' };
+  else if (id === OID_EC_PUBLIC_KEY && digest !== null) scheme = { family: 'ecdsa', label: 'ECDSA', hash: digest };
+  else if (ECDSA_WITH.has(id)) scheme = { family: 'ecdsa', label: 'ECDSA', hash: ECDSA_WITH.get(id) ?? '' };
+  else if (id === OID_RSA_PSS) scheme = pssScheme(algorithm.algorithmParams);
+  else return { family: 'unsupported', label: id, hash: '' };
+  if (digest !== null && scheme.hash !== digest)
+    return { family: 'unsupported', label: scheme.label, hash: scheme.hash };
+  return scheme;
+}
+
+/** The named curve of an EC key, '' for another kind of key or a curve WebCrypto lacks; the curve OID either way. */
+function curveOf(cert: pkijs.Certificate): { curve: string; oid: string } {
+  const key = cert.subjectPublicKeyInfo.algorithm;
+  if (key.algorithmId !== OID_EC_PUBLIC_KEY) return { curve: '', oid: '' };
+  const params: unknown = key.algorithmParams;
+  const oid = params instanceof asn1js.ObjectIdentifier ? params.valueBlock.toString() : '';
+  return { curve: CURVES.get(oid) ?? '', oid };
+}
+
+/**
+ * An ECDSA signature value as WebCrypto wants it (r and s, each padded to the curve size), from exactly
+ * SEQUENCE { INTEGER, INTEGER } with nothing after it; null for anything else.
+ */
+function ecdsaRaw(value: Uint8Array, size: number): Uint8Array<ArrayBuffer> | null {
+  const parsed = asn1js.fromBER(value, TWO_INTEGERS);
+  const seq = parsed.result;
+  if (parsed.offset !== value.length || !(seq instanceof asn1js.Sequence) || seq.valueBlock.value.length !== 2) {
+    return null;
   }
-  if (id === OID_EC_PUBLIC_KEY) return { family: 'ecdsa', label: 'ECDSA', hash: digest };
-  if (ECDSA_WITH.has(id)) {
-    const hash = ECDSA_WITH.get(id) ?? '';
-    return { family: hash === digest ? 'ecdsa' : 'unsupported', label: 'ECDSA', hash };
+  const out = new Uint8Array(2 * size);
+  for (const [k, int] of seq.valueBlock.value.entries()) {
+    if (!(int instanceof asn1js.Integer) || int.idBlock.isConstructed) return null;
+    let bytes = int.valueBlock.valueHexView;
+    if (bytes.length === 0 || ((bytes[0] as number) & 0x80) !== 0) return null;
+    while (bytes.length > 1 && bytes[0] === 0) bytes = bytes.subarray(1);
+    if (bytes.length > size) return null;
+    out.set(bytes, k * size + size - bytes.length);
   }
-  if (id === OID_RSA_PSS) {
-    const params = new pkijs.RSASSAPSSParams({ schema: algorithm.algorithmParams });
-    const hash = DIGESTS.get(params.hashAlgorithm.algorithmId) ?? '';
-    const mgf = params.maskGenAlgorithm;
-    const mgfHash =
-      mgf.algorithmId === OID_MGF1 && mgf.algorithmParams
-        ? new pkijs.AlgorithmIdentifier({ schema: mgf.algorithmParams }).algorithmId
-        : '';
-    // WebCrypto's RSA-PSS uses MGF1 with the message hash and trailer field 1, nothing else.
-    const usable = hash !== '' && DIGESTS.get(mgfHash) === hash && params.trailerField === 1;
-    return { family: usable ? 'pss' : 'unsupported', label: 'RSA-PSS', hash };
+  return out;
+}
+
+/** Verifies `signature` over `data` with the SubjectPublicKeyInfo `spki`, by WebCrypto alone. */
+async function verifySignature(
+  scheme: Exclude<Scheme, { family: 'unsupported' }>,
+  curve: string,
+  spki: Uint8Array,
+  signature: Uint8Array,
+  data: Uint8Array,
+): Promise<boolean> {
+  const subtle = globalThis.crypto.subtle;
+  const hash = { name: scheme.hash };
+  if (scheme.family === 'ecdsa') {
+    const size = CURVE_BYTES.get(curve);
+    const raw = size === undefined ? null : ecdsaRaw(signature, size);
+    if (!raw) return false;
+    const key = await subtle.importKey('spki', spki.slice(), { name: 'ECDSA', namedCurve: curve }, false, ['verify']);
+    return subtle.verify({ name: 'ECDSA', hash }, key, raw, data.slice());
   }
-  return { family: 'unsupported', label: id, hash: '' };
+  if (scheme.family === 'pss') {
+    const key = await subtle.importKey('spki', spki.slice(), { name: 'RSA-PSS', hash }, false, ['verify']);
+    return subtle.verify({ name: 'RSA-PSS', saltLength: scheme.saltLength }, key, signature.slice(), data.slice());
+  }
+  const key = await subtle.importKey('spki', spki.slice(), { name: 'RSASSA-PKCS1-v1_5', hash }, false, ['verify']);
+  return subtle.verify('RSASSA-PKCS1-v1_5', key, signature.slice(), data.slice());
+}
+
+/** Whether the key of `cert` can make signatures of `scheme` at all. */
+function keyFits(cert: pkijs.Certificate, scheme: Scheme): boolean {
+  const key = cert.subjectPublicKeyInfo.algorithm.algorithmId;
+  return scheme.family === 'ecdsa' ? key === OID_EC_PUBLIC_KEY : key === OID_RSA || key === OID_RSA_PSS;
+}
+
+async function selfSigned(c: Embedded): Promise<boolean> {
+  if (!sameBytes(c.subject.valueBeforeDecodeView, c.issuer.valueBeforeDecodeView)) return false;
+  try {
+    const scheme = schemeOf(c.cert.signatureAlgorithm, null);
+    if (scheme.family === 'unsupported' || !keyFits(c.cert, scheme)) return false;
+    const signature = c.cert.signatureValue.valueBlock.valueHexView;
+    return await verifySignature(scheme, curveOf(c.cert).curve, c.spki, signature, c.tbs);
+  } catch {
+    // A key WebCrypto refuses: not shown to be self-signed.
+    return false;
+  }
 }
 
 const blankRow = (raw: RawSignature): SignatureRow => ({
@@ -288,30 +450,21 @@ async function digestRanges(file: Uint8Array, ranges: NonNullable<RawSignature['
   return new Uint8Array(await globalThis.crypto.subtle.digest(hash, data));
 }
 
-async function selfSigned(cert: pkijs.Certificate, engine: pkijs.CryptoEngine): Promise<boolean> {
-  if (!sameBytes(nameBytes(cert.subject), nameBytes(cert.issuer))) return false;
-  try {
-    return await engine.verifyWithPublicKey(
-      cert.tbsView.slice(),
-      cert.signatureValue,
-      cert.subjectPublicKeyInfo,
-      cert.signatureAlgorithm,
-    );
-  } catch {
-    // An algorithm WebCrypto lacks, or a broken certificate signature: not shown to be self-signed.
-    return false;
-  }
-}
-
-/** Parses the CMS blob into SignedData; anything unusable throws. */
+/**
+ * Parses the CMS blob; anything unusable throws. pkijs gets the SignedData without its certificate and CRL sets: it
+ * would build every entry, attribute certificates with their eagerly re-parsed names included, and only the first
+ * MAX_CERTIFICATES plain certificates are needed.
+ */
 function parseSignedData(cms: Uint8Array): { signed: pkijs.SignedData; schema: asn1js.Sequence } {
   const parsed = asn1js.fromBER(cms, { maxDepth: MAX_CMS_DEPTH, maxNodes: MAX_CMS_NODES, parseEmbedded: false });
   if (parsed.offset === -1) throw new BadCms();
   // An indefinite-length blob reaches us with the gap's zero padding still behind it; anything else is not padding.
   for (let i = parsed.offset; i < cms.length; i++) if (cms[i] !== 0) throw new BadCms();
   const info = new pkijs.ContentInfo({ schema: parsed.result });
-  if (info.contentType !== OID_SIGNED_DATA || !(info.content instanceof asn1js.Sequence)) throw new BadCms();
-  return { signed: new pkijs.SignedData({ schema: info.content }), schema: info.content };
+  const schema: unknown = info.content;
+  if (info.contentType !== OID_SIGNED_DATA || !(schema instanceof asn1js.Sequence)) throw new BadCms();
+  const core = new asn1js.Sequence({ value: schema.valueBlock.value.filter((el) => el.idBlock.tagClass !== 3) });
+  return { signed: new pkijs.SignedData({ schema: core }), schema };
 }
 
 /** Fills `row` and `certRows` as far as the checks get; returns or throws the verdict. */
@@ -324,70 +477,62 @@ async function verifyOne(
 ): Promise<Verdict> {
   const ranges = raw.ranges;
   if (!ranges) throw new BadCms();
-  const engine = new pkijs.CryptoEngine({ name: 'tooly', crypto: globalThis.crypto });
   const { signed, schema } = parseSignedData(cms);
   if (signed.signerInfos.length !== 1) return new Verdict('malformed', 'signer-count');
   const info = signed.signerInfos[0] as pkijs.SignerInfo;
 
-  const certs = certificatesOf(schema, signed);
+  const certs = certificatesOf(schema);
   const signer = findSigner(info, certs);
-  for (const { cert, der } of certs) {
+  // The signer's validity is part of the answer; a date there that is not a valid UTC time makes the CMS unusable.
+  if (signer && (!signer.notBefore || !signer.notAfter)) throw new BadCms();
+  for (const c of certs) {
     certRows.push({
       signature: raw.index,
-      role: cert === signer ? 'signer' : 'other',
-      subject: nameOf(cert.subject),
-      issuer: nameOf(cert.issuer),
-      serial: serialHex(cert.serialNumber),
-      validFrom: iso(cert.notBefore.value),
-      validTo: iso(cert.notAfter.value),
+      role: c === signer ? 'signer' : 'other',
+      subject: nameOf(c.subject),
+      issuer: nameOf(c.issuer),
+      serial: toHex(c.serial),
+      validFrom: c.notBefore ? iso(c.notBefore) : '',
+      validTo: c.notAfter ? iso(c.notAfter) : '',
       // Synchronous: up to 100 small digests per signature would otherwise each wait for a WebCrypto round trip.
-      sha256: toHex(sha256(der)),
+      sha256: toHex(sha256(c.der)),
     });
   }
 
   const digestOid = info.digestAlgorithm.algorithmId;
   const digest = DIGESTS.get(digestOid);
   row.digestAlgorithm = digest ?? digestOid;
-  row.weakDigest = digest === 'SHA-1';
   const scheme = schemeOf(info.signatureAlgorithm, digest ?? '');
   row.signatureAlgorithm = scheme.label;
+  row.weakDigest = digest === 'SHA-1' || scheme.hash === 'SHA-1';
   const attrs = info.signedAttrs?.attributes ?? [];
-  const time = attribute(attrs, OID_SIGNING_TIME);
-  let signedAt: Date | null = null;
-  if (time !== undefined) {
-    if (!(time instanceof asn1js.UTCTime) && !(time instanceof asn1js.GeneralizedTime)) throw new BadCms();
-    signedAt = time.toDate();
-    row.signingTime = iso(signedAt);
-  }
+  // A signing time that is not a valid UTC time is reported as absent; it does not decide the status.
+  const signedAt = utcTime(attribute(attrs, OID_SIGNING_TIME));
+  if (signedAt) row.signingTime = iso(signedAt);
   row.timestampToken = (info.unsignedAttrs?.attributes ?? []).some((a) => a.type === OID_TIMESTAMP_TOKEN);
 
-  let curve = '';
+  const key = signer ? curveOf(signer.cert) : { curve: '', oid: '' };
   if (signer) {
     row.signer = nameOf(signer.subject);
     row.issuer = nameOf(signer.issuer);
-    row.serial = serialHex(signer.serialNumber);
-    row.selfSigned = await selfSigned(signer, engine);
-    if (signedAt) {
+    row.serial = toHex(signer.serial);
+    row.selfSigned = await selfSigned(signer);
+    if (signedAt && signer.notBefore && signer.notAfter) {
       // The signer's own claim of when it signed; never today's date, so the answer does not change over time.
       const at = signedAt.getTime();
-      const inside = at >= signer.notBefore.value.getTime() && at <= signer.notAfter.value.getTime();
-      row.validAtSigningTime = inside ? 'yes' : 'no';
+      row.validAtSigningTime = at >= signer.notBefore.getTime() && at <= signer.notAfter.getTime() ? 'yes' : 'no';
     }
-    // An ECDSA signature with a key of another kind is left to the key check below (signature-invalid).
-    if (scheme.family === 'ecdsa' && signer.subjectPublicKeyInfo.algorithm.algorithmId === OID_EC_PUBLIC_KEY) {
-      const params: unknown = signer.subjectPublicKeyInfo.algorithm.algorithmParams;
-      const curveOid = params instanceof asn1js.ObjectIdentifier ? params.valueBlock.toString() : '';
-      curve = CURVES.get(curveOid) ?? '';
-      row.signatureAlgorithm = `ECDSA ${curve || curveOid}`.trim();
-    }
+    if (scheme.family === 'ecdsa' && key.oid) row.signatureAlgorithm = `ECDSA ${key.curve || key.oid}`;
   }
 
   // The two detached sub-filters sign the PDF bytes through the message-digest attribute and carry no content.
   if (!info.signedAttrs || signed.encapContentInfo.eContent) return new Verdict('unsupported', 'sub-filter');
   if (!digest) return new Verdict('unsupported', 'digest-algorithm');
   if (scheme.family === 'unsupported') return new Verdict('unsupported', 'signature-algorithm');
-  const ecKey = signer?.subjectPublicKeyInfo.algorithm.algorithmId === OID_EC_PUBLIC_KEY;
-  if (ecKey && scheme.family === 'ecdsa' && !curve) return new Verdict('unsupported', 'signature-algorithm');
+  // An ECDSA signature with a key of another kind is left to the key check below (signature-invalid).
+  if (scheme.family === 'ecdsa' && key.oid !== '' && !key.curve) {
+    return new Verdict('unsupported', 'signature-algorithm');
+  }
 
   const contentType = attribute(attrs, OID_CONTENT_TYPE);
   if (
@@ -402,17 +547,9 @@ async function verifyOne(
   if (!sameBytes(actual, claimed.valueBlock.valueHexView)) return new Verdict('digest-mismatch');
 
   if (!signer) return new Verdict('no-signer-certificate');
-  const keyOid = signer.subjectPublicKeyInfo.algorithm.algorithmId;
-  const keyFits =
-    scheme.family === 'ecdsa' ? keyOid === OID_EC_PUBLIC_KEY : keyOid === OID_RSA || keyOid === OID_RSA_PSS;
-  if (!keyFits) return new Verdict('signature-invalid');
-  const ok = await engine.verifyWithPublicKey(
-    info.signedAttrs.encodedValue,
-    info.signature,
-    signer.subjectPublicKeyInfo,
-    info.signatureAlgorithm,
-    scheme.hash,
-  );
+  if (!keyFits(signer.cert, scheme)) return new Verdict('signature-invalid');
+  const signedAttrs = new Uint8Array(info.signedAttrs.encodedValue);
+  const ok = await verifySignature(scheme, key.curve, signer.spki, info.signature.valueBlock.valueHexView, signedAttrs);
   return new Verdict(ok ? 'intact' : 'signature-invalid');
 }
 
