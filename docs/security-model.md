@@ -555,7 +555,10 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
   The size of the blob is not used as an estimate of its cost. pkijs is handed the SignedData without its certificate
   and revocation-list sets, and the code never reads the pkijs getters that would parse parts again
   (`Extension.parsedValue`, `PublicKeyInfo.parsedKey`); the only further parses (a subject key identifier, an ECDSA
-  signature value) allow one and three nodes. At most 100 certificates are read per signature. Times are read from
+  signature value, an RSA public key) allow one, three and three nodes. At most 100 certificates are read per
+  signature. Entries that share a gap share its signature data, which is parsed, and whose certificate rows and names
+  are built, once per call; only the digest and the signature check run per entry. A written name is at most 1,024
+  characters (`MAX_NAME_CHARS`, then `…`), and escaping stops at that bound. Times are read from
   their own bytes (only the UTC forms with seconds and `Z`), so the answer does not depend on the machine's time zone,
   and the verdict never depends on the current date. pkijs is never given a way to fetch anything: no OCSP, no CRL,
   no AIA, and the tool makes no network request on any surface.
@@ -563,11 +566,15 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
   is checked (a `RangeError` from deep recursion included) ends that signature only, as `malformed` with detail
   `bad-cms`; the next signature is still checked, the run does not fail and the worker does not crash. A library's
   error text is never passed on, and the tool's own messages never contain file content.
-- **Measured worst cases** at the limits, in Node on the development machine with the worker pool's 256 MB heap
-  limit, for a 10 MiB file with 25 entries: an intact signature with 100 certificates and 4,650 nodes took 1.0 to 1.1
-  seconds and 24 MB; a hostile file that makes the signer search compute many subject key identifiers 0.8 seconds; an
-  ECDSA-heavy file with 150 filler certificates 0.9 seconds and 38 MB. All are well inside the 5 second limit of the
-  browser worker and of `CALL_TIMEOUT_MS`. A browser's own figures can differ.
+- **Measured worst cases** at the limits, in Node 26 on the development machine with the worker pool's 256 MB heap
+  limit (peak old generation), for 25 entries: a 10 MiB file whose entries share an intact signature with 100
+  certificates took 0.18 seconds and 10 MB; a hostile file that makes the signer search compute many subject key
+  identifiers 0.17 seconds; 25 distinct signatures of 100 certificates each, every name cut at the bound, 0.7 to 1.0
+  seconds and 20 MB; a 527 kB file of 25 entries sharing a 240 kB signature whose certificate name is 86,000 control
+  characters 0.03 seconds and 150 kB of result (before the name bound: 3.6 seconds and 32 MB). All are well inside
+  the 5 second limit of the browser worker and of `CALL_TIMEOUT_MS`. The result itself can reach about 7.3 MB of JSON
+  at the limits (2,500 certificate rows, each with two names of about 1,024 characters, which JSON escaping lengthens),
+  below the server's 8 MiB output cap; the browser shows it as it is. A browser's own figures can differ.
 - **Privacy.** The file is in neither `urlFields` nor `persistFields`, so the web UI never writes it, or anything read
   from it, to the page URL or to browser storage. An e2e test (`tests/e2e/specs/secrets.spec.ts`) checks the signer's
   name of the example: allowed inside the result element, nowhere else, and nowhere after a reload.
