@@ -397,7 +397,7 @@ host they report `webcrypto-unavailable`.
   with `invalid-phone`. A `phone-context` starting with `+` is read only when no default country is given.
 - **PDF signature checker:** says for each signature whether the bytes it covers are unchanged and whether the signature
   over them matches under the key of the certificate that came with it, and shows who signed. The headline is
-  `all-intact` only when every signature is intact and the last one covers the whole file; when every signature is
+  `all-intact` only when every signature is intact and one of them covers the whole file; when every signature is
   intact but bytes follow the last one, it is `intact-then-changed` (those bytes are signed by nobody). **It does not
   check** whether the signer's certificate is trusted or qualified (no chain is built to a trusted root, no eIDAS
   trusted list is read), whether a certificate was revoked (no CRL or OCSP is fetched; the tool makes no network
@@ -418,7 +418,12 @@ host they report `webcrypto-unavailable`.
   PDF's object tree: one inside a compressed object stream is not seen (a real signature cannot be there), and a
   `/ByteRange` written into a comment or a string is listed as a signature although a PDF viewer would not show it.
   Bytes appended after a signature can declare ranges that include it, so the same signature can be listed twice; the
-  second entry is never `intact`, and it means the file was changed after that signature. Dates are UTC to the second; a
+  second entry is never `intact`, and it means the file was changed after that signature. One or two bytes after the
+  signed range, such as a line break added by a transfer, also give `intact-then-changed`: look at "Bytes added
+  afterwards". Files prepared for long-term archiving often carry supporting data (such as certificate status
+  information) added after the last signature (then `intact-then-changed`) or a document timestamp (sub-filter
+  `ETSI.RFC3161`, listed as `unsupported`, so the result is `problems`): neither means that the signatures shown as
+  intact were broken. Dates are UTC to the second; a
   signing time that is not a plain UTC time ending in `Z` is reported as absent. Names are RFC 4514 strings in which
   invisible, bidirectional and control characters are written as `\XX` UTF-8 byte pairs; a serial number is the hex of
   its encoded bytes (a leading `00` kept). Through the HTTP API a request body is at most `MAX_BODY_BYTES` (1,048,576

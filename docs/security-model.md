@@ -570,7 +570,7 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
   name of the example: allowed inside the result element, nowhere else, and nowhere after a reload.
 - **What the result does not mean.** "Intact" says the covered bytes are unchanged and the signature matches them
   under the key of the certificate that came with it; it is not a trust decision (no chain to a trusted root, no eIDAS
-  trusted list, no revocation check, no timestamp check). The headline `all-intact` also needs the last signature to
+  trusted list, no revocation check, no timestamp check). The headline `all-intact` also needs one of the signatures to
   cover the whole file; when every signature is intact but bytes follow the last one, the headline is
   `intact-then-changed`, so a file extended after signing is never summarised as all intact. The page, the README and
   this document say so.
