@@ -139,6 +139,9 @@ const GERMAN_ALIASES_2E = TOOLS_2E.flatMap((slug) =>
   })),
 );
 
+// The last old slug, taken over by Milestone 2F.
+const GERMAN_ALIASES_2F = [{ alias: 'pdf-signature-checker', tool: 'pdf-signature', mode: 'check', controls: [] }];
+
 test.describe('German legacy alias URLs', () => {
   test('the Milestone 2C tools bring seventeen old slugs', () => {
     expect(GERMAN_ALIASES_2C).toHaveLength(17);
@@ -191,11 +194,18 @@ test.describe('German legacy alias URLs', () => {
     );
   });
 
+  test('the Milestone 2F tool brings the last old slug', () => {
+    expect(registry.getTool('pdf-signature')?.aliases.map((entry) => entry.slug)).toEqual(
+      GERMAN_ALIASES_2F.map((entry) => entry.alias),
+    );
+  });
+
   for (const { alias, tool, mode, controls } of [
     ...GERMAN_ALIASES,
     ...GERMAN_ALIASES_2C,
     ...GERMAN_ALIASES_2D,
     ...GERMAN_ALIASES_2E,
+    ...GERMAN_ALIASES_2F,
   ]) {
     test(`/de/${alias} lands on the German ${tool} page in ${mode} mode`, async ({ page, site, request }) => {
       // Static hosts have unprefixed alias pages only (legacy URLs never had a locale prefix); the server redirects

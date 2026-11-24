@@ -403,3 +403,9 @@ test.describe('milestone 2E web tools keep credentials out of the page state', (
     },
   ]);
 });
+
+// The file is never in the URL or storage, so nothing typed can leak; what the result shows about the signer (the test
+// certificate's name) may be in the result only, and nowhere after a reload.
+test.describe('milestone 2F: the PDF signature checker keeps the signer out of the page state', () => {
+  secretModeTests([{ slug: 'pdf-signature', mode: 'check', fields: {}, needles: [], shown: ['Tooly Test Signer'] }]);
+});

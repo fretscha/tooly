@@ -84,6 +84,7 @@ const GENERIC_SPECS = [
   'markdown',
   'metaTags',
   'richText',
+  'pdfSignature',
 ].map((name) => `**/specs/${name}.spec.ts`);
 
 export default defineConfig<SiteOptions>({
