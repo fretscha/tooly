@@ -641,6 +641,22 @@ describe('bounded work outside the CMS parse (fix round 1)', () => {
     });
     expect((await firstRow(trailing)).status).toBe('signature-invalid');
   });
+
+  it.each([0, 1])('refuses a non-minimal INTEGER in an ECDSA signature value (integer %i)', async (which) => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+    const padded = edit(file, (signed) => {
+      const info = signed.signerInfos[0] as pkijs.SignerInfo;
+      const seq = asn1js.fromBER(info.signature.valueBlock.valueHexView.slice()).result as asn1js.Sequence;
+      // One more 00 in front of the minimal encoding: either 00 00 r (r >= 0x80) or 00 r (r < 0x80).
+      const ints = seq.valueBlock.value.map((int, k) => {
+        const bytes = (int as asn1js.Integer).valueBlock.valueHexView;
+        return k === which ? new Uint8Array([0, ...bytes]) : bytes;
+      });
+      const body = ints.flatMap((b) => [0x02, b.length, ...b]);
+      info.signature = new asn1js.OctetString({ valueHex: new Uint8Array([0x30, body.length, ...body]) });
+    });
+    expect((await firstRow(padded)).status).toBe('signature-invalid');
+  });
 });
 
 describe('RSA-PSS parameters (fix round 1)', () => {

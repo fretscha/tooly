@@ -371,7 +371,12 @@ function ecdsaRaw(value: Uint8Array, size: number): Uint8Array<ArrayBuffer> | nu
     if (!(int instanceof asn1js.Integer) || int.idBlock.isConstructed) return null;
     let bytes = int.valueBlock.valueHexView;
     if (bytes.length === 0 || ((bytes[0] as number) & 0x80) !== 0) return null;
-    while (bytes.length > 1 && bytes[0] === 0) bytes = bytes.subarray(1);
+    // DER allows exactly one leading 00, and only in front of a byte with its top bit set; anything else is a
+    // different encoding of the same number, which a strict verifier must not accept.
+    if (bytes.length > 1 && bytes[0] === 0) {
+      if (((bytes[1] as number) & 0x80) === 0) return null;
+      bytes = bytes.subarray(1);
+    }
     if (bytes.length > size) return null;
     out.set(bytes, k * size + size - bytes.length);
   }
