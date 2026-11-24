@@ -17,7 +17,9 @@ own plan file, written when the batch before it is merged.
 | 2C | `2026-11-16-tooly-milestone-2c-network-text.md` | Network, Text, two items parked in 2B | done |
 | 2D | `2026-11-18-tooly-milestone-2d-time-numbers-validate.md` | Time, Numbers, Validate, clean-up parked in 2C (the PDF signature checker gets its own plan, 2F) | done |
 | 2E | `2026-11-20-tooly-milestone-2e-web-devops.md` | Web, DevOps, third-party notices for the web build | done |
-| 2F | (to write) | PDF signature checker (own plan: pkijs and an own /ByteRange reader) | — |
+| 2F | `2026-11-23-tooly-milestone-2f-pdf-signature.md` | PDF signature checker (own plan: pkijs and an own /ByteRange reader), parity close-out | done |
+
+**Milestone 2 is complete:** all six batches (2A to 2F) are done and every old slug resolves.
 
 ## Rules for the whole milestone
 
@@ -26,8 +28,7 @@ own plan file, written when the batch before it is merged.
 - **Clean room.** Behaviour comes from the tool's name, public standards and the public site's visible behaviour.
   Nobody opens it-tools source, tests or translations. Cheat-sheet content (regex, git) is written from scratch.
 - **Old slugs:** `packages/tools/src/legacySlugs.ts` (created in 2A) is the single list. A test fails when a listed slug
-  neither resolves nor is marked pending. After 2E, 1 slug is pending: `pdf-signature-checker` (2F). The pending list
-  must be empty at the end of 2F.
+  neither resolves nor is marked pending. After 2F the pending list is empty (`PENDING_LEGACY_SLUGS` is `[]`).
 - **UI:** a tool uses the generic form UI (2A, Task 6) unless its plan task says it needs a custom one.
 - **Dependencies:** each batch plan names its libraries. Every one is checked at the time it is added: licence on the
   allowlist, maintained, exact pin, no network use in the browser. Candidates below are proposals, not approvals.
