@@ -525,3 +525,85 @@ describe('math on the real registry', () => {
     await expect(validate()).resolves.toEqual({ valid: true, errors: [] });
   }, 30_000);
 });
+
+describe('pdf signature on the real registry', () => {
+  // One thread, so the call after the hostile one is served by the thread that parsed it (or by its replacement, which
+  // the 200 answers rule out: a crashed thread would fail its call).
+  let real: WorkerPool;
+  beforeAll(() => {
+    real = createWorkerPool({ registryModule: '@tooly/tools', maxThreads: 1 });
+  });
+  afterAll(async () => {
+    await real.close();
+  });
+
+  const example = (realRegistry.getMode('pdf-signature', 'check')?.mode.example as { data: Uint8Array }).data;
+  const enc = new TextEncoder();
+
+  /** A PDF with one signature dictionary whose /Contents gap holds `hex`; offsets are written with 10 digits. */
+  function pdfWithContents(hex: string): Uint8Array {
+    const pad = (n: number) => String(n).padStart(10, '0');
+    const gap = `<${hex}>`;
+    const suffix = ' >>\nendobj\n%%EOF\n';
+    const head = (a: number, b: number, c: number) =>
+      `%PDF-1.7\n1 0 obj\n<< /Type /Sig /SubFilter /ETSI.CAdES.detached /ByteRange [0 ${pad(a)} ${pad(b)} ${pad(c)}] /Contents `;
+    const start = head(0, 0, 0).length;
+    return enc.encode(head(start, start + gap.length, suffix.length) + gap + suffix);
+  }
+
+  /** `size` bytes: a PDF header and nothing that looks like a signature. */
+  function unsignedPdf(size: number): Uint8Array {
+    const file = new Uint8Array(size).fill(0x20);
+    file.set(enc.encode('%PDF-1.7\n'));
+    return file;
+  }
+
+  const octets = (request: ReturnType<typeof buildApp>['request']) => (body: Uint8Array) =>
+    request('/api/v1/pdf-signature/check', {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body,
+    });
+
+  it('checks the example in the pool through the API', async () => {
+    const res = await octets(buildApp(real, {}, realRegistry).request)(example);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      signatureCount: 1,
+      summary: 'all-intact',
+      signatures: [{ status: 'intact', signer: 'CN=Tooly Test Signer' }],
+    });
+  }, 30_000);
+
+  it('answers a CMS of 10,000 nested constructed headers with malformed, and the thread serves the next call', async () => {
+    const post = octets(buildApp(real, {}, realRegistry).request);
+    const nested = await post(pdfWithContents('3080'.repeat(10_000)));
+    expect(nested.status).toBe(200);
+    expect(await nested.json()).toMatchObject({
+      signatureCount: 1,
+      summary: 'problems',
+      signatures: [{ status: 'malformed', detail: 'bad-cms' }],
+    });
+    const next = await post(example);
+    expect(next.status).toBe(200);
+    expect(await next.json()).toMatchObject({ summary: 'all-intact' });
+  }, 30_000);
+
+  // The default MAX_BODY_BYTES is 1 MiB, so the largest unsigned file the API takes out of the box is just below it.
+  it('answers a 900 KiB PDF without signatures through the API with signatureCount 0', async () => {
+    const res = await octets(buildApp(real, {}, realRegistry).request)(unsignedPdf(900 * 1024));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ signatureCount: 0, summary: 'no-signatures', signatures: [], certificates: [] });
+  }, 30_000);
+
+  // A 10 MiB body needs MAX_BODY_BYTES raised, so the largest file the tool takes is run on the pool directly.
+  it('answers a 10 MiB PDF without signatures in the pool with signatureCount 0', async () => {
+    const report = await real.run(
+      'pdf-signature',
+      'check',
+      { data: unsignedPdf(10_485_760) },
+      AbortSignal.timeout(20_000),
+    );
+    expect(report).toEqual({ signatureCount: 0, summary: 'no-signatures', signatures: [], certificates: [] });
+  }, 30_000);
+});

@@ -203,3 +203,37 @@ describe('contract: coverage', () => {
     expect(targets.some(({ mode }) => mode.heavy)).toBe(true);
   });
 });
+
+describe('contract: pdf-signature/check', () => {
+  const target = targets.find(({ tool, mode }) => tool.slug === 'pdf-signature' && mode.id === 'check');
+  const example = (target?.mode.example as { data: Uint8Array } | undefined)?.data ?? new Uint8Array();
+
+  const octets = (body: Uint8Array) =>
+    buildApp(pool, {}, registry).request('/api/v1/pdf-signature/check', {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body,
+    });
+
+  it('is in the API with a binary request body, compared exactly', () => {
+    expect(target?.mode.binary).toEqual({ input: 'data' });
+    expect(EXPECTED_RELAXED).not.toContain('pdf-signature/check');
+  });
+
+  it('answers the example sent as raw bytes with what the mode computes', async () => {
+    const res = await octets(example);
+    expect(res.status).toBe(200);
+    const mode = target?.mode;
+    if (!mode) throw new Error('pdf-signature/check is not an API mode');
+    expect(await res.json()).toEqual(await mode.run(v.parse(mode.input, mode.example), createFixedDeps()));
+  });
+
+  // Documented: with the default MAX_BODY_BYTES (1 MiB) the API refuses larger PDFs; an operator raises the limit.
+  it('refuses a 2 MiB body with 413 payload-too-large under the default MAX_BODY_BYTES', async () => {
+    const body = new Uint8Array(2 * 1_048_576).fill(0x20);
+    body.set(new TextEncoder().encode('%PDF-1.7\n'));
+    const res = await octets(body);
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ type: 'urn:tooly:problem:payload-too-large' });
+  });
+});
