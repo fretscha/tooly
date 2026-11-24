@@ -389,29 +389,111 @@ function ecdsaRaw(value: Uint8Array, size: number): Uint8Array<ArrayBuffer> | nu
   return out;
 }
 
-/** Verifies `signature` over `data` with the SubjectPublicKeyInfo `spki`, by WebCrypto alone. */
+/** A certificate's public key as the checks need it; copies, so it keeps no parse alive. */
+interface PublicKey {
+  /** The key algorithm OID. */
+  oid: string;
+  /** As curveOf. */
+  curve: string;
+  curveOid: string;
+  /** The whole SubjectPublicKeyInfo, as WebCrypto imports it. */
+  spki: Uint8Array;
+  /** The content of its BIT STRING; empty when the BIT STRING has unused bits. */
+  bits: Uint8Array;
+}
+
+function publicKeyOf(c: Embedded): PublicKey {
+  const info = c.cert.subjectPublicKeyInfo;
+  const { curve, oid } = curveOf(c.cert);
+  const bitString = info.subjectPublicKey.valueBlock;
+  return {
+    oid: info.algorithm.algorithmId,
+    curve,
+    curveOid: oid,
+    spki: c.spki.slice(),
+    bits: bitString.unusedBits === 0 ? bitString.valueHexView.slice() : new Uint8Array(),
+  };
+}
+
+/** Thrown when WebCrypto is not given a key or refuses it; the signature is then one the tool cannot check. */
+class KeyRefused extends Error {}
+
+// RSA keys every WebCrypto engine imports. Engines differ outside these bounds (Node imports a 512-bit modulus or an
+// even exponent that a browser refuses), and the answer may not depend on the engine, so the tool keeps to them.
+const MIN_RSA_BITS = 1024;
+const MAX_RSA_BITS = 16_384;
+const MAX_RSA_EXPONENT_BYTES = 4;
+
+/** The magnitude of a positive INTEGER in minimal DER (one leading 00 only before a top bit), or null. */
+function magnitude(node: unknown): Uint8Array | null {
+  if (!(node instanceof asn1js.Integer) || node.idBlock.isConstructed) return null;
+  const bytes = node.valueBlock.valueHexView;
+  const [first, second] = bytes;
+  if (first === undefined || (first & 0x80) !== 0) return null;
+  if (first !== 0) return bytes;
+  return second !== undefined && (second & 0x80) !== 0 ? bytes.subarray(1) : null;
+}
+
+/**
+ * Whether `key` is one every WebCrypto engine imports for `scheme`: ECDSA on a named curve WebCrypto has, with an
+ * uncompressed point of the curve's size (compressed points and explicit curve parameters are not imported
+ * everywhere); RSA as rsaEncryption (WebCrypto imports no other RSA key OID) with an odd modulus of 1,024 to 16,384
+ * bits and an odd exponent from 3 below 2^32, both in minimal DER.
+ */
+function usableKey(scheme: Exclude<Scheme, { family: 'unsupported' }>, key: PublicKey): boolean {
+  if (scheme.family === 'ecdsa') {
+    const size = CURVE_BYTES.get(key.curve);
+    return (
+      key.oid === OID_EC_PUBLIC_KEY && size !== undefined && key.bits.length === 1 + 2 * size && key.bits[0] === 0x04
+    );
+  }
+  if (key.oid !== OID_RSA) return false;
+  const parsed = asn1js.fromBER(key.bits, TWO_INTEGERS);
+  const seq = parsed.result;
+  if (parsed.offset !== key.bits.length || !(seq instanceof asn1js.Sequence) || seq.valueBlock.value.length !== 2) {
+    return false;
+  }
+  const n = magnitude(seq.valueBlock.value[0]);
+  const e = magnitude(seq.valueBlock.value[1]);
+  if (!n || !e || e.length > MAX_RSA_EXPONENT_BYTES) return false;
+  const bits = 8 * (n.length - 1) + (32 - Math.clz32(n[0] as number));
+  const exponent = e.reduce((value, b) => value * 256 + b, 0);
+  const odd = ((n[n.length - 1] as number) & 1) === 1;
+  return bits >= MIN_RSA_BITS && bits <= MAX_RSA_BITS && odd && exponent >= 3 && exponent % 2 === 1;
+}
+
+/**
+ * Verifies `signature` over `data` with `key`, by WebCrypto alone. Throws KeyRefused when the key is outside what
+ * every engine imports or WebCrypto refuses it.
+ */
 async function verifySignature(
   scheme: Exclude<Scheme, { family: 'unsupported' }>,
-  curve: string,
-  spki: Uint8Array,
+  key: PublicKey,
   signature: Uint8Array,
   data: Uint8Array,
 ): Promise<boolean> {
+  if (!usableKey(scheme, key)) throw new KeyRefused();
   const subtle = globalThis.crypto.subtle;
   const hash = { name: scheme.hash };
+  const params =
+    scheme.family === 'ecdsa'
+      ? { name: 'ECDSA', namedCurve: key.curve }
+      : { name: scheme.family === 'pss' ? 'RSA-PSS' : 'RSASSA-PKCS1-v1_5', hash };
+  let imported: Awaited<ReturnType<typeof subtle.importKey>>;
+  try {
+    imported = await subtle.importKey('spki', key.spki.slice(), params, false, ['verify']);
+  } catch {
+    throw new KeyRefused();
+  }
   if (scheme.family === 'ecdsa') {
-    const size = CURVE_BYTES.get(curve);
-    const raw = size === undefined ? null : ecdsaRaw(signature, size);
+    const raw = ecdsaRaw(signature, CURVE_BYTES.get(key.curve) ?? 0);
     if (!raw) return false;
-    const key = await subtle.importKey('spki', spki.slice(), { name: 'ECDSA', namedCurve: curve }, false, ['verify']);
-    return subtle.verify({ name: 'ECDSA', hash }, key, raw, data.slice());
+    return subtle.verify({ name: 'ECDSA', hash }, imported, raw, data.slice());
   }
   if (scheme.family === 'pss') {
-    const key = await subtle.importKey('spki', spki.slice(), { name: 'RSA-PSS', hash }, false, ['verify']);
-    return subtle.verify({ name: 'RSA-PSS', saltLength: scheme.saltLength }, key, signature.slice(), data.slice());
+    return subtle.verify({ name: 'RSA-PSS', saltLength: scheme.saltLength }, imported, signature.slice(), data.slice());
   }
-  const key = await subtle.importKey('spki', spki.slice(), { name: 'RSASSA-PKCS1-v1_5', hash }, false, ['verify']);
-  return subtle.verify('RSASSA-PKCS1-v1_5', key, signature.slice(), data.slice());
+  return subtle.verify('RSASSA-PKCS1-v1_5', imported, signature.slice(), data.slice());
 }
 
 /** Whether a key of the algorithm `keyOid` can make signatures of `scheme` at all. */
@@ -423,13 +505,12 @@ async function selfSigned(c: Embedded): Promise<boolean> {
   if (!sameBytes(c.subject.valueBeforeDecodeView, c.issuer.valueBeforeDecodeView)) return false;
   try {
     const scheme = schemeOf(c.cert.signatureAlgorithm, null);
-    if (scheme.family === 'unsupported' || !keyFits(c.cert.subjectPublicKeyInfo.algorithm.algorithmId, scheme)) {
-      return false;
-    }
+    const key = publicKeyOf(c);
+    if (scheme.family === 'unsupported' || !keyFits(key.oid, scheme)) return false;
     const signature = c.cert.signatureValue.valueBlock.valueHexView;
-    return await verifySignature(scheme, curveOf(c.cert).curve, c.spki, signature, c.tbs);
+    return await verifySignature(scheme, key, signature, c.tbs);
   } catch {
-    // A key WebCrypto refuses: not shown to be self-signed.
+    // A key the tool cannot give WebCrypto, or one it refuses: not shown to be self-signed, in every engine alike.
     return false;
   }
 }
@@ -483,7 +564,7 @@ function parseSignedData(cms: Uint8Array): { signed: pkijs.SignedData; schema: a
 interface Check {
   digest: string;
   claimed: Uint8Array;
-  signer: { keyOid: string; curve: string; spki: Uint8Array } | null;
+  signer: PublicKey | null;
   scheme: Exclude<Scheme, { family: 'unsupported' }>;
   signedAttrs: Uint8Array;
   signature: Uint8Array;
@@ -537,7 +618,7 @@ async function analyse(cms: Uint8Array): Promise<Analysis> {
   if (signedAt) fields.signingTime = iso(signedAt);
   fields.timestampToken = (info.unsignedAttrs?.attributes ?? []).some((a) => a.type === OID_TIMESTAMP_TOKEN);
 
-  const key = signer ? curveOf(signer.cert) : { curve: '', oid: '' };
+  const publicKey = signer ? publicKeyOf(signer) : null;
   if (signer) {
     const own = certRows[certs.indexOf(signer)];
     fields.signer = own?.subject ?? '';
@@ -549,7 +630,9 @@ async function analyse(cms: Uint8Array): Promise<Analysis> {
       const at = signedAt.getTime();
       fields.validAtSigningTime = at >= signer.notBefore.getTime() && at <= signer.notAfter.getTime() ? 'yes' : 'no';
     }
-    if (scheme.family === 'ecdsa' && key.oid) fields.signatureAlgorithm = `ECDSA ${key.curve || key.oid}`;
+    if (scheme.family === 'ecdsa' && publicKey?.curveOid) {
+      fields.signatureAlgorithm = `ECDSA ${publicKey.curve || publicKey.curveOid}`;
+    }
   }
   const decided = (verdict: Verdict): Analysis => ({ fields, certRows, outcome: verdict });
 
@@ -557,8 +640,10 @@ async function analyse(cms: Uint8Array): Promise<Analysis> {
   if (!info.signedAttrs || signed.encapContentInfo.eContent) return decided(new Verdict('unsupported', 'sub-filter'));
   if (!digest) return decided(new Verdict('unsupported', 'digest-algorithm'));
   if (scheme.family === 'unsupported') return decided(new Verdict('unsupported', 'signature-algorithm'));
-  // An ECDSA signature with a key of another kind is left to the key check (signature-invalid).
-  if (scheme.family === 'ecdsa' && key.oid !== '' && !key.curve) {
+  // A key of the right kind that WebCrypto cannot be given (a curve it lacks, explicit curve parameters, an RSA key
+  // outside the bounds every engine imports) cannot be checked. A key of another kind is left to the key check
+  // (signature-invalid).
+  if (publicKey && keyFits(publicKey.oid, scheme) && !usableKey(scheme, publicKey)) {
     return decided(new Verdict('unsupported', 'signature-algorithm'));
   }
 
@@ -577,13 +662,7 @@ async function analyse(cms: Uint8Array): Promise<Analysis> {
     outcome: {
       digest,
       claimed: claimed.valueBlock.valueHexView.slice(),
-      signer: signer
-        ? {
-            keyOid: signer.cert.subjectPublicKeyInfo.algorithm.algorithmId,
-            curve: key.curve,
-            spki: signer.spki.slice(),
-          }
-        : null,
+      signer: publicKey,
       scheme,
       signedAttrs: new Uint8Array(info.signedAttrs.encodedValue),
       signature: info.signature.valueBlock.valueHexView.slice(),
@@ -601,9 +680,15 @@ async function checkBytes(
   if (!sameBytes(actual, check.claimed)) return new Verdict('digest-mismatch');
   const signer = check.signer;
   if (!signer) return new Verdict('no-signer-certificate');
-  if (!keyFits(signer.keyOid, check.scheme)) return new Verdict('signature-invalid');
-  const ok = await verifySignature(check.scheme, signer.curve, signer.spki, check.signature, check.signedAttrs);
-  return new Verdict(ok ? 'intact' : 'signature-invalid');
+  if (!keyFits(signer.oid, check.scheme)) return new Verdict('signature-invalid');
+  try {
+    const ok = await verifySignature(check.scheme, signer, check.signature, check.signedAttrs);
+    return new Verdict(ok ? 'intact' : 'signature-invalid');
+  } catch (e) {
+    // The key passed the tool's own bounds and WebCrypto still refused it: this engine cannot check the signature.
+    if (e instanceof KeyRefused) return new Verdict('unsupported', 'signature-algorithm');
+    throw e;
+  }
 }
 
 /** Analyses of the distinct gaps of one call, keyed by the gap; null when the CMS was unusable. */

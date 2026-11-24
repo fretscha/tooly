@@ -416,7 +416,10 @@ host they report `webcrypto-unavailable`.
   the signature dictionary (`/Name`, `/Reason`, also in UTF-16) are skipped by the reader. Checked algorithms: digests SHA-1 (flagged as weak), SHA-256, SHA-384 and
   SHA-512; signatures RSA PKCS#1 v1.5, RSA-PSS (MGF1 with the same hash, trailer field 1) and ECDSA on P-256, P-384 and
   P-521, where the signature's own hash must be the digest algorithm. Brainpool curves, Ed25519 and Ed448 are listed as
-  `unsupported`, named by their OID. Signatures are found by their `/ByteRange` in the raw bytes, without reading the
+  `unsupported`, named by their OID. WebCrypto engines differ in the keys they import, and the answer may not depend
+  on the engine, so a key outside what every engine takes is `unsupported` (detail `signature-algorithm`) too: an RSA
+  key that is not `rsaEncryption`, has a modulus below 1,024 or above 16,384 bits, or an exponent that is even, 1 or
+  2^32 or more; an EC key with explicit curve parameters or a compressed point; and any key WebCrypto refuses. Signatures are found by their `/ByteRange` in the raw bytes, without reading the
   PDF's object tree: one inside a compressed object stream is not seen (a real signature cannot be there), and a
   `/ByteRange` written into a comment or a string is listed as a signature although a PDF viewer would not show it.
   Bytes appended after a signature can declare ranges that include it, so the same signature can be listed twice; the

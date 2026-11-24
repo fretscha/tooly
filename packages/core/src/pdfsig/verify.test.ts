@@ -904,6 +904,108 @@ describe('entries that share one gap (final fix I-2)', () => {
   });
 });
 
+/** Replaces the signer certificate's public key (and optionally its algorithm) and re-encodes the certificate. */
+const withKey = (file: Uint8Array, change: (spki: pkijs.PublicKeyInfo) => void): Uint8Array =>
+  edit(file, (signed) => {
+    const cert = signed.certificates?.[0] as pkijs.Certificate;
+    change(cert.subjectPublicKeyInfo);
+    cert.tbsView = new Uint8Array(cert.encodeTBS().toBER());
+  });
+
+/** An RSAPublicKey with a modulus of `bits` bits (top and bottom bit set) and the exponent bytes `e`. */
+const rsaKey = (bits: number, e: number[]): asn1js.BitString => {
+  const n = new Uint8Array(bits / 8 + 1).fill(0xa5);
+  n[0] = 0;
+  n[1] = 0xc5;
+  n[n.length - 1] = 0xa5;
+  const key = new asn1js.Sequence({
+    value: [new asn1js.Integer({ valueHex: n }), new asn1js.Integer({ valueHex: new Uint8Array(e) })],
+  });
+  return new asn1js.BitString({ valueHex: key.toBER() });
+};
+
+describe('keys the tool cannot check (final fix M-3)', () => {
+  // WebCrypto engines differ in the keys they import; the answer may not depend on the engine, so such keys are
+  // unsupported everywhere: by the tool's own bounds before WebCrypto sees them, or by WebCrypto refusing them.
+  const unsupported = { status: 'unsupported', detail: 'signature-algorithm', signer: 'CN=Tooly Test Signer' };
+
+  it.each<[string, number, number[]]>([
+    ['a 512-bit modulus', 512, [1, 0, 1]],
+    ['a modulus above 16,384 bits', 16_392, [1, 0, 1]],
+    ['an even exponent', 2048, [1, 0, 0]],
+    ['the exponent 1', 2048, [1]],
+    ['an exponent above 32 bits', 2048, [1, 0, 0, 0, 1]],
+  ])('an RSA key with %s is unsupported', async (_name, bits, e) => {
+    const file = await buildSignedPdf({ algorithm: 'RSA-2048', placeholderHexDigits: 16_384 });
+    const row = await firstRow(
+      withKey(file, (spki) => {
+        spki.subjectPublicKey = rsaKey(bits, e);
+      }),
+    );
+    expect(row).toMatchObject({ ...unsupported, selfSigned: false });
+  });
+
+  it('an RSA key under the RSA-PSS key OID, which WebCrypto does not import, is unsupported', async () => {
+    const file = await buildSignedPdf({ algorithm: 'RSA-2048' });
+    const row = await firstRow(
+      withKey(file, (spki) => {
+        spki.algorithm = new pkijs.AlgorithmIdentifier({ algorithmId: '1.2.840.113549.1.1.10' });
+      }),
+    );
+    expect(row).toMatchObject(unsupported);
+  });
+
+  it('an EC key with explicit curve parameters is unsupported', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+    const row = await firstRow(
+      withKey(file, (spki) => {
+        spki.algorithm.algorithmParams = new asn1js.Sequence({ value: [new asn1js.Integer({ value: 1 })] });
+      }),
+    );
+    expect(row).toMatchObject({ ...unsupported, selfSigned: false });
+  });
+
+  it('an EC key as a compressed point is unsupported', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+    const row = await firstRow(
+      withKey(file, (spki) => {
+        const point = spki.subjectPublicKey.valueBlock.valueHexView;
+        const compressed = new Uint8Array([2 + ((point[64] as number) & 1), ...point.subarray(1, 33)]);
+        spki.subjectPublicKey = new asn1js.BitString({ valueHex: compressed });
+      }),
+    );
+    expect(row).toMatchObject(unsupported);
+  });
+
+  it('an EC point that WebCrypto refuses to import is unsupported, with the signer kept', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+    const row = await firstRow(
+      withKey(file, (spki) => {
+        // Not on the curve: x and y are both 1.
+        const point = new Uint8Array(65);
+        point.set([4], 0);
+        point[32] = 1;
+        point[64] = 1;
+        spki.subjectPublicKey = new asn1js.BitString({ valueHex: point });
+      }),
+    );
+    expect(row).toMatchObject({ ...unsupported, selfSigned: false });
+  });
+
+  it('a key that fits is still checked: a changed signature value is signature-invalid', async () => {
+    const file = await buildSignedPdf({ algorithm: 'RSA-2048' });
+    const row = await firstRow(
+      edit(file, (signed) => {
+        const info = signed.signerInfos[0] as pkijs.SignerInfo;
+        const value = info.signature.valueBlock.valueHexView.slice();
+        value[10] = (value[10] as number) ^ 1;
+        info.signature = new asn1js.OctetString({ valueHex: value });
+      }),
+    );
+    expect(row).toMatchObject({ status: 'signature-invalid', detail: '' });
+  });
+});
+
 describe('serial numbers (fix round 1)', () => {
   it.each(['ff01', '00ff01', '01'])('writes the INTEGER content %s exactly as encoded', async (serial) => {
     const row = await firstRow(await buildSignedPdf({ algorithm: 'ECDSA-P256', serial }));
