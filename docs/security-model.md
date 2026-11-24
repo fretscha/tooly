@@ -557,8 +557,11 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
   (`Extension.parsedValue`, `PublicKeyInfo.parsedKey`); the only further parses (a subject key identifier, an ECDSA
   signature value, an RSA public key) allow one, three and three nodes. At most 100 certificates are read per
   signature. Entries that share a gap share its signature data, which is parsed, and whose certificate rows and names
-  are built, once per call; only the digest and the signature check run per entry. A written name is at most 1,024
-  characters (`MAX_NAME_CHARS`, then `…`), and escaping stops at that bound. Times are read from
+  are built, once per call; only the digest and the signature check run per entry. Every string the result takes
+  from the file is at most 1,024 characters (`MAX_NAME_CHARS`, then `…`): a name, a serial number's hex, the dotted
+  OID of an unknown digest, signature algorithm or curve. Escaping and conversion stop at that bound (an OID's arcs
+  past it are not read); the other strings are fixed words, dates of 20 characters, a fingerprint of 64 and a
+  `/SubFilter` of at most 255. Times are read from
   their own bytes (only the UTC forms with seconds and `Z`), so the answer does not depend on the machine's time zone,
   and the verdict never depends on the current date. pkijs is never given a way to fetch anything: no OCSP, no CRL,
   no AIA, and the tool makes no network request on any surface.
@@ -571,10 +574,21 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
   certificates took 0.18 seconds and 10 MB; a hostile file that makes the signer search compute many subject key
   identifiers 0.17 seconds; 25 distinct signatures of 100 certificates each, every name cut at the bound, 0.7 to 1.0
   seconds and 20 MB; a 527 kB file of 25 entries sharing a 240 kB signature whose certificate name is 86,000 control
-  characters 0.03 seconds and 150 kB of result (before the name bound: 3.6 seconds and 32 MB). All are well inside
-  the 5 second limit of the browser worker and of `CALL_TIMEOUT_MS`. The result itself can reach about 7.3 MB of JSON
-  at the limits (2,500 certificate rows, each with two names of about 1,024 characters, which JSON escaping lengthens),
-  below the server's 8 MiB output cap; the browser shows it as it is. A browser's own figures can differ.
+  characters 0.03 seconds and 150 kB of result (before the name bound: 3.6 seconds and 32 MB); 25 entries sharing a
+  signature whose signer certificate has a 255,000-byte serial 0.03 seconds and 67 kB (before the bound on serials:
+  25.5 MB). All are well inside the 5 second limit of the browser worker and of `CALL_TIMEOUT_MS`. One input is not:
+  asn1js builds one object per arc of an OID while it parses (an OID counts as one node), so a signature whose two
+  algorithm OIDs have 125,000 arcs each costs about 0.3 seconds and 110 MB at its peak; 25 entries sharing it take
+  0.3 seconds and give 67 kB of result (before the bound on OIDs: 12.5 MB), but 20 distinct such signatures (as many
+  as fit in 10 MiB) take about 5.7 seconds and end at that time limit, with a timeout error and the worker replaced.
+  The largest result at the limits comes from 25 distinct signatures of 100 certificates each, with every subject,
+  issuer and serial and both algorithm OIDs over the bound: 1.0 to 1.2 seconds, 32 to 49 MB, and 8,084,790 characters
+  of strings, which is what the server's output cap (`MAX_OUTPUT_BYTES`, 8 MiB = 8,388,608 by default) counts: it
+  stays under the cap, by about 300,000 characters (3.6 %). Since every string is bounded, no input can give much more
+  (2,500 certificate rows of at most 3,185 characters and 25 signature rows of about 5,200: about 8.09 million). As
+  JSON the same result is 10.1 MB (names of control characters, written `\01`) to 13.5 MB (names of backslashes): JSON
+  escaping doubles every backslash, and the cap counts characters, not JSON bytes. The browser and the CLI have no cap
+  and show it as it is. These are Node figures on the development machine; a browser's own figures can differ.
 - **Privacy.** The file is in neither `urlFields` nor `persistFields`, so the web UI never writes it, or anything read
   from it, to the page URL or to browser storage. An e2e test (`tests/e2e/specs/secrets.spec.ts`) checks the signer's
   name of the example: allowed inside the result element, nowhere else, and nowhere after a reload.

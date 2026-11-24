@@ -1,3 +1,4 @@
+import type * as asn1js from 'asn1js';
 import { MAX_NAME_CHARS } from './limits.ts';
 
 // RFC 4514 section 3 lists the first nine; the rest are registered LDAP descriptors that qualified (eIDAS) signer
@@ -53,8 +54,89 @@ function escapeChar(ch: string, first: boolean, last: boolean): string {
   return ch;
 }
 
-/** Marks a name cut at MAX_NAME_CHARS. */
+/** Marks a written string cut at MAX_NAME_CHARS. */
 const CUT = '…';
+
+/**
+ * One string the report writes from file content, built from whole pieces (a type with its `=`, an escape, a hex
+ * pair, an OID arc) up to MAX_NAME_CHARS characters. The first piece that does not fit ends it with …; callers stop
+ * converting there, so the work stops with the output. Pieces are joined once at the end: a string grown piece by
+ * piece stays a chain of hundreds of small strings, and the strings of up to 2,500 certificate rows are kept until the
+ * result is written.
+ */
+class Written {
+  private readonly pieces: string[] = [];
+  private length = 0;
+  private cut = false;
+
+  /** Adds `piece` when it fits; false once the string has to be cut. */
+  add(piece: string): boolean {
+    if (this.cut || this.length + piece.length > MAX_NAME_CHARS) {
+      this.cut = true;
+      return false;
+    }
+    this.pieces.push(piece);
+    this.length += piece.length;
+    return true;
+  }
+
+  /** Ends the string here, with …, for a piece known not to fit without building it. */
+  stop(): string {
+    this.cut = true;
+    return this.text();
+  }
+
+  text(): string {
+    const text = this.pieces.join('');
+    return this.cut ? `${text}${CUT}` : text;
+  }
+}
+
+/** Lower-case hex of `bytes`, cut between pairs at MAX_NAME_CHARS; bytes past the bound are not read. */
+export function writtenHex(bytes: Uint8Array): string {
+  const out = new Written();
+  for (const b of bytes) if (!out.add(b.toString(16).padStart(2, '0'))) break;
+  return out.text();
+}
+
+type Sid = asn1js.ObjectIdentifier['valueBlock']['value'][number];
+
+/**
+ * The decimal value of one OID arc, or null when it has more than MAX_NAME_CHARS decimal digits. asn1js keeps an arc
+ * above 2^53 only as its base-128 digits; one with n significant digits has at least n decimal digits, so a long one
+ * is refused before any conversion.
+ */
+function arcValue(sid: Sid): number | bigint | null {
+  if (!sid.isHexOnly) return sid.valueDec;
+  const digits = sid.valueHexView;
+  let start = 0;
+  while (start < digits.length && digits[start] === 0) start++;
+  if (digits.length - start > MAX_NAME_CHARS) return null;
+  let value = 0n;
+  for (let i = start; i < digits.length; i++) value = value * 128n + BigInt(digits[i] as number);
+  return value;
+}
+
+/**
+ * The dotted form of an OID node, as asn1js writes it, after `prefix`, cut after the last whole arc that fits in
+ * MAX_NAME_CHARS. Arcs past the bound are not read; asn1js's own conversion would build the whole string.
+ */
+export function writtenOid(node: asn1js.ObjectIdentifier, prefix = ''): string {
+  const out = new Written();
+  if (!out.add(prefix)) return out.text();
+  for (const [i, sid] of node.valueBlock.value.entries()) {
+    const value = arcValue(sid);
+    if (value === null) return out.stop();
+    let piece: string;
+    if (i > 0) piece = `.${String(value)}`;
+    // The first arc holds the first two: 40 * X + Y, with X at most 2.
+    else if (value < 40) piece = `0.${String(value)}`;
+    else if (value < 80) piece = `1.${String(typeof value === 'bigint' ? value - 40n : value - 40)}`;
+    else piece = `2.${String(typeof value === 'bigint' ? value - 80n : value - 80)}`;
+    if (!out.add(piece)) break;
+  }
+  return out.text();
+}
 
 /**
  * RFC 4514 string of a parsed name: most specific RDN first, values escaped, unknown types as dotted OIDs. `rdns` is
@@ -65,37 +147,26 @@ const CUT = '…';
  * one written code point, one hex pair) and gets … after it, so no escape is split. Nothing past the bound is escaped.
  */
 export function distinguishedName(rdns: readonly { type: string; value: string; encoded?: boolean }[][]): string {
-  // Pieces joined once at the end: a string grown piece by piece stays a chain of hundreds of small strings, and the
-  // names of up to 2,500 certificate rows are kept until the result is written.
-  const pieces: string[] = [];
-  let length = 0;
-  const cut = (): string => `${pieces.join('')}${CUT}`;
-  // Adds `piece` when it fits; false once the name has to be cut.
-  const fits = (piece: string): boolean => {
-    if (length + piece.length > MAX_NAME_CHARS) return false;
-    pieces.push(piece);
-    length += piece.length;
-    return true;
-  };
+  const out = new Written();
   for (let r = rdns.length - 1; r >= 0; r--) {
     const rdn = rdns[r] ?? [];
     for (const [k, { type, value, encoded }] of rdn.entries()) {
       const separator = k > 0 ? '+' : r < rdns.length - 1 ? ',' : '';
-      if (!fits(`${separator}${SHORT_NAMES.get(type) ?? type}=`)) return cut();
+      if (!out.add(`${separator}${SHORT_NAMES.get(type) ?? type}=`)) return out.text();
       if (encoded) {
         // `#` and hex digits: cut between pairs.
-        if (!fits(value.slice(0, 1))) return cut();
-        for (let i = 1; i < value.length; i += 2) if (!fits(value.slice(i, i + 2))) return cut();
+        if (!out.add(value.slice(0, 1))) return out.text();
+        for (let i = 1; i < value.length; i += 2) if (!out.add(value.slice(i, i + 2))) return out.text();
         continue;
       }
       // Code points, not grapheme clusters: only single code points are ever escaped, so splitting a cluster cannot
       // matter.
       for (let i = 0; i < value.length;) {
         const ch = String.fromCodePoint(value.codePointAt(i) ?? 0);
-        if (!fits(escapeChar(ch, i === 0, i + ch.length === value.length))) return cut();
+        if (!out.add(escapeChar(ch, i === 0, i + ch.length === value.length))) return out.text();
         i += ch.length;
       }
     }
   }
-  return pieces.join('');
+  return out.text();
 }

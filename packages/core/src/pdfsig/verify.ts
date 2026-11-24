@@ -4,7 +4,7 @@ import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
 import { findSignatures, type RawSignature } from './byteRange.ts';
 import { MAX_CERTIFICATES, MAX_CMS_DEPTH, MAX_CMS_NODES, MAX_NAME_CHARS } from './limits.ts';
-import { distinguishedName } from './names.ts';
+import { distinguishedName, writtenHex, writtenOid } from './names.ts';
 
 export type SignatureStatus =
   | 'intact' // digest matches the signed bytes and the signature verifies with the signer's certificate
@@ -29,14 +29,15 @@ export interface SignatureRow {
   signer: string;
   issuer: string;
   /** The serial INTEGER's content bytes exactly as encoded, lower-case hex (a leading 00 is kept: ff01 and 00ff01
-   * are different numbers). */
+   * are different numbers); cut like a name. */
   serial: string;
   /** Signed attribute as UTC ISO 8601 to the second, '' when absent or not a valid UTC time. */
   signingTime: string;
   validAtSigningTime: 'yes' | 'no' | 'unknown';
-  /** 'SHA-256' …, or the dotted OID when unknown. */
+  /** 'SHA-256' …, or the dotted OID when unknown, cut like a name. */
   digestAlgorithm: string;
-  /** 'RSA PKCS#1 v1.5' | 'RSA-PSS' | 'ECDSA P-256' …, or the dotted OID. */
+  /** 'RSA PKCS#1 v1.5' | 'RSA-PSS' | 'ECDSA P-256' …, or the dotted OID (of the algorithm or the curve), cut like a
+   * name. */
   signatureAlgorithm: string;
   /** True when SHA-1 is involved: as the digest or as the signature's own hash. */
   weakDigest: boolean;
@@ -206,8 +207,8 @@ function nameOf(node: unknown): string {
       // the written name can hold are converted.
       const encoding = value.valueBeforeDecodeView;
       return value instanceof asn1js.BaseStringBlock
-        ? { type: type.valueBlock.toString(), value: value.getValue() }
-        : { type: type.valueBlock.toString(), value: `#${toHex(encoding.subarray(0, MAX_NAME_CHARS))}`, encoded: true };
+        ? { type: writtenOid(type), value: value.getValue() }
+        : { type: writtenOid(type), value: `#${toHex(encoding.subarray(0, MAX_NAME_CHARS))}`, encoded: true };
     });
   });
   return distinguishedName(rdns);
@@ -359,19 +360,26 @@ function schemeOf(algorithm: pkijs.AlgorithmIdentifier, digest: string | null): 
   else if (id === OID_EC_PUBLIC_KEY && digest !== null) scheme = { family: 'ecdsa', label: 'ECDSA', hash: digest };
   else if (ECDSA_WITH.has(id)) scheme = { family: 'ecdsa', label: 'ECDSA', hash: ECDSA_WITH.get(id) ?? '' };
   else if (id === OID_RSA_PSS) scheme = pssScheme(algorithm.algorithmParams);
-  else return { family: 'unsupported', label: id, hash: '' };
+  // Named by the caller, from its own node of the OID (algorithmOids).
+  else return { family: 'unsupported', label: '', hash: '' };
   if (digest !== null && scheme.hash !== digest)
     return { family: 'unsupported', label: scheme.label, hash: scheme.hash };
   return scheme;
 }
 
-/** The named curve of an EC key, '' for another kind of key or a curve WebCrypto lacks; the curve OID either way. */
-function curveOf(cert: pkijs.Certificate): { curve: string; oid: string } {
+/**
+ * The named curve of an EC key, '' for another kind of key or a curve WebCrypto lacks; and the signature label
+ * `ECDSA <curve>`, with the curve OID when the curve is not one WebCrypto has, '' without a named curve.
+ */
+function curveOf(cert: pkijs.Certificate): { curve: string; label: string } {
   const key = cert.subjectPublicKeyInfo.algorithm;
-  if (key.algorithmId !== OID_EC_PUBLIC_KEY) return { curve: '', oid: '' };
   const params: unknown = key.algorithmParams;
-  const oid = params instanceof asn1js.ObjectIdentifier ? params.valueBlock.toString() : '';
-  return { curve: CURVES.get(oid) ?? '', oid };
+  if (key.algorithmId !== OID_EC_PUBLIC_KEY || !(params instanceof asn1js.ObjectIdentifier)) {
+    return { curve: '', label: '' };
+  }
+  // A cut OID ends in … and so names no known curve.
+  const curve = CURVES.get(writtenOid(params)) ?? '';
+  return { curve, label: curve ? `ECDSA ${curve}` : writtenOid(params, 'ECDSA ') };
 }
 
 /**
@@ -407,7 +415,7 @@ interface PublicKey {
   oid: string;
   /** As curveOf. */
   curve: string;
-  curveOid: string;
+  curveLabel: string;
   /** The whole SubjectPublicKeyInfo, as WebCrypto imports it. */
   spki: Uint8Array;
   /** The content of its BIT STRING; empty when the BIT STRING has unused bits. */
@@ -416,12 +424,12 @@ interface PublicKey {
 
 function publicKeyOf(c: Embedded): PublicKey {
   const info = c.cert.subjectPublicKeyInfo;
-  const { curve, oid } = curveOf(c.cert);
+  const { curve, label } = curveOf(c.cert);
   const bitString = info.subjectPublicKey.valueBlock;
   return {
     oid: info.algorithm.algorithmId,
     curve,
-    curveOid: oid,
+    curveLabel: label,
     spki: c.spki.slice(),
     bits: bitString.unusedBits === 0 ? bitString.valueHexView.slice() : new Uint8Array(),
   };
@@ -556,6 +564,28 @@ async function digestRanges(file: Uint8Array, ranges: NonNullable<RawSignature['
 }
 
 /**
+ * The OIDs of the one SignerInfo's digest and signature algorithms, as nodes of our own parse, so that an unknown one
+ * is written within the bound (pkijs keeps only its full string). The universal fields of a SignerInfo are version,
+ * the sid when it is an IssuerAndSerialNumber, digestAlgorithm, signatureAlgorithm and signature (RFC 5652 5.3); the
+ * tagged ones (a key identifier sid, the attribute sets) are left out.
+ */
+function algorithmOids(schema: asn1js.Sequence): {
+  digest: asn1js.ObjectIdentifier;
+  signature: asn1js.ObjectIdentifier;
+} {
+  const set = schema.valueBlock.value.at(-1);
+  const info = set instanceof asn1js.Set ? set.valueBlock.value[0] : undefined;
+  if (!(info instanceof asn1js.Sequence)) throw new BadCms();
+  const universal = info.valueBlock.value.filter((el) => el.idBlock.tagClass === 1);
+  const oidOf = (el: unknown): asn1js.ObjectIdentifier => {
+    const id = el instanceof asn1js.Sequence ? el.valueBlock.value[0] : undefined;
+    if (!(id instanceof asn1js.ObjectIdentifier)) throw new BadCms();
+    return id;
+  };
+  return { digest: oidOf(universal.at(-3)), signature: oidOf(universal.at(-2)) };
+}
+
+/**
  * Parses the CMS blob; anything unusable throws. pkijs gets the SignedData without its certificate and CRL sets: it
  * would build every entry, attribute certificates with their eagerly re-parsed names included, and only the first
  * MAX_CERTIFICATES plain certificates are needed.
@@ -610,7 +640,7 @@ async function analyse(cms: Uint8Array): Promise<Analysis> {
     role: c === signer ? ('signer' as const) : ('other' as const),
     subject: nameOf(c.subject),
     issuer: nameOf(c.issuer),
-    serial: toHex(c.serial),
+    serial: writtenHex(c.serial),
     validFrom: c.notBefore ? iso(c.notBefore) : '',
     validTo: c.notAfter ? iso(c.notAfter) : '',
     // Synchronous: up to 100 small digests per signature would otherwise each wait for a WebCrypto round trip.
@@ -620,9 +650,10 @@ async function analyse(cms: Uint8Array): Promise<Analysis> {
   const fields: Partial<SignatureRow> = {};
   const digestOid = info.digestAlgorithm.algorithmId;
   const digest = DIGESTS.get(digestOid);
-  fields.digestAlgorithm = digest ?? digestOid;
+  const oids = algorithmOids(schema);
+  fields.digestAlgorithm = digest ?? writtenOid(oids.digest);
   const scheme = schemeOf(info.signatureAlgorithm, digest ?? '');
-  fields.signatureAlgorithm = scheme.label;
+  fields.signatureAlgorithm = scheme.label || writtenOid(oids.signature);
   fields.weakDigest = digest === 'SHA-1' || scheme.hash === 'SHA-1';
   const attrs = info.signedAttrs?.attributes ?? [];
   // A signing time that is not a valid UTC time is reported as absent; it does not decide the status.
@@ -635,16 +666,14 @@ async function analyse(cms: Uint8Array): Promise<Analysis> {
     const own = certRows[certs.indexOf(signer)];
     fields.signer = own?.subject ?? '';
     fields.issuer = own?.issuer ?? '';
-    fields.serial = toHex(signer.serial);
+    fields.serial = own?.serial ?? '';
     fields.selfSigned = await selfSigned(signer);
     if (signedAt && signer.notBefore && signer.notAfter) {
       // The signer's own claim of when it signed; never today's date, so the answer does not change over time.
       const at = signedAt.getTime();
       fields.validAtSigningTime = at >= signer.notBefore.getTime() && at <= signer.notAfter.getTime() ? 'yes' : 'no';
     }
-    if (scheme.family === 'ecdsa' && publicKey?.curveOid) {
-      fields.signatureAlgorithm = `ECDSA ${publicKey.curve || publicKey.curveOid}`;
-    }
+    if (scheme.family === 'ecdsa' && publicKey?.curveLabel) fields.signatureAlgorithm = publicKey.curveLabel;
   }
   const decided = (verdict: Verdict): Analysis => ({ fields, certRows, outcome: verdict });
 

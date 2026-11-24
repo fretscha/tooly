@@ -1,6 +1,7 @@
+import * as asn1js from 'asn1js';
 import { describe, expect, it, vi } from 'vitest';
 import { MAX_NAME_CHARS } from './limits.ts';
-import { distinguishedName } from './names.ts';
+import { distinguishedName, writtenHex, writtenOid } from './names.ts';
 
 const CN = '2.5.4.3';
 const O = '2.5.4.10';
@@ -155,5 +156,106 @@ describe('distinguishedName', () => {
         encode.mockRestore();
       }
     });
+  });
+});
+
+describe('writtenHex (follow-up N-1)', () => {
+  it('writes the bytes as lower-case hex pairs', () => {
+    expect(writtenHex(new Uint8Array([0x00, 0xff, 0x01]))).toBe('00ff01');
+    expect(writtenHex(new Uint8Array())).toBe('');
+  });
+
+  it('writes MAX_NAME_CHARS / 2 bytes whole and cuts one more between pairs, with \u2026', () => {
+    const fits = new Uint8Array(MAX_NAME_CHARS / 2).fill(0xab);
+    expect(writtenHex(fits)).toBe('ab'.repeat(MAX_NAME_CHARS / 2));
+    const over = new Uint8Array(MAX_NAME_CHARS / 2 + 1).fill(0xab);
+    expect(writtenHex(over)).toBe(`${'ab'.repeat(MAX_NAME_CHARS / 2)}\u2026`);
+  });
+
+  it('converts only the bytes that are written, however long the input', () => {
+    const huge = new Uint8Array(255_000).fill(0x5a);
+    const pad = vi.spyOn(String.prototype, 'padStart');
+    try {
+      expect(writtenHex(huge)).toBe(`${'5a'.repeat(MAX_NAME_CHARS / 2)}\u2026`);
+      expect(pad.mock.calls.length).toBeLessThanOrEqual(MAX_NAME_CHARS / 2 + 1);
+    } finally {
+      pad.mockRestore();
+    }
+  });
+});
+
+/** An OID node as a parse gives it (re-read from its own encoding). */
+const oidNode = (value: string): asn1js.ObjectIdentifier => {
+  const parsed = asn1js.fromBER(new asn1js.ObjectIdentifier({ value }).toBER()).result;
+  if (!(parsed instanceof asn1js.ObjectIdentifier)) throw new Error('not an OID');
+  return parsed;
+};
+
+const longOid = (arcs: number): string => `1.2.${'3.'.repeat(arcs - 1)}3`;
+
+describe('writtenOid (follow-up N-1)', () => {
+  it.each([
+    ['1.2.840.10045.3.1.7'],
+    ['2.5.4.3'],
+    ['0.9.2342.19200300.100.1.25'],
+    ['2.999.1'],
+    // Arcs above 2^53 are kept by asn1js as base-128 digits only.
+    ['1.2.1267650600228229401496703205376'],
+    ['2.1267650600228229401496703205376.7'],
+  ])('writes %s as the dotted form asn1js gives', (oid) => {
+    const node = oidNode(oid);
+    expect(writtenOid(node)).toBe(node.valueBlock.toString());
+    expect(writtenOid(node)).toBe(oid);
+  });
+
+  it('puts a prefix in front, inside the bound', () => {
+    expect(writtenOid(oidNode('1.3.36.3.3.2.8.1.1.7'), 'ECDSA ')).toBe('ECDSA 1.3.36.3.3.2.8.1.1.7');
+    const label = writtenOid(oidNode(longOid(10_000)), 'ECDSA ');
+    expect(label.startsWith('ECDSA 1.2.3.3.')).toBe(true);
+    expect(label.length).toBeLessThanOrEqual(MAX_NAME_CHARS + 1);
+  });
+
+  it('cuts an OID of 125,000 arcs after the last whole arc that fits, without converting the rest', () => {
+    const node = oidNode(longOid(125_000));
+    const sids = node.valueBlock.value;
+    // An arc far past the bound records any read of it.
+    let lateRead = false;
+    sids[100_000] = new Proxy(sids[100_000] as (typeof sids)[number], {
+      get(target, key, receiver) {
+        lateRead = true;
+        return Reflect.get(target, key, receiver) as unknown;
+      },
+    });
+    const full = vi.spyOn(node.valueBlock, 'toString');
+    try {
+      const label = writtenOid(node);
+      expect(label.endsWith('\u2026')).toBe(true);
+      expect(label.length).toBeLessThanOrEqual(MAX_NAME_CHARS + 1);
+      expect(label.length).toBeGreaterThan(MAX_NAME_CHARS - 2);
+      expect(label.slice(0, -1)).toMatch(/^1\.2(\.3)+$/);
+      expect(full).not.toHaveBeenCalled();
+      expect(lateRead).toBe(false);
+    } finally {
+      full.mockRestore();
+    }
+  });
+
+  it('cuts a single arc of 10,000 base-128 digits without converting it to decimal', () => {
+    const node = oidNode(`1.2.${(1n << 70_000n).toString()}`);
+    const big = vi.spyOn(globalThis, 'BigInt');
+    try {
+      expect(writtenOid(node)).toBe('1.2\u2026');
+      expect(big).not.toHaveBeenCalled();
+    } finally {
+      big.mockRestore();
+    }
+  });
+
+  it('cuts in front of an arc that would not fit whole', () => {
+    // 1,002 characters of arcs, then one arc of 30 digits: 1,002 + 31 is over the bound.
+    const head = `1.2.${'3.'.repeat(497)}3`;
+    expect(head.length).toBe(999);
+    const node = oidNode(`${head}.12.${'9'.repeat(30)}`);
+    expect(writtenOid(node)).toBe(`${head}.12\u2026`);
   });
 });

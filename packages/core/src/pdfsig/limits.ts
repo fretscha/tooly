@@ -25,7 +25,9 @@ export const MAX_DICT_SCAN_BYTES = 2 * DICT_WINDOW_BYTES + MAX_GAP_BYTES;
 // embedded CRLs does not and is unsupported with detail too-complex.
 export const MAX_CMS_DEPTH = 100;
 export const MAX_CMS_NODES = 5_000;
-// A written name (subject or issuer) longer than this is cut, with … at the cut. Real names are far shorter; without a
+// Every string the report writes from the file (a subject or issuer name, a serial number's hex, a dotted OID of an
+// unknown algorithm or curve) longer than this is cut, with … at the cut. Real values are far shorter; without a
 // bound one certificate with a name of many invisible characters, each escaped as \XX pairs, made a 527 kB file give
-// 32 MB of result. The bound is applied while the name is written, so the work stops with the output.
+// 32 MB of result, and a 255,000-byte serial 25.5 MB. The bound is applied while the string is written, so the work
+// stops with the output.
 export const MAX_NAME_CHARS = 1024;

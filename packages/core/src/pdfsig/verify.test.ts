@@ -1068,3 +1068,86 @@ describe('serial numbers (fix round 1)', () => {
     expect(row).toMatchObject({ status: 'intact', serial });
   });
 });
+
+const longOid = (arcs: number): string => `1.2.${'3.'.repeat(arcs - 1)}3`;
+
+/** MAX_SIGNATURES entries that share one gap whose CMS `change` rewrites. */
+async function hostileShared(change: (signed: pkijs.SignedData) => void, subject?: string): Promise<Uint8Array> {
+  const named = subject === undefined ? {} : { subject };
+  const file = await sharedGap({ algorithm: 'ECDSA-P256', placeholderHexDigits: 524_288, ...named });
+  const signed = parse(cmsOf(file, MAX_SIGNATURES));
+  change(signed);
+  return replaceContents(file, MAX_SIGNATURES, encode(signed));
+}
+
+/** Every string anywhere in `value`, with its path. */
+function strings(value: unknown, path = '$'): [string, string][] {
+  if (typeof value === 'string') return [[path, value]];
+  if (Array.isArray(value)) return value.flatMap((v, i) => strings(v, `${path}[${String(i)}]`));
+  if (typeof value === 'object' && value !== null)
+    return Object.entries(value).flatMap(([k, v]) => strings(v, `${path}.${k}`));
+  return [];
+}
+
+// A signer certificate with a 100,000-byte serial, found by its key identifier (so the serial is in the CMS once), a
+// name of 20,000 control characters, and digest and signature algorithm OIDs of 40,000 arcs each.
+const serialAndAlgorithms = (): Promise<Uint8Array> =>
+  hostileShared((signed) => {
+    const cert = signed.certificates?.[0] as pkijs.Certificate;
+    cert.serialNumber = new asn1js.Integer({ valueHex: new Uint8Array(100_000).fill(0x5a) });
+    cert.tbsView = new Uint8Array(cert.encodeTBS().toBER());
+    const info = signed.signerInfos[0] as pkijs.SignerInfo;
+    info.sid = new asn1js.Primitive({
+      idBlock: { tagClass: 3, tagNumber: 0 },
+      valueHex: new Uint8Array(sha1(cert.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView)),
+    });
+    info.digestAlgorithm = new pkijs.AlgorithmIdentifier({ algorithmId: longOid(40_000) });
+    info.signatureAlgorithm = new pkijs.AlgorithmIdentifier({ algorithmId: longOid(40_000) });
+  }, '\u0001'.repeat(20_000));
+
+// An ECDSA signer whose key names a curve by an OID of 100,000 arcs, and whose subject holds an attribute whose type is
+// an OID of 50,000 arcs.
+const curveAndNameType = (): Promise<Uint8Array> =>
+  hostileShared((signed) => {
+    const cert = signed.certificates?.[0] as pkijs.Certificate;
+    cert.subjectPublicKeyInfo.algorithm.algorithmParams = new asn1js.ObjectIdentifier({ value: longOid(100_000) });
+    cert.subject.typesAndValues.push(
+      new pkijs.AttributeTypeAndValue({ type: longOid(50_000), value: new asn1js.Utf8String({ value: 'x' }) }),
+    );
+    cert.tbsView = new Uint8Array(cert.encodeTBS().toBER());
+  });
+
+describe('every string the report writes from the file is bounded (follow-up N-1)', () => {
+  it.each([
+    ['a long serial and long algorithm OIDs', serialAndAlgorithms],
+    ['a long curve OID and a long attribute type', curveAndNameType],
+  ])('%s: no string exceeds MAX_NAME_CHARS + 1', async (_name, build) => {
+    const report = await checkPdfSignatures(await build());
+    expect(report.signatures).toHaveLength(MAX_SIGNATURES);
+    expect(report.certificates).toHaveLength(MAX_SIGNATURES);
+    expect(report.signatures.every((s) => s.status === 'unsupported')).toBe(true);
+    const long = strings(report).filter(([, text]) => text.length > MAX_NAME_CHARS + 1);
+    expect(long.map(([path, text]) => `${path}: ${String(text.length)}`)).toEqual([]);
+  });
+
+  it('cuts the serial and the OID labels with …', async () => {
+    const [row] = (await checkPdfSignatures(await serialAndAlgorithms())).signatures;
+    expect(row).toMatchObject({ detail: 'digest-algorithm', serial: `${'5a'.repeat(MAX_NAME_CHARS / 2)}…` });
+    for (const label of [row?.digestAlgorithm, row?.signatureAlgorithm]) {
+      expect(label?.endsWith('…')).toBe(true);
+      expect(label?.slice(0, -1)).toMatch(/^1\.2(\.3)+$/);
+    }
+    const [curve] = (await checkPdfSignatures(await curveAndNameType())).signatures;
+    expect(curve?.detail).toBe('signature-algorithm');
+    expect(curve?.signatureAlgorithm.startsWith('ECDSA 1.2.3.3.')).toBe(true);
+    expect(curve?.signatureAlgorithm.endsWith('…')).toBe(true);
+    expect(curve?.signer.startsWith('CN=Tooly Test Signer')).toBe(true);
+  });
+
+  it('keeps the result of 25 entries that share such a CMS small', async () => {
+    const report = await checkPdfSignatures(await serialAndAlgorithms());
+    // Per entry about 5 kB of signature row and 4 kB of certificate row (JSON doubles every backslash of the \01
+    // escapes); before the bound the serial alone gave 2 × 200 kB per entry, 10 MB in all.
+    expect(JSON.stringify(report).length).toBeLessThan(300_000);
+  });
+});
