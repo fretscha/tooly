@@ -1,5 +1,5 @@
 import { ToolError } from '../errors.ts';
-import { MAX_CMS_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './limits.ts';
+import { MAX_CMS_BYTES, MAX_GAP_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './limits.ts';
 
 export interface RawSignature {
   /** Order of appearance in the file, from 1. */
@@ -8,7 +8,11 @@ export interface RawSignature {
   subFilter: string;
   /** The two signed ranges as [start, end) pairs, or null when the ranges are unusable. */
   ranges: readonly [readonly [number, number], readonly [number, number]] | null;
-  /** The DER or BER bytes from the gap, trailing zero padding removed; null when the gap is not one hex string. */
+  /**
+   * The DER or BER bytes from the gap; null when the gap is not one hex string. For a definite-length blob the
+   * trailing zero padding is removed (exactly header plus length). An indefinite-length blob keeps every decoded
+   * byte, padding included: its inner end-of-contents pairs cannot be told from padding without a parse.
+   */
   cms: Uint8Array | null;
   /** Why ranges or cms is null: 'bad-range' | 'bad-contents' | 'contents-too-large'; '' when both are set. */
   problem: '' | 'bad-range' | 'bad-contents' | 'contents-too-large';
@@ -45,6 +49,8 @@ const isDelimiter = (b: number): boolean =>
   b === 0x7d ||
   b === SLASH ||
   b === 0x25;
+
+const inside = (range: readonly [number, number], at: number): boolean => at >= range[0] && at < range[1];
 
 function matchesAt(file: Uint8Array, at: number, needle: Uint8Array): boolean {
   if (at < 0 || at + needle.length > file.length) return false;
@@ -99,10 +105,16 @@ function readRanges(file: Uint8Array, from: number): Ranges | null {
 /** Start of the innermost `<<` that encloses `at`, looking back at most DICT_WINDOW bytes; -1 when not found. */
 function dictStart(file: Uint8Array, at: number): number {
   let depth = 0;
-  for (let p = at - 1; p > 0 && p >= at - DICT_WINDOW; p--) {
+  let steps = 0;
+  for (let p = at - 1; p > 0 && steps < DICT_WINDOW; p--, steps++) {
     if (file[p] === GT && file[p - 1] === GT) {
       depth++;
       p--;
+    } else if (file[p] === GT) {
+      // The end of a hex string such as /Contents, which is longer than the window: jump over it as one step.
+      const open = file.subarray(Math.max(0, p - MAX_GAP_BYTES), p).lastIndexOf(LT);
+      if (open < 0) return -1;
+      p = Math.max(0, p - MAX_GAP_BYTES) + open;
     } else if (file[p] === LT && file[p - 1] === LT) {
       if (depth === 0) return p - 1;
       depth--;
@@ -155,9 +167,9 @@ function readSubFilter(file: Uint8Array, at: number): string {
       depth--;
       p += 2;
     } else if (b === LT) {
-      const close = file.indexOf(GT, p + 1);
+      const close = file.subarray(p + 1, p + 1 + MAX_GAP_BYTES).indexOf(GT);
       if (close < 0) return '';
-      p = close + 1;
+      p += close + 2;
     } else if (depth === 0 && !seen && b === SLASH && matchesAt(file, p, SUB_FILTER)) {
       const after = file[p + SUB_FILTER.length];
       if (after === undefined || isWhite(after) || isDelimiter(after)) {
@@ -200,13 +212,16 @@ function trimPadding(decoded: Uint8Array): Uint8Array | null {
 
 function readGap(file: Uint8Array, from: number, to: number): Decoded {
   if (to - from < 2 || file[from] !== LT || file[to - 1] !== GT) return { problem: 'bad-contents' };
+  // Fifty matches may share one gap, so the bound is applied before the gap is looked at.
+  if (to - from > MAX_GAP_BYTES) return { problem: 'contents-too-large' };
   let digits = 0;
   for (let p = from + 1; p < to - 1; p++) {
     const b = file[p] as number;
-    if (hexValue(b) >= 0) digits++;
-    else if (!isWhite(b)) return { problem: 'bad-contents' };
+    if (hexValue(b) >= 0) {
+      digits++;
+      if (digits > 2 * MAX_CMS_BYTES) return { problem: 'contents-too-large' };
+    } else if (!isWhite(b)) return { problem: 'bad-contents' };
   }
-  if (digits > 2 * MAX_CMS_BYTES) return { problem: 'contents-too-large' };
   if (digits === 0 || digits % 2 === 1) return { problem: 'bad-contents' };
   const decoded = new Uint8Array(digits / 2);
   let nibbles = 0;
@@ -256,8 +271,10 @@ export function findSignatures(file: Uint8Array): RawSignature[] {
     const tokenAt = at;
     at += TOKEN.length;
     const index = found.length + 1;
-    const subFilter = readSubFilter(file, tokenAt);
-    const ranges = readRanges(file, at);
+    const declared = readRanges(file, at);
+    // A token outside the bytes it declares as signed (an appended update reusing old offsets) proves nothing.
+    const ranges = declared && (inside(declared[0], tokenAt) || inside(declared[1], tokenAt)) ? declared : null;
+    const subFilter = ranges ? readSubFilter(file, tokenAt) : '';
     if (!ranges) {
       found.push({
         index,

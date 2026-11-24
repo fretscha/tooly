@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ToolError } from '../errors.ts';
 import { findSignatures } from './byteRange.ts';
-import { MAX_CMS_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './limits.ts';
+import { MAX_CMS_BYTES, MAX_GAP_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './limits.ts';
 
 const enc = new TextEncoder();
 const bytes = (s: string): Uint8Array => enc.encode(s);
@@ -169,11 +169,26 @@ describe('findSignatures', () => {
     });
 
     it('does not read the sub-filter of a neighbouring dictionary', () => {
-      const one = '<< /SubFilter /first /ByteRange [0 1 2 3] /Contents <00> >>';
-      const two = '<< /ByteRange [0 1 2 3] /Contents <00> >>';
-      const three = '<< /ByteRange [0 1 2 3] /Contents <00> /SubFilter /third >>';
-      const sigs = findSignatures(raw(`${one}\n${two}\n${three}\n`));
+      // Empty gap, but both tokens lie inside the declared first range, so the ranges count as usable.
+      const br = '/ByteRange [0 600 600 0]';
+      const one = `<< /SubFilter /first ${br} /Contents <00> >>`;
+      const two = `<< ${br} /Contents <00> >>`;
+      const three = `<< ${br} /Contents <00> /SubFilter /third >>`;
+      const sigs = findSignatures(raw(`${one}\n${two}\n${three}\n${' '.repeat(700)}`));
       expect(sigs.map((s) => s.subFilter)).toEqual(['first', '', 'third']);
+    });
+
+    it('is found when /Contents comes before /ByteRange and is far longer than the window', () => {
+      const head = '%PDF-1.7\n<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /adbe.pkcs7.detached /Contents ';
+      const gap = `<${'30'.repeat(12000)}>`;
+      const array = (b: number, c: number, d: number): string =>
+        `/ByteRange [0 ${String(b).padStart(10, '0')} ${String(c).padStart(10, '0')} ${String(d).padStart(10, '0')}]`;
+      const tail = (b: number, c: number, d: number): string => ` ${array(b, c, d)} >>\n%%EOF\n`;
+      const b = head.length;
+      const c = b + gap.length;
+      const d = tail(0, 0, 0).length;
+      const file = bytes(head + gap + tail(b, c, d));
+      expect(findSignatures(file)[0]).toMatchObject({ subFilter: 'adbe.pkcs7.detached', problem: 'bad-contents' });
     });
 
     it('ignores a sub-filter in a nested dictionary', () => {
@@ -188,6 +203,43 @@ describe('findSignatures', () => {
     });
   });
 
+  it('refuses a /ByteRange that lies outside the ranges it declares', () => {
+    const base = pdfWith({ before: '/SubFilter /adbe.pkcs7.detached' });
+    const [first] = findSignatures(base);
+    const b = first?.ranges?.[0][1] ?? 0;
+    const c = first?.ranges?.[1][0] ?? 0;
+    const d = (first?.ranges?.[1][1] ?? 0) - c;
+    const forged = new Uint8Array([
+      ...base,
+      ...bytes(`<< /SubFilter /x.forged /ByteRange [0 ${String(b)} ${String(c)} ${String(d)}] >>\n`),
+    ]);
+    const sigs = findSignatures(forged);
+    expect(sigs).toHaveLength(2);
+    expect(sigs[0]).toMatchObject({ problem: '', subFilter: 'adbe.pkcs7.detached' });
+    expect(sigs[0]?.cms).not.toBeNull();
+    expect(sigs[1]).toMatchObject({ problem: 'bad-range', ranges: null, cms: null, subFilter: '', bytesAfter: 0 });
+  });
+
+  it('keeps two ordinary signatures usable', () => {
+    const num = (n: number): string => String(n).padStart(10, '0');
+    const head = '%PDF-1.7\n';
+    const dict = (b: number, c: number, d: number): [string, string] => [
+      `<< /SubFilter /s /ByteRange [0 ${num(b)} ${num(c)} ${num(d)}] /Contents `,
+      ' >>\n',
+    ];
+    const gap = '<3003020105>';
+    const [pre, post] = dict(0, 0, 0);
+    const size = head.length + 2 * (pre.length + gap.length + post.length);
+    const b1 = head.length + pre.length;
+    const c1 = b1 + gap.length;
+    const b2 = head.length + pre.length + gap.length + post.length + pre.length;
+    const c2 = b2 + gap.length;
+    const text = head + dict(b1, c1, size - c1).join(gap) + dict(b2, c2, size - c2).join(gap);
+    const sigs = findSignatures(bytes(text));
+    expect(sigs.map((s) => s.problem)).toEqual(['', '']);
+    expect(sigs.map((s) => s.coversWholeFile)).toEqual([true, true]);
+  });
+
   it('numbers signatures in order of appearance', () => {
     const sigs = findSignatures(raw('<< /ByteRange [0 1 2 3] >> << /ByteRange [0 1 2 3] >>'));
     expect(sigs.map((s) => s.index)).toEqual([1, 2]);
@@ -198,6 +250,21 @@ describe('findSignatures', () => {
   });
 
   describe('limits and errors', () => {
+    it('refuses a gap above the byte bound for every match without scanning it', () => {
+      const entry = (b: number, c: number, d: number): string =>
+        `<< /ByteRange [0 ${String(b).padStart(10, '0')} ${String(c).padStart(10, '0')} ${String(d).padStart(10, '0')}] >>\n`;
+      const prefix = '%PDF-1.7\n'.length + 50 * entry(0, 0, 0).length;
+      const gap = `<${' '.repeat(MAX_GAP_BYTES + 100)}>`;
+      const b = prefix;
+      const c = b + gap.length;
+      const tail = '\n%%EOF\n';
+      const d = tail.length;
+      const text = `%PDF-1.7\n${entry(b, c, d).repeat(50)}${gap}${tail}`;
+      const sigs = findSignatures(bytes(text));
+      expect(sigs).toHaveLength(50);
+      for (const s of sigs) expect(s).toMatchObject({ problem: 'contents-too-large', cms: null });
+    });
+
     it('returns [] without /ByteRange', () => {
       expect(findSignatures(raw('1 0 obj << >> endobj'))).toEqual([]);
     });
