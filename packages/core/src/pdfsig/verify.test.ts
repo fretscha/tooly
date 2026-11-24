@@ -231,6 +231,18 @@ describe('checkPdfSignatures', () => {
       },
     );
 
+    it('an ECDSA signature with an RSA signer certificate gives signature-invalid', async () => {
+      const file = await buildSignedPdf({ algorithm: 'RSA-2048' });
+      const row = await firstRow(
+        edit(file, (signed) => {
+          (signed.signerInfos[0] as pkijs.SignerInfo).signatureAlgorithm = new pkijs.AlgorithmIdentifier({
+            algorithmId: '1.2.840.10045.4.3.2',
+          });
+        }),
+      );
+      expect(row).toMatchObject({ status: 'signature-invalid', detail: '' });
+    });
+
     it('a byte flipped in the message-digest attribute gives digest-mismatch', async () => {
       const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
       const cms = cmsOf(file);
@@ -339,6 +351,25 @@ describe('checkPdfSignatures', () => {
         }),
       );
       expect(row).toMatchObject({ status: 'unsupported', detail: 'digest-algorithm', digestAlgorithm: '1.2.3.4' });
+    });
+
+    it('names an ECDSA curve WebCrypto lacks by its OID', async () => {
+      const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+      const row = await firstRow(
+        edit(file, (signed) => {
+          const cert = signed.certificates?.[0] as pkijs.Certificate;
+          // brainpoolP256r1; the certificate is re-encoded from its fields, not from its original bytes.
+          cert.subjectPublicKeyInfo.algorithm.algorithmParams = new asn1js.ObjectIdentifier({
+            value: '1.3.36.3.3.2.8.1.1.7',
+          });
+          cert.tbsView = new Uint8Array(cert.encodeTBS().toBER());
+        }),
+      );
+      expect(row).toMatchObject({
+        status: 'unsupported',
+        detail: 'signature-algorithm',
+        signatureAlgorithm: 'ECDSA 1.3.36.3.3.2.8.1.1.7',
+      });
     });
 
     it('names an unknown signature algorithm by its OID', async () => {

@@ -353,9 +353,11 @@ async function verifyOne(
   row.signatureAlgorithm = scheme.label;
   const attrs = info.signedAttrs?.attributes ?? [];
   const time = attribute(attrs, OID_SIGNING_TIME);
+  let signedAt: Date | null = null;
   if (time !== undefined) {
     if (!(time instanceof asn1js.UTCTime) && !(time instanceof asn1js.GeneralizedTime)) throw new BadCms();
-    row.signingTime = iso(time.toDate());
+    signedAt = time.toDate();
+    row.signingTime = iso(signedAt);
   }
   row.timestampToken = (info.unsignedAttrs?.attributes ?? []).some((a) => a.type === OID_TIMESTAMP_TOKEN);
 
@@ -365,13 +367,14 @@ async function verifyOne(
     row.issuer = nameOf(signer.issuer);
     row.serial = serialHex(signer.serialNumber);
     row.selfSigned = await selfSigned(signer, engine);
-    if (time !== undefined) {
+    if (signedAt) {
       // The signer's own claim of when it signed; never today's date, so the answer does not change over time.
-      const at = Date.parse(row.signingTime);
+      const at = signedAt.getTime();
       const inside = at >= signer.notBefore.value.getTime() && at <= signer.notAfter.value.getTime();
       row.validAtSigningTime = inside ? 'yes' : 'no';
     }
-    if (scheme.family === 'ecdsa') {
+    // An ECDSA signature with a key of another kind is left to the key check below (signature-invalid).
+    if (scheme.family === 'ecdsa' && signer.subjectPublicKeyInfo.algorithm.algorithmId === OID_EC_PUBLIC_KEY) {
       const params: unknown = signer.subjectPublicKeyInfo.algorithm.algorithmParams;
       const curveOid = params instanceof asn1js.ObjectIdentifier ? params.valueBlock.toString() : '';
       curve = CURVES.get(curveOid) ?? '';
@@ -383,7 +386,8 @@ async function verifyOne(
   if (!info.signedAttrs || signed.encapContentInfo.eContent) return new Verdict('unsupported', 'sub-filter');
   if (!digest) return new Verdict('unsupported', 'digest-algorithm');
   if (scheme.family === 'unsupported') return new Verdict('unsupported', 'signature-algorithm');
-  if (signer && scheme.family === 'ecdsa' && !curve) return new Verdict('unsupported', 'signature-algorithm');
+  const ecKey = signer?.subjectPublicKeyInfo.algorithm.algorithmId === OID_EC_PUBLIC_KEY;
+  if (ecKey && scheme.family === 'ecdsa' && !curve) return new Verdict('unsupported', 'signature-algorithm');
 
   const contentType = attribute(attrs, OID_CONTENT_TYPE);
   if (
