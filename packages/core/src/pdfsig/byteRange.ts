@@ -26,12 +26,14 @@ export interface RawSignature {
 
 type Ranges = NonNullable<RawSignature['ranges']>;
 
+// Each needle's first byte occurs nowhere else in it; `nextToken` relies on that to read every byte once.
 const TOKEN = new TextEncoder().encode('/ByteRange');
 const SUB_FILTER = new TextEncoder().encode('/SubFilter');
 const MAGIC = new TextEncoder().encode('%PDF-');
 const HEADER_WINDOW = 1024;
 // The array holds four short numbers; anything that needs more room is not a usable /ByteRange.
 const ARRAY_WINDOW = 256;
+const NAME_WINDOW = 256;
 
 const LT = 0x3c;
 const GT = 0x3e;
@@ -54,10 +56,90 @@ const isDelimiter = (b: number): boolean =>
 
 const inside = (range: readonly [number, number], at: number): boolean => at >= range[0] && at < range[1];
 
-function matchesAt(file: Uint8Array, at: number, needle: Uint8Array): boolean {
-  if (at < 0 || at + needle.length > file.length) return false;
-  for (let i = 0; i < needle.length; i++) if (file[at + i] !== needle[i]) return false;
-  return true;
+// Thrown only by Reader and caught only by Reader.bounded; it never leaves this module.
+const OUT_OF_ALLOWANCE = new Error('out of allowance');
+
+/**
+ * The only way the scan looks at the file. Every byte is paid for where it is read, so a loop cannot read without
+ * paying, and a bounded scope (the /SubFilter look-around) stops the moment its allowance is spent.
+ */
+class Reader {
+  /** Bytes read so far in this call. */
+  spent = 0;
+  // `spent` may not pass this; finite only inside a bounded scope (scopes do not nest). One counter and one compare
+  // per byte keep the hot path cheap.
+  private limit = Number.POSITIVE_INFINITY;
+  private readonly file: Uint8Array;
+
+  constructor(file: Uint8Array) {
+    this.file = file;
+  }
+
+  get length(): number {
+    return this.file.length;
+  }
+
+  /** The byte at `i`, or -1 outside the file. */
+  at(i: number): number {
+    if (++this.spent > this.limit) this.stop();
+    return this.file[i] ?? -1;
+  }
+
+  /** The first index of `b` in [from, end), or -1; pays for every byte up to and including the one found. */
+  find(b: number, from: number, end: number): number {
+    const stop = Math.min(end, this.file.length);
+    if (from >= stop) return -1;
+    // Searching no further than the allowance reaches keeps native work within what is paid for.
+    const found = this.file.subarray(from, Math.min(stop, from + this.limit - this.spent)).indexOf(b);
+    this.spent += found < 0 ? stop - from : found + 1;
+    if (this.spent > this.limit) this.stop();
+    return found < 0 ? -1 : from + found;
+  }
+
+  /** Runs `scan` with at most `allowance` bytes to read; gives `fallback` when they run out. */
+  bounded<T>(allowance: number, fallback: T, scan: () => T): T {
+    this.limit = this.spent + allowance;
+    try {
+      return scan();
+    } catch (e) {
+      if (e === OUT_OF_ALLOWANCE) return fallback;
+      throw e;
+    } finally {
+      this.limit = Number.POSITIVE_INFINITY;
+    }
+  }
+
+  // The read that would pass the limit is not made: it is not counted, and the scope ends here.
+  private stop(): never {
+    this.spent = this.limit;
+    throw OUT_OF_ALLOWANCE;
+  }
+}
+
+/** How many leading bytes of `needle` sit at `at`, comparing from `from`; stops at the first difference. */
+function matchLength(r: Reader, at: number, needle: Uint8Array, from: number): number {
+  let k = from;
+  while (k < needle.length && r.at(at + k) === needle[k]) k++;
+  return k;
+}
+
+/** Start of the next `needle` in [from, end), or -1. Every byte is read once: see the note on TOKEN. */
+function nextToken(r: Reader, needle: Uint8Array, from: number, end: number): number {
+  const first = needle[0] as number;
+  let s = r.find(first, from, end);
+  while (s >= 0 && s + needle.length <= end) {
+    let k = 1;
+    let b = -1;
+    while (k < needle.length) {
+      b = r.at(s + k);
+      if (b !== needle[k]) break;
+      k++;
+    }
+    if (k === needle.length) return s;
+    // The byte that differed was read already; if it starts a new candidate, use it without reading it again.
+    s = b === first ? s + k : r.find(first, s + k + 1, end);
+  }
+  return -1;
 }
 
 function hexValue(b: number): number {
@@ -68,63 +150,60 @@ function hexValue(b: number): number {
 }
 
 /** Parses `[a b c d]` after the token. Digit by digit, so no number above 2^53 - 1 is ever formed. */
-function readRanges(file: Uint8Array, from: number): Ranges | null {
-  const limit = Math.min(file.length, from + ARRAY_WINDOW);
+function readRanges(r: Reader, from: number): Ranges | null {
+  const limit = Math.min(r.length, from + ARRAY_WINDOW);
   let p = from;
-  while (p < limit && isWhite(file[p] as number)) p++;
-  if (file[p] !== LBRACKET) return null;
-  p++;
+  let b = r.at(p);
+  while (p < limit && isWhite(b)) b = r.at(++p);
+  if (b !== LBRACKET) return null;
+  b = r.at(++p);
   const nums: number[] = [];
   for (;;) {
-    while (p < limit && isWhite(file[p] as number)) p++;
+    while (p < limit && isWhite(b)) b = r.at(++p);
     if (p >= limit) return null;
-    if (file[p] === RBRACKET) break;
+    if (b === RBRACKET) break;
     if (nums.length === 4) return null;
     let value = 0;
     let digits = 0;
     while (p < limit) {
-      const b = file[p] as number;
       if (isWhite(b) || b === RBRACKET) break;
       if (b < 0x30 || b > 0x39) return null;
       value = value * 10 + (b - 0x30);
       if (value > Number.MAX_SAFE_INTEGER) return null;
       digits++;
-      p++;
+      b = r.at(++p);
     }
     if (digits === 0) return null;
     nums.push(value);
   }
   if (nums.length !== 4) return null;
-  const [a, b, c, d] = nums as [number, number, number, number];
+  const [a, bLen, c, d] = nums as [number, number, number, number];
   // The second range may not start inside the first, and both must lie inside the file.
-  if (a !== 0 || c < a + b || c + d > file.length) return null;
+  if (a !== 0 || c < a + bLen || c + d > r.length) return null;
   return [
-    [a, a + b],
+    [a, a + bLen],
     [c, c + d],
   ];
 }
 
-/**
- * Start of the innermost `<<` that encloses `at`, or -1. Every byte looked at costs one unit of `budget.left`, hex
- * strings included, so the whole look-around for one match has a hard bound in bytes.
- */
-function dictStart(file: Uint8Array, at: number, budget: { left: number }): number {
+/** Start of the innermost `<<` that encloses `at`, or -1. */
+function dictStart(r: Reader, at: number): number {
   let depth = 0;
   let p = at - 1;
   while (p > 0) {
-    if (--budget.left < 0) return -1;
-    if (file[p] === GT && file[p - 1] === GT) {
-      depth++;
-      p -= 2;
-    } else if (file[p] === GT) {
+    const b = r.at(p);
+    if (b === GT) {
+      const prev = r.at(p - 1);
+      if (prev === GT) {
+        depth++;
+        p -= 2;
+        continue;
+      }
       // The end of a hex string such as /Contents, which is far longer than a dictionary's keys: walk back over it.
       p--;
-      while (p >= 0 && file[p] !== LT) {
-        if (--budget.left < 0) return -1;
-        p--;
-      }
+      for (let c = prev; p >= 0 && c !== LT; c = r.at(--p));
       p--;
-    } else if (file[p] === LT && file[p - 1] === LT) {
+    } else if (b === LT && r.at(p - 1) === LT) {
       if (depth === 0) return p - 1;
       depth--;
       p -= 2;
@@ -135,63 +214,77 @@ function dictStart(file: Uint8Array, at: number, budget: { left: number }): numb
   return -1;
 }
 
-function readName(file: Uint8Array, from: number, end: number): string {
+/** A name after optional whitespace, `#xx` escapes decoded; only printable ASCII is kept, byte for byte. */
+function readName(r: Reader, from: number, end: number): string {
   let p = from;
-  while (p < end && isWhite(file[p] as number)) p++;
-  if (file[p] !== SLASH) return '';
-  p++;
-  const out: number[] = [];
+  let b = r.at(p);
+  while (p < end && isWhite(b)) b = r.at(++p);
+  if (b !== SLASH) return '';
+  let out = '';
+  b = r.at(++p);
   while (p < end) {
-    const b = file[p] as number;
     if (isWhite(b) || isDelimiter(b)) break;
-    if (b === 0x23 && p + 2 < end && hexValue(file[p + 1] as number) >= 0 && hexValue(file[p + 2] as number) >= 0) {
-      out.push(hexValue(file[p + 1] as number) * 16 + hexValue(file[p + 2] as number));
-      p += 3;
-    } else {
-      out.push(b);
-      p++;
+    let value = b;
+    if (b === 0x23 && p + 2 < end) {
+      const hi = hexValue(r.at(p + 1));
+      const lo = hi >= 0 ? hexValue(r.at(p + 2)) : -1;
+      if (lo >= 0) {
+        value = hi * 16 + lo;
+        p += 2;
+      }
     }
+    if (value >= 0x20 && value <= 0x7e) out += String.fromCharCode(value);
+    b = r.at(++p);
   }
-  return new TextDecoder('latin1').decode(Uint8Array.from(out));
+  return out;
 }
 
 /**
  * The /SubFilter of the dictionary that holds the /ByteRange token at `at`. Only the dictionary's own level counts,
- * so a neighbouring signature or a nested dictionary cannot lend its value. Hex strings are walked over,
- * because /Contents is far longer than the keys and may sit between them; all of it is paid from one byte budget.
+ * so a neighbouring signature or a nested dictionary cannot lend its value. Hex strings are walked over, because
+ * /Contents is far longer than the keys and may sit between them. Everything it reads, in both directions, is paid
+ * from one allowance per match; when that is spent the answer is ''.
  */
-function readSubFilter(file: Uint8Array, at: number): string {
-  const budget = { left: MAX_DICT_SCAN_BYTES };
-  const start = dictStart(file, at, budget);
-  if (start < 0) return '';
+function readSubFilter(r: Reader, at: number): string {
+  return r.bounded(MAX_DICT_SCAN_BYTES, '', () => {
+    const start = dictStart(r, at);
+    return start < 0 ? '' : scanDict(r, start + 2);
+  });
+}
+
+/** Walks the dictionary body from `from` to its `>>` at depth 0 and returns the first depth-0 /SubFilter name. */
+function scanDict(r: Reader, from: number): string {
   let depth = 0;
   let found = '';
   let seen = false;
-  let p = start + 2;
-  while (p < file.length) {
-    if (--budget.left < 0) return '';
-    const b = file[p] as number;
-    if (b === LT && file[p + 1] === LT) {
-      depth++;
-      p += 2;
-    } else if (b === GT && file[p + 1] === GT) {
+  let p = from;
+  while (p < r.length) {
+    const b = r.at(p);
+    if (b === LT) {
+      if (r.at(p + 1) === LT) {
+        depth++;
+        p += 2;
+        continue;
+      }
+      p++;
+      while (p < r.length && r.at(p) !== GT) p++;
+      p++;
+    } else if (b === GT && r.at(p + 1) === GT) {
       if (depth === 0) return found;
       depth--;
       p += 2;
-    } else if (b === LT) {
-      p++;
-      while (p < file.length && file[p] !== GT) {
-        if (--budget.left < 0) return '';
-        p++;
+    } else if (b === SLASH && depth === 0 && !seen) {
+      // The slash is read; compare the rest and move past what matched (it holds no delimiter), not past the
+      // byte that differed, which may open or close something.
+      const k = matchLength(r, p, SUB_FILTER, 1);
+      if (k === SUB_FILTER.length) {
+        const after = r.at(p + k);
+        if (after === -1 || isWhite(after) || isDelimiter(after)) {
+          found = readName(r, p + k, Math.min(r.length, p + k + NAME_WINDOW));
+          seen = true;
+        }
       }
-      p++;
-    } else if (depth === 0 && !seen && b === SLASH && matchesAt(file, p, SUB_FILTER)) {
-      const after = file[p + SUB_FILTER.length];
-      if (after === undefined || isWhite(after) || isDelimiter(after)) {
-        found = readName(file, p + SUB_FILTER.length, Math.min(file.length, p + SUB_FILTER.length + 256));
-        seen = true;
-      }
-      p += SUB_FILTER.length;
+      p += k;
     } else {
       p++;
     }
@@ -225,59 +318,69 @@ function trimPadding(decoded: Uint8Array): Uint8Array | null {
   return decoded.subarray(0, total);
 }
 
-function readGap(file: Uint8Array, from: number, to: number): Decoded {
-  if (to - from < 2 || file[from] !== LT || file[to - 1] !== GT) return { problem: 'bad-contents' };
+/** Decodes the gap in one pass, so a gap costs its length once. */
+function readGap(r: Reader, from: number, to: number): Decoded {
+  if (to - from < 2 || r.at(from) !== LT || r.at(to - 1) !== GT) return { problem: 'bad-contents' };
   // Fifty matches may share one gap, so the bound is applied before the gap is looked at.
   if (to - from > MAX_GAP_BYTES) return { problem: 'contents-too-large' };
-  let digits = 0;
-  for (let p = from + 1; p < to - 1; p++) {
-    const b = file[p] as number;
-    if (hexValue(b) >= 0) {
-      digits++;
-      if (digits > 2 * MAX_CMS_BYTES) return { problem: 'contents-too-large' };
-    } else if (!isWhite(b)) return { problem: 'bad-contents' };
-  }
-  if (digits === 0 || digits % 2 === 1) return { problem: 'bad-contents' };
-  const decoded = new Uint8Array(digits / 2);
+  // Never more than MAX_CMS_BYTES: a digit beyond that ends the decoding as contents-too-large.
+  const decoded = new Uint8Array(Math.min(Math.ceil((to - from - 2) / 2), MAX_CMS_BYTES));
   let nibbles = 0;
   let nonZero = false;
   for (let p = from + 1; p < to - 1; p++) {
-    const v = hexValue(file[p] as number);
-    if (v < 0) continue;
-    const i = nibbles >> 1;
-    decoded[i] = nibbles % 2 === 0 ? v << 4 : (decoded[i] as number) | v;
-    if (v !== 0) nonZero = true;
-    nibbles++;
+    const b = r.at(p);
+    const v = hexValue(b);
+    if (v >= 0) {
+      if (nibbles === 2 * MAX_CMS_BYTES) return { problem: 'contents-too-large' };
+      const i = nibbles >> 1;
+      decoded[i] = nibbles % 2 === 0 ? v << 4 : (decoded[i] as number) | v;
+      if (v !== 0) nonZero = true;
+      nibbles++;
+    } else if (!isWhite(b)) return { problem: 'bad-contents' };
   }
-  if (!nonZero) return { problem: 'bad-contents' };
-  const cms = trimPadding(decoded);
-  return cms ? { cms } : { problem: 'bad-contents' };
+  if (nibbles === 0 || nibbles % 2 === 1 || !nonZero) return { problem: 'bad-contents' };
+  const cms = trimPadding(decoded.subarray(0, nibbles / 2));
+  // A compact copy, so the per-call cache does not keep the padding's room alive.
+  return cms ? { cms: cms.slice() } : { problem: 'bad-contents' };
 }
 
 /**
  * Finds `/ByteRange` tokens in the raw bytes and returns, for each, the signed ranges and the hex string in the gap
  * between them. The gap is the only place a signature can sit without being signed itself, so reading it from the
  * ranges cannot disagree with them. No object tree, no xref, no decompression: a hostile file never gets to steer us.
+ *
+ * `options.work` exists for tests of the cost bound: when given, the bytes read during the call (each read counted,
+ * re-reads included) are added to `work.bytes`.
  */
-export function findSignatures(file: Uint8Array): RawSignature[] {
+export function findSignatures(file: Uint8Array, options?: { work?: { bytes: number } }): RawSignature[] {
   if (file.length > MAX_PDF_BYTES) {
     throw new ToolError('file-too-large', 'The file is larger than the supported size.', { field: 'data' });
   }
-  const head = file.subarray(0, HEADER_WINDOW);
-  let isPdf = false;
-  for (let i = 0; i + MAGIC.length <= head.length && !isPdf; i++) isPdf = matchesAt(head, i, MAGIC);
-  if (!isPdf) throw new ToolError('not-a-pdf', 'The file is not a PDF.', { field: 'data' });
+  const r = new Reader(file);
+  try {
+    return scan(r);
+  } finally {
+    if (options?.work) options.work.bytes += r.spent;
+  }
+}
+
+function scan(r: Reader): RawSignature[] {
+  if (nextToken(r, MAGIC, 0, Math.min(r.length, HEADER_WINDOW)) < 0) {
+    throw new ToolError('not-a-pdf', 'The file is not a PDF.', { field: 'data' });
+  }
 
   const found: RawSignature[] = [];
   // Matches may share one gap; decode it once per call (local, so no state outlives the call).
   const gaps = new Map<string, Decoded>();
-  let at = 0;
+  let from = 0;
   for (;;) {
-    at = file.indexOf(SLASH, at);
-    if (at < 0) break;
-    const next = file[at + TOKEN.length];
-    if (!matchesAt(file, at, TOKEN) || (next !== undefined && !isWhite(next) && !isDelimiter(next))) {
-      at++;
+    const tokenAt = nextToken(r, TOKEN, from, r.length);
+    if (tokenAt < 0) break;
+    from = tokenAt + TOKEN.length;
+    const next = r.at(from);
+    if (next !== -1 && !isWhite(next) && !isDelimiter(next)) {
+      // Not a slash (that is a delimiter), so no token starts here.
+      from++;
       continue;
     }
     if (found.length === MAX_SIGNATURES) {
@@ -285,13 +388,11 @@ export function findSignatures(file: Uint8Array): RawSignature[] {
         field: 'data',
       });
     }
-    const tokenAt = at;
-    at += TOKEN.length;
     const index = found.length + 1;
-    const declared = readRanges(file, at);
+    const declared = readRanges(r, from);
     // A token outside the bytes it declares as signed (an appended update reusing old offsets) proves nothing.
     const ranges = declared && (inside(declared[0], tokenAt) || inside(declared[1], tokenAt)) ? declared : null;
-    const subFilter = ranges ? readSubFilter(file, tokenAt) : '';
+    const subFilter = ranges ? readSubFilter(r, tokenAt) : '';
     if (!ranges) {
       found.push({
         index,
@@ -305,11 +406,11 @@ export function findSignatures(file: Uint8Array): RawSignature[] {
       continue;
     }
     const end = ranges[1][1];
-    const base = { index, subFilter, ranges, coversWholeFile: end === file.length, bytesAfter: file.length - end };
+    const base = { index, subFilter, ranges, coversWholeFile: end === r.length, bytesAfter: r.length - end };
     const key = `${String(ranges[0][1])}:${String(ranges[1][0])}`;
     let gap = gaps.get(key);
     if (!gap) {
-      gap = readGap(file, ranges[0][1], ranges[1][0]);
+      gap = readGap(r, ranges[0][1], ranges[1][0]);
       gaps.set(key, gap);
     }
     found.push(

@@ -1,8 +1,8 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { ToolError } from '../errors.ts';
-import { findSignatures } from './byteRange.ts';
-import { MAX_CMS_BYTES, MAX_GAP_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './limits.ts';
+import { findSignatures, type RawSignature } from './byteRange.ts';
+import { MAX_CMS_BYTES, MAX_DICT_SCAN_BYTES, MAX_GAP_BYTES, MAX_PDF_BYTES, MAX_SIGNATURES } from './limits.ts';
 
 const enc = new TextEncoder();
 const bytes = (s: string): Uint8Array => enc.encode(s);
@@ -44,17 +44,6 @@ function pdfWith(o: Opts = {}): Uint8Array {
 }
 
 const raw = (text: string): Uint8Array => bytes(`%PDF-1.7\n${text}`);
-
-// measured 224-233 ms, ten times is above the cap.
-const BOUND_A = 2000;
-// measured 87-90 ms.
-const BOUND_B = 900;
-// measured 68 ms.
-const BOUND_C = 700;
-// measured 22 ms.
-const BOUND_D = 220;
-// measured 402-408 ms, ten times is above the cap.
-const BOUND_E = 2000;
 
 describe('findSignatures', () => {
   it('reads one well-formed signature', () => {
@@ -177,6 +166,10 @@ describe('findSignatures', () => {
     it('is empty when none is present, and decodes #xx escapes', () => {
       expect(findSignatures(pdfWith())[0]?.subFilter).toBe('');
       expect(findSignatures(pdfWith({ before: '/SubFilter /My#20Filter' }))[0]?.subFilter).toBe('My Filter');
+    });
+
+    it('keeps only printable ASCII of the name, byte for byte', () => {
+      expect(findSignatures(pdfWith({ before: '/SubFilter /a#00b#80c#e9d' }))[0]?.subFilter).toBe('abcd');
     });
 
     it('does not read the sub-filter of a neighbouring dictionary', () => {
@@ -307,46 +300,56 @@ describe('findSignatures', () => {
       for (const s of sigs) expect(s).toMatchObject({ subFilter: '', problem: 'bad-contents', cms: null });
     });
 
-    describe('wall-clock bounds on 10 MiB hostile inputs', () => {
-      // Each bound is ten times the slowest of several local runs (listed), and never above 2,000 ms.
+    describe('work bound on 10 MiB hostile inputs', () => {
+      // Bytes read or skipped, counted where they are read: the main scan reads the file about once, each match may
+      // spend its look-around allowance plus the 256-byte array window, and each distinct gap is read once. The
+      // constant covers the %PDF- search (1,024 bytes) and two bytes per match read twice at a window's edge.
+      const bound = (file: Uint8Array, distinctGaps: number): number =>
+        file.length +
+        MAX_SIGNATURES * (MAX_DICT_SCAN_BYTES + 256) +
+        distinctGaps * MAX_GAP_BYTES +
+        1024 +
+        2 * MAX_SIGNATURES;
       const SIZE = 10_485_760;
       const tok = '<< /ByteRange [0 10485760 10485760 0] ';
       const chunk = (n: number): string => `<${' '.repeat(n - 2)}>`;
       const fill = (unit: string, n: number): string => unit.repeat(Math.ceil(n / unit.length)).slice(0, n);
-      const run = (file: Uint8Array): number => {
-        const started = performance.now();
-        const sigs = findSignatures(file);
-        expect(sigs.length).toBeGreaterThan(0);
-        return performance.now() - started;
-      };
       const head = '%PDF-1.7\n';
       const num = (n: number): string => String(n).padStart(10, '0');
       const entry = (b: number, c: number, d: number): string => `<< /ByteRange [0 ${num(b)} ${num(c)} ${num(d)}] >>\n`;
       const entryLength = entry(0, 0, 0).length;
+      const check = (text: string, distinctGaps: number): RawSignature[] => {
+        const file = bytes(text);
+        expect(file.length).toBe(SIZE);
+        const work = { bytes: 0 };
+        const sigs = findSignatures(file, { work });
+        expect(sigs).toHaveLength(MAX_SIGNATURES);
+        // At least one full pass: the counter sees the main scan, so a small total cannot come from not counting.
+        expect(work.bytes).toBeGreaterThanOrEqual(file.length);
+        expect(work.bytes).toBeLessThanOrEqual(bound(file, distinctGaps));
+        return sigs;
+      };
+      const after = (prefix: string, unit: string): string => prefix + fill(unit, SIZE - prefix.length);
 
       it('(a) 50 tokens then <> repeated', () => {
-        const prefix = head + tok.repeat(50);
-        expect(run(bytes(prefix + fill('<>', SIZE - prefix.length)))).toBeLessThan(BOUND_A);
+        check(after(head + tok.repeat(50), '<>'), 0);
       });
 
       it('(b) 50 tokens then 4,096-byte hex chunks', () => {
-        const prefix = head + tok.repeat(50);
-        expect(run(bytes(prefix + fill(chunk(4096), SIZE - prefix.length)))).toBeLessThan(BOUND_B);
+        check(after(head + tok.repeat(50), chunk(4096)), 0);
       });
 
       it('(c) one << at offset 9, hex chunks, then 50 tokens with no << of their own', () => {
         const tokens = '/ByteRange [0 10485760 10485760 0] '.repeat(50);
-        const file = `${head}<<${fill(chunk(4096), SIZE - head.length - 2 - tokens.length)}${tokens}`;
-        expect(file.length).toBe(SIZE);
-        expect(run(bytes(file))).toBeLessThan(BOUND_C);
+        check(`${head}<<${fill(chunk(4096), SIZE - head.length - 2 - tokens.length)}${tokens}`, 0);
       });
 
       it('(d) 50 matches sharing one gap of about 1 MiB of "0 "', () => {
         const gap = `<${fill('0 ', 1_000_000)}>`;
         const b = head.length + 50 * entryLength;
         const c = b + gap.length;
-        const text = head + entry(b, c, SIZE - c).repeat(50) + gap;
-        expect(run(bytes(text + ' '.repeat(SIZE - text.length)))).toBeLessThan(BOUND_D);
+        const sigs = check(after(head + entry(b, c, SIZE - c).repeat(50) + gap, ' '), 1);
+        for (const s of sigs) expect(s.problem).toBe('bad-contents');
       });
 
       it('(e) 50 different gaps with the same start and ends two bytes apart', () => {
@@ -356,14 +359,26 @@ describe('findSignatures', () => {
           const c = b + 1_000_002 + 2 * i;
           return entry(b, c, SIZE - c);
         }).join('');
-        const text = head + entries + body;
-        expect(run(bytes(text + ' '.repeat(SIZE - text.length)))).toBeLessThan(BOUND_E);
+        check(after(head + entries + body, ' '), 50);
+      });
+
+      it('(f) one << then 50 tokens, then /SubFilterX repeated', () => {
+        const sigs = check(after(`${head}<<${' /ByteRange [0 10485760 10485760 0] '.repeat(50)}`, '/SubFilterX'), 0);
+        for (const s of sigs) expect(s.subFilter).toBe('');
+      });
+
+      it('(g) 50 tokens then > repeated', () => {
+        check(after(head + tok.repeat(50), '>'), 0);
+      });
+
+      it('(h) 50 tokens then / repeated', () => {
+        check(after(head + tok.repeat(50), '/'), 0);
       });
     });
 
     it('refuses a gap above the byte bound for every match without scanning it', () => {
-      const entry = (b: number, c: number, d: number): string =>
-        `<< /ByteRange [0 ${String(b).padStart(10, '0')} ${String(c).padStart(10, '0')} ${String(d).padStart(10, '0')}] >>\n`;
+      const n10 = (n: number): string => String(n).padStart(10, '0');
+      const entry = (b: number, c: number, d: number): string => `<< /ByteRange [0 ${n10(b)} ${n10(c)} ${n10(d)}] >>\n`;
       const prefix = '%PDF-1.7\n'.length + 50 * entry(0, 0, 0).length;
       const gap = `<${' '.repeat(MAX_GAP_BYTES + 100)}>`;
       const b = prefix;
