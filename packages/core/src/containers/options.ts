@@ -109,7 +109,6 @@ const entrypoint = (values: Values, text: string): boolean => {
 // typed. In the Compose form a `$(` that the shell kept literal is already `$$(`, so a pair of dollars is stepped over
 // as a whole.
 const PWD_IDIOM = /\$\$|\$\(pwd\)|`pwd`/g;
-const RUNS = /\$\$|\$\(|`/g;
 // `%cd%` and other cmd.exe variables are expanded by Windows' shell only; Compose has no equivalent.
 const CMD_VARIABLE = /%[A-Za-z_][A-Za-z0-9_]*%/;
 const volume = (values: Values, text: string, live: readonly number[]): boolean => {
@@ -121,9 +120,9 @@ const volume = (values: Values, text: string, live: readonly number[]): boolean 
     for (let at = offset; at < offset + found.length; at += 1) pwd.add(at);
     return '${PWD}';
   });
-  const runs = Array.from(text.matchAll(RUNS)).some(
-    (found) => found[0] !== '$$' && isLive.has(found.index) && !pwd.has(found.index),
-  );
+  // Decided from the offsets the splitter recorded, not from the text: a dollar kept literal next to a live one
+  // (a quoted lone dollar before an unquoted substitution) would otherwise pair up with it in a text search.
+  const runs = live.some((offset) => !pwd.has(offset));
   if (runs || CMD_VARIABLE.test(spec)) return false;
   listOf(values, 'volumes').push(spec);
   return true;

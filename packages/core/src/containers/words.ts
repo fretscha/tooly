@@ -5,8 +5,11 @@ function fail(): never {
   throw new ToolError('invalid-command', INVALID, { field: 'command' });
 }
 
-const BLANK_IN_SUBSTITUTION =
-  'An unquoted command substitution with spaces is one shell word, which a Compose file cannot express.';
+const BLANK_IN_EXPANSION =
+  'An unquoted $(...), $((...)), ${...} or backtick expression with spaces is one shell word, which a Compose file ' +
+  'cannot express. Quote it or remove the spaces.';
+const OPEN_EXPANSION = 'The command has a $(, ${ or backtick expression that is never closed.';
+const PARENTHESIS = 'The command has an unquoted parenthesis, which a Compose file cannot express. Quote it.';
 
 const BLANK = new Set([' ', '\t', '\n', '\r']);
 // What a backslash keeps inside double quotes; before any other character it stays a backslash.
@@ -37,21 +40,26 @@ export interface Word {
   operator: boolean;
 }
 
-// An unquoted `$(...)` or backtick pair is one word to the shell however many blanks it holds; cutting it at the blanks
-// would put its pieces into the service (a service named `pwd`). Quoted ones never reach this check.
-// Returns where the substitution ends, so that its closing backtick is not read as the start of another one.
-function refuseBlanksInSubstitution(command: string, start: number): number {
+// An unquoted `$(...)`, `${...}` or backtick pair is one word to the shell however many blanks it holds; cutting it at
+// the blanks would put its pieces into the service (a service named `pwd`). Quoted ones never reach this check.
+// Returns where the expression ends, so that its closing character is not read as the start of another one.
+function refuseBlanksInExpansion(command: string, start: number): number {
   const backtick = command[start] === '`';
+  const open = command[start + 1] === '{' ? '{' : '(';
+  const close = open === '{' ? '}' : ')';
   let depth = 0;
   for (let at = start + (backtick ? 1 : 2); at < command.length; at += 1) {
     const char = command.charAt(at);
-    if (backtick ? char === '`' : char === ')' && depth === 0) return at;
-    if (BLANK.has(char)) throw new ToolError('invalid-command', BLANK_IN_SUBSTITUTION, { field: 'command' });
-    if (!backtick && char === '(') depth += 1;
-    if (!backtick && char === ')') depth -= 1;
+    if (backtick ? char === '`' : char === close && depth === 0) return at;
+    if (BLANK.has(char)) throw new ToolError('invalid-command', BLANK_IN_EXPANSION, { field: 'command' });
+    if (!backtick && char === open) depth += 1;
+    if (!backtick && char === close) depth -= 1;
   }
-  return command.length;
+  throw new ToolError('invalid-command', OPEN_EXPANSION, { field: 'command' });
 }
+
+// A `$` that the shell would not expand (no name, brace, parenthesis or special parameter follows) is a literal one.
+const EXPANDS = /[A-Za-z0-9_{(@*#?!$-]/;
 
 const literal = (text: string): string => text.replaceAll('$', '$$$$');
 
@@ -88,7 +96,9 @@ export function splitWordsDetailed(command: string): Word[] {
       substitution = true;
       live.push(compose.length);
     }
-    add(char);
+    // `$$` is the shell's process id, so its second dollar belongs to the first.
+    if (char === '$' && !EXPANDS.test(command.charAt(at + 1)) && command[at - 1] !== '$') addLiteral(char);
+    else add(char);
   };
   const addLiteral = (chars: string): void => {
     text += chars;
@@ -155,8 +165,12 @@ export function splitWordsDetailed(command: string): Word[] {
       i = end < 0 ? length : end;
     } else {
       if (char === '$' && command[i + 1] === "'") fail();
-      if (i > checkedUntil && ((char === '$' && command[i + 1] === '(') || char === '`')) {
-        checkedUntil = refuseBlanksInSubstitution(command, i);
+      if (i > checkedUntil && ((char === '$' && (command[i + 1] === '(' || command[i + 1] === '{')) || char === '`')) {
+        checkedUntil = refuseBlanksInExpansion(command, i);
+      }
+      // A parenthesis outside an expression is shell syntax (a subshell or a function), which no Compose service holds.
+      if ((char === '(' || char === ')') && i > checkedUntil) {
+        throw new ToolError('invalid-command', PARENTHESIS, { field: 'command' });
       }
       if (char === ';' || char === '|' || (char === '&' && command[i + 1] === '&')) operator = true;
       addActive(i);

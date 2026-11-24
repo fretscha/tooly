@@ -79,7 +79,9 @@ describe('splitWordsDetailed', () => {
   });
 
   test('a word holds a substitution when the shell would run $( or a backtick in it', () => {
-    const words = splitWordsDetailed('$(a) "x$(b)" `c` "`d`" \'$(e)\' \'`f`\' \\$(g) \\`h\\` "\\$(i)" "\\`j\\`" k$ l(');
+    const words = splitWordsDetailed(
+      '$(a) "x$(b)" `c` "`d`" \'$(e)\' \'`f`\' \\$\\(g\\) \\`h\\` "\\$(i)" "\\`j\\`" k$ l\\(',
+    );
     expect(words.map((word) => word.substitution)).toEqual([
       true,
       true,
@@ -94,6 +96,11 @@ describe('splitWordsDetailed', () => {
       false,
       false,
     ]);
+  });
+
+  test('a lone dollar the shell keeps literal is written as two dollars', () => {
+    const words = splitWordsDetailed('"$"x "a$" $ "$b" "${c}" "$(d)" "$$"');
+    expect(words.map((word) => word.compose)).toEqual(['$$x', 'a$$', '$$', '$b', '${c}', '$(d)', '$$']);
   });
 
   test('a word holds an operator when the shell would end the command in it', () => {

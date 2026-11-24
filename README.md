@@ -598,9 +598,11 @@ host they report `webcrypto-unavailable`.
   In a volume, `$(pwd)` and `` `pwd` `` become `${PWD}`; any other command substitution, and a cmd.exe variable such
   as `%cd%`, cannot be written for Compose, so that volume is skipped and named in `ignored`. Only a substitution the
   shell would run counts: a literal `` `pwd` `` (quoted or escaped) in the same word as a live `$(pwd)` stays as typed.
-  An unquoted command substitution that holds whitespace (`$( pwd )`, `$(dirname $0)`) is one shell word that the tool
-  cannot express and is refused with `invalid-command`; without whitespace, a `;`, `|` or `&&` inside it is refused
-  with `shell-operator` like any other. A `--network`
+  An unquoted `$(...)`, `$((...))`, `${...}` or backtick expression that holds whitespace (`$( pwd )`,
+  `$(dirname $0)`, `${VAR:-a b}`) is one shell word that the tool cannot express and is refused with `invalid-command`,
+  as is one that is never closed (`$(x` at the end) and an unquoted, unescaped parenthesis outside such an expression;
+  quote them. Without whitespace, a `;`, `|` or `&&` inside an expression is refused with `shell-operator` like any
+  other. A `$` that the shell keeps as text (`"$"`, a trailing `$`) is written as `$$` for Compose. A `--network`
   that is not `host`, `none`, `bridge` or `container:` is declared `external`. A service is named after `--name`,
   else after the last path segment of the image, other characters becoming `-`.
   The text is written with YAML 1.1 quoting rules, so values such as `yes`, `no`, `on`, `1:30` and `2001-01-01` are

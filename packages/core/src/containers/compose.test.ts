@@ -336,7 +336,8 @@ describe('dollar signs', () => {
         message: expect.not.stringContaining('SECRETWORD') as unknown,
       }) as unknown,
     );
-    expect(env(`docker run -e "A=$'x'" app`)).toEqual([`A=$'x'`]);
+    // A lone dollar in double quotes is text for the shell, so Compose gets it doubled.
+    expect(env(`docker run -e "A=$'x'" app`)).toEqual([`A=$$'x'`]);
   });
 
   test('a value in single quotes comes back from the YAML once the doubled dollars are undone', () => {
@@ -421,11 +422,36 @@ describe('volume sources that are not volume names', () => {
       'docker run -v $(dirname $0):/x app',
       'docker run -v `dirname $0`:/x app',
       'docker run -v $(unclosed /x app',
+      'docker run -v \\$( pwd ):/x app',
+      'docker run -v $(a $(b c)):/x app',
+      'docker run -v $((1 + 2)):/x app',
+      'docker run -e X=${VAR:-a b} app',
+      'docker run -e X=${VAR:-a app',
+      'docker run -v $(x',
+      'docker run -v `x',
+      'docker run -v (a):/x app',
     ])
       expect(() => runToCompose(command), command).toThrow(code('invalid-command'));
     // Without whitespace the word stays one word; `;` inside it is still an operator, so it is a refusal as before.
     expect(() => runToCompose('docker run -v $(a;b):/x app')).toThrow(code('shell-operator'));
     expect(runToCompose('docker run -v $(pwd):/x app').ignored).toEqual([]);
+  });
+
+  test('a dollar the shell keeps literal next to a live substitution does not hide it', () => {
+    const id = runToCompose('docker run -v "$"$(id):/a app');
+    expect(id.ignored).toEqual(['-v']);
+    expect(parse(id.compose).services.app.volumes).toBeUndefined();
+    const pwd = runToCompose('docker run -v "$"$(pwd):/a app');
+    expect(pwd.ignored).toEqual([]);
+    expect(parse(pwd.compose).services.app.volumes).toEqual(['$$${PWD}:/a']);
+  });
+
+  test('quoted text with spaces and unquoted forms without spaces are left alone', () => {
+    expect(runToCompose("docker run -v '$( pwd )':/a app").ignored).toEqual([]);
+    expect(runToCompose('docker run -v "$( pwd )":/a app').ignored).toEqual(['-v']);
+    expect(runToCompose('docker run -e "X=${VAR:-a b}" app').ignored).toEqual([]);
+    expect(runToCompose('docker run -v $((1+2)):/x app').ignored).toEqual(['-v']);
+    expect(runToCompose('docker run -e X=${VAR:-a} app').ignored).toEqual([]);
   });
 
   test('a literal `pwd` next to a live substitution in the same word is not rewritten', () => {
