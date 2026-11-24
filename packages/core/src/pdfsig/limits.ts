@@ -1,5 +1,7 @@
 export const MAX_PDF_BYTES = 10_485_760;
-export const MAX_SIGNATURES = 50;
+// Lowered from 50 by measurement (plan 2F, Task 2): 25 signatures that each carry a valid CMS just under
+// MAX_CMS_NODES, over a 10 MiB file, take about 1.3 s in Node; 50 took about 2.6 s.
+export const MAX_SIGNATURES = 25;
 export const MAX_CMS_BYTES = 262_144;
 export const MAX_CERTIFICATES = 100;
 // Twice the hex digits a blob may have, plus the brackets: leaves room for whitespace between digits.

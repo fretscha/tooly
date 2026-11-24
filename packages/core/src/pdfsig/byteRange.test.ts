@@ -262,16 +262,16 @@ describe('findSignatures', () => {
   });
 
   describe('limits and errors', () => {
-    it('stays correct and bounded with 50 tokens followed by many hex-string chunks', () => {
+    it('stays correct and bounded with the most tokens allowed followed by many hex-string chunks', () => {
       const head = '%PDF-1.7\n';
       const tok = (n: number): string => `<< /ByteRange [0 ${String(n)} ${String(n)} 0] `;
-      const prefix = head + tok(9_999_999).repeat(50);
+      const prefix = head + tok(9_999_999).repeat(MAX_SIGNATURES);
       const chunk = `<${' '.repeat(4094)}>`;
       const body = chunk
         .repeat(Math.ceil((10_485_760 - prefix.length) / chunk.length))
         .slice(0, 10_485_760 - prefix.length);
       const sigs = findSignatures(bytes(prefix + body));
-      expect(sigs).toHaveLength(50);
+      expect(sigs).toHaveLength(MAX_SIGNATURES);
       for (const s of sigs) expect(s).toMatchObject({ subFilter: '', problem: 'bad-contents', cms: null });
     });
 
@@ -319,12 +319,12 @@ describe('findSignatures', () => {
     });
 
     it('answers an empty-hex-string flood without a sub-filter', () => {
-      const prefix = `%PDF-1.7\n${'<< /ByteRange [0 10485760 10485760 0] '.repeat(50)}`;
+      const prefix = `%PDF-1.7\n${'<< /ByteRange [0 10485760 10485760 0] '.repeat(MAX_SIGNATURES)}`;
       const file = bytes(
         prefix + '<>'.repeat(Math.ceil((10_485_760 - prefix.length) / 2)).slice(0, 10_485_760 - prefix.length),
       );
       const sigs = findSignatures(file);
-      expect(sigs).toHaveLength(50);
+      expect(sigs).toHaveLength(MAX_SIGNATURES);
       for (const s of sigs) expect(s).toMatchObject({ subFilter: '', problem: 'bad-contents', cms: null });
     });
 
@@ -361,65 +361,68 @@ describe('findSignatures', () => {
       };
       const after = (prefix: string, unit: string): string => prefix + fill(unit, SIZE - prefix.length);
 
-      it('(a) 50 tokens then <> repeated', () => {
-        check(after(head + tok.repeat(50), '<>'), 0);
+      it('(a) all tokens then <> repeated', () => {
+        check(after(head + tok.repeat(MAX_SIGNATURES), '<>'), 0);
       });
 
-      it('(b) 50 tokens then 4,096-byte hex chunks', () => {
-        check(after(head + tok.repeat(50), chunk(4096)), 0);
+      it('(b) all tokens then 4,096-byte hex chunks', () => {
+        check(after(head + tok.repeat(MAX_SIGNATURES), chunk(4096)), 0);
       });
 
-      it('(c) one << at offset 9, hex chunks, then 50 tokens with no << of their own', () => {
-        const tokens = '/ByteRange [0 10485760 10485760 0] '.repeat(50);
+      it('(c) one << at offset 9, hex chunks, then all tokens with no << of their own', () => {
+        const tokens = '/ByteRange [0 10485760 10485760 0] '.repeat(MAX_SIGNATURES);
         check(`${head}<<${fill(chunk(4096), SIZE - head.length - 2 - tokens.length)}${tokens}`, 0);
       });
 
-      it('(d) 50 matches sharing one gap of about 1 MiB of "0 "', () => {
+      it('(d) all matches sharing one gap of about 1 MiB of "0 "', () => {
         const gap = `<${fill('0 ', 1_000_000)}>`;
-        const b = head.length + 50 * entryLength;
+        const b = head.length + MAX_SIGNATURES * entryLength;
         const c = b + gap.length;
-        const sigs = check(after(head + entry(b, c, SIZE - c).repeat(50) + gap, ' '), 1);
+        const sigs = check(after(head + entry(b, c, SIZE - c).repeat(MAX_SIGNATURES) + gap, ' '), 1);
         for (const s of sigs) expect(s.problem).toBe('bad-contents');
       });
 
-      it('(e) 50 different gaps with the same start and ends two bytes apart', () => {
-        const b = head.length + 50 * entryLength;
-        const body = `<${fill('0 ', 1_000_000)}>${' >'.repeat(49)}`;
-        const entries = Array.from({ length: 50 }, (_unused, i) => {
+      it('(e) different gaps for all matches with the same start and ends two bytes apart', () => {
+        const b = head.length + MAX_SIGNATURES * entryLength;
+        const body = `<${fill('0 ', 1_000_000)}>${' >'.repeat(MAX_SIGNATURES - 1)}`;
+        const entries = Array.from({ length: MAX_SIGNATURES }, (_unused, i) => {
           const c = b + 1_000_002 + 2 * i;
           return entry(b, c, SIZE - c);
         }).join('');
         // The dictionaries are a few bytes each, so the look-around allowance does not hide the gap reads: only the
         // first gap is read; the 49 that overlap it are not.
-        const sigs = check(after(head + entries + body, ' '), 50, 2 * SIZE + MAX_SIGNATURES * 1024);
+        const sigs = check(after(head + entries + body, ' '), MAX_SIGNATURES, 2 * SIZE + MAX_SIGNATURES * 1024);
         for (const s of sigs) expect(s).toMatchObject({ problem: 'bad-contents', cms: null });
       });
-      it('(f) one << then 50 tokens, then /SubFilterX repeated', () => {
-        const sigs = check(after(`${head}<<${' /ByteRange [0 10485760 10485760 0] '.repeat(50)}`, '/SubFilterX'), 0);
+      it('(f) one << then all tokens, then /SubFilterX repeated', () => {
+        const sigs = check(
+          after(`${head}<<${' /ByteRange [0 10485760 10485760 0] '.repeat(MAX_SIGNATURES)}`, '/SubFilterX'),
+          0,
+        );
         for (const s of sigs) expect(s.subFilter).toBe('');
       });
 
-      it('(g) 50 tokens then > repeated', () => {
-        check(after(head + tok.repeat(50), '>'), 0);
+      it('(g) all tokens then > repeated', () => {
+        check(after(head + tok.repeat(MAX_SIGNATURES), '>'), 0);
       });
 
-      it('(h) 50 tokens then / repeated', () => {
-        check(after(head + tok.repeat(50), '/'), 0);
+      it('(h) all tokens then / repeated', () => {
+        check(after(head + tok.repeat(MAX_SIGNATURES), '/'), 0);
       });
     });
 
     it('refuses a gap above the byte bound for every match without scanning it', () => {
       const n10 = (n: number): string => String(n).padStart(10, '0');
       const entry = (b: number, c: number, d: number): string => `<< /ByteRange [0 ${n10(b)} ${n10(c)} ${n10(d)}] >>\n`;
-      const prefix = '%PDF-1.7\n'.length + 50 * entry(0, 0, 0).length;
+      const prefix = '%PDF-1.7\n'.length + MAX_SIGNATURES * entry(0, 0, 0).length;
       const gap = `<${' '.repeat(MAX_GAP_BYTES + 100)}>`;
       const b = prefix;
       const c = b + gap.length;
       const tail = '\n%%EOF\n';
       const d = tail.length;
-      const text = `%PDF-1.7\n${entry(b, c, d).repeat(50)}${gap}${tail}`;
+      const text = `%PDF-1.7\n${entry(b, c, d).repeat(MAX_SIGNATURES)}${gap}${tail}`;
       const sigs = findSignatures(bytes(text));
-      expect(sigs).toHaveLength(50);
+      expect(sigs).toHaveLength(MAX_SIGNATURES);
       for (const s of sigs) expect(s).toMatchObject({ problem: 'contents-too-large', cms: null });
     });
 
