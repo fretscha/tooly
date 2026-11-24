@@ -164,6 +164,9 @@ const LIBRARIES: Record<string, string> = {
   // A type that only the mime-db database holds. The database is a chunk of its own, fetched when a MIME lookup first
   // runs.
   'mime-db': 'application/vnd.3gpp.mcptt-info+xml',
+  // The schema-check error every pkijs class throws, and asn1js's error for a truncated encoding.
+  pkijs: "Object's schema was not verified against input data for",
+  asn1js: 'End of input reached before message was fully decoded',
 };
 for (const problem of forbiddenLibraries(NEVER_SHIPPED, jsText)) problems.push(problem);
 const workerChunks = reachableChunks(workers, jsText);

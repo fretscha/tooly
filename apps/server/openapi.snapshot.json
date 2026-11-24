@@ -151,6 +151,10 @@
       "description": "Estimate how guessable a password is: a score from 0 to 4, the number of guesses, the time an attacker with a stolen hash database would need, and advice. Passwords are at most 256 characters."
     },
     {
+      "name": "PDF signature checker",
+      "description": "Check whether the signatures in a PDF still match its content and show who signed."
+    },
+    {
       "name": "Phone number parser",
       "description": "Check a phone number and read its country, type and its international, national, E.164 and RFC 3966 forms. A number without a plus sign and country code needs a default country."
     },
@@ -9442,6 +9446,314 @@
           }
         },
         "x-secret": true
+      }
+    },
+    "/api/v1/pdf-signature/check": {
+      "post": {
+        "operationId": "pdf-signature_check",
+        "summary": "Check signatures",
+        "description": "Check whether the signatures in a PDF still match its content and show who signed.",
+        "tags": [
+          "PDF signature checker"
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "data": {
+                    "type": "string",
+                    "format": "binary"
+                  }
+                },
+                "required": [
+                  "data"
+                ]
+              }
+            },
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "data": {
+                    "type": "string",
+                    "contentEncoding": "base64",
+                    "maxLength": 10485760
+                  }
+                },
+                "required": [
+                  "data"
+                ]
+              },
+              "example": {
+                "data": "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgL0Fjcm9Gb3JtIDw8IC9GaWVsZHMgWzQgMCBSXSAvU2lnRmxhZ3MgMyA+PiA+PgplbmRvYmoKMiAwIG9iago8PCAvVHlwZSAvUGFnZXMgL0tpZHMgWzMgMCBSXSAvQ291bnQgMSA+PgplbmRvYmoKMyAwIG9iago8PCAvVHlwZSAvUGFnZSAvUGFyZW50IDIgMCBSIC9NZWRpYUJveCBbMCAwIDIwMCAyMDBdIC9Bbm5vdHMgWzQgMCBSXSA+PgplbmRvYmoKNCAwIG9iago8PCAvVHlwZSAvQW5ub3QgL1N1YnR5cGUgL1dpZGdldCAvRlQgL1NpZyAvVCAoU2lnbmF0dXJlMSkgL1JlY3QgWzAgMCAwIDBdIC9GIDQgL1AgMyAwIFIgL1YgNSAwIFIgPj4KZW5kb2JqCjUgMCBvYmoKPDwgL1R5cGUgL1NpZyAvRmlsdGVyIC9BZG9iZS5QUEtMaXRlIC9TdWJGaWx0ZXIgL0VUU0kuQ0FkRVMuZGV0YWNoZWQgL0J5dGVSYW5nZSBbMCAwMDAwMDAwNDk2IDAwMDAwMDI1NDYgMDAwMDAwMDE5NV0gL0NvbnRlbnRzIDwzMDgyMDI1YzA2MDkyYTg2NDg4NmY3MGQwMTA3MDJhMDgyMDI0ZDMwODIwMjQ5MDIwMTAxMzEwZjMwMGQwNjA5NjA4NjQ4MDE2NTAzMDQwMjAxMDUwMDMwMGIwNjA5MmE4NjQ4ODZmNzBkMDEwNzAxYTA4MjAxMjkzMDgyMDEyNTMwODFjY2EwMDMwMjAxMDIwMjAyN2YwMTMwMGEwNjA4MmE4NjQ4Y2UzZDA0MDMwMjMwMWMzMTFhMzAxODA2MDM1NTA0MDMwYzExNTQ2ZjZmNmM3OTIwNTQ2NTczNzQyMDUzNjk2NzZlNjU3MjMwMWUxNzBkMzIzNjMwMzEzMDMxMzAzMDMwMzAzMDMwNWExNzBkMzMzNjMwMzEzMDMxMzAzMDMwMzAzMDMwNWEzMDFjMzExYTMwMTgwNjAzNTUwNDAzMGMxMTU0NmY2ZjZjNzkyMDU0NjU3Mzc0MjA1MzY5Njc2ZTY1NzIzMDU5MzAxMzA2MDcyYTg2NDhjZTNkMDIwMTA2MDgyYTg2NDhjZTNkMDMwMTA3MDM0MjAwMDRkN2UzOTY2ZGE0YzVlMzhkOGI2NGNkODJlMTc1NGZmNjMyYzZhNDgyZjFhMzgxMDkzYWM5ZmMwNmRjNmZmNjE1MTNjYzU5MmRjNWI2NGM0NzgxMmRmOGZhMWNlMTg5NzkwODlmOWQ1NWJlYjExYTEwZWI4MGU1MDY1MDE4MjRiYzMwMGEwNjA4MmE4NjQ4Y2UzZDA0MDMwMjAzNDgwMDMwNDUwMjIwMTU5YjJjZjM5NjYyOTFlMjkyNWUwMmJhNzJmNTAwZTAzNzgwYzI4YTdmOTk4YjcxNzg3M2MxODgwNTk4YmM5NTAyMjEwMDg3YWU2ZGM1Y2FjZmYzNzViMzk2MWNhNmJkODYwY2Q3YzMwY2E5NzBkNGMwODVhN2FmOTUwYjlhYWY5ODZhMWEzMTgxZjgzMDgxZjUwMjAxMDEzMDIyMzAxYzMxMWEzMDE4MDYwMzU1MDQwMzBjMTE1NDZmNmY2Yzc5MjA1NDY1NzM3NDIwNTM2OTY3NmU2NTcyMDIwMjdmMDEzMDBkMDYwOTYwODY0ODAxNjUwMzA0MDIwMTA1MDBhMDY5MzAxODA2MDkyYTg2NDg4NmY3MGQwMTA5MDMzMTBiMDYwOTJhODY0ODg2ZjcwZDAxMDcwMTMwMWMwNjA5MmE4NjQ4ODZmNzBkMDEwOTA1MzEwZjE3MGQzMjM2MzEzMTMyMzMzMTMwMzAzMDMwMzA1YTMwMmYwNjA5MmE4NjQ4ODZmNzBkMDEwOTA0MzEyMjA0MjBjNjY5OWVmNjU2YTU2MDQyMzQ2OWQ0ODQ1YmQ3OTRkZTk1Y2M4N2ZhY2E4OGUyNjBmMGM3ZTVkNDdkMTM5ODkxMzAwYTA2MDgyYTg2NDhjZTNkMDQwMzAyMDQ0NjMwNDQwMjIwNzRiZDY1MWI0ZmQzODBiNTI0ZWU5MWEzYjUyZmEyZjdmMjU1MjUwYjBlNWIyODJiNzFiNWM4NGY2NzJkYWZiNzAyMjAyYTM5MzI4Njg5YjRmMDMyN2FjMDk2YjUzYTc1OWJhNTIzMTVmN2FlMzE3NDljYzY1NmQxMWRkYWQ5ZTZlZDM0MDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD4gPj4KZW5kb2JqCnhyZWYKMCA2CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMTAyIDAwMDAwIG4gCjAwMDAwMDAxNTkgMDAwMDAgbiAKMDAwMDAwMDI0NiAwMDAwMCBuIAowMDAwMDAwMzYxIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgNiAvUm9vdCAxIDAgUiA+PgpzdGFydHhyZWYKMjU1NwolJUVPRgo="
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The mode output.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "signatureCount": {
+                      "type": "number"
+                    },
+                    "summary": {
+                      "enum": [
+                        "no-signatures",
+                        "all-intact",
+                        "problems"
+                      ],
+                      "type": "string"
+                    },
+                    "signatures": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "index": {
+                            "type": "number"
+                          },
+                          "status": {
+                            "enum": [
+                              "intact",
+                              "digest-mismatch",
+                              "signature-invalid",
+                              "no-signer-certificate",
+                              "unsupported",
+                              "malformed"
+                            ],
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": "string"
+                          },
+                          "subFilter": {
+                            "type": "string"
+                          },
+                          "coversWholeFile": {
+                            "type": "boolean"
+                          },
+                          "bytesAfter": {
+                            "type": "number"
+                          },
+                          "signer": {
+                            "type": "string"
+                          },
+                          "issuer": {
+                            "type": "string"
+                          },
+                          "serial": {
+                            "type": "string"
+                          },
+                          "signingTime": {
+                            "type": "string"
+                          },
+                          "validAtSigningTime": {
+                            "enum": [
+                              "yes",
+                              "no",
+                              "unknown"
+                            ],
+                            "type": "string"
+                          },
+                          "digestAlgorithm": {
+                            "type": "string"
+                          },
+                          "signatureAlgorithm": {
+                            "type": "string"
+                          },
+                          "weakDigest": {
+                            "type": "boolean"
+                          },
+                          "selfSigned": {
+                            "type": "boolean"
+                          },
+                          "timestampToken": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "status",
+                          "detail",
+                          "subFilter",
+                          "coversWholeFile",
+                          "bytesAfter",
+                          "signer",
+                          "issuer",
+                          "serial",
+                          "signingTime",
+                          "validAtSigningTime",
+                          "digestAlgorithm",
+                          "signatureAlgorithm",
+                          "weakDigest",
+                          "selfSigned",
+                          "timestampToken"
+                        ]
+                      }
+                    },
+                    "certificates": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "signature": {
+                            "type": "number"
+                          },
+                          "role": {
+                            "enum": [
+                              "signer",
+                              "other"
+                            ],
+                            "type": "string"
+                          },
+                          "subject": {
+                            "type": "string"
+                          },
+                          "issuer": {
+                            "type": "string"
+                          },
+                          "serial": {
+                            "type": "string"
+                          },
+                          "validFrom": {
+                            "type": "string"
+                          },
+                          "validTo": {
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "signature",
+                          "role",
+                          "subject",
+                          "issuer",
+                          "serial",
+                          "validFrom",
+                          "validTo",
+                          "sha256"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "signatureCount",
+                    "summary",
+                    "signatures",
+                    "certificates"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The input is invalid. The `errors` member lists the offending fields.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A valid bearer token is missing. Only returned when token auth is enabled on the server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tool or mode, or the tool is disabled on this server.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "405": {
+            "description": "Only POST is allowed on this path.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The request body exceeds the server limit.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The request content type is not supported for this mode.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The tool rejected the input. `code` (and `field`, when known) say why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests, or too many concurrent heavy calls. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The call timed out or the server is busy. See the Retry-After header.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/phone/parse": {

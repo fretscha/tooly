@@ -45,6 +45,7 @@ const LOADERS: Record<string, () => Promise<ToolDef>> = {
   otp: () => import('@tooly/tools/tools/otp').then((m) => m.otpTool),
   'password-hash': () => import('@tooly/tools/tools/password-hash').then((m) => m.passwordHashTool),
   'password-strength': () => import('@tooly/tools/tools/password-strength').then((m) => m.passwordStrengthTool),
+  'pdf-signature': () => import('@tooly/tools/tools/pdf-signature').then((m) => m.pdfSignatureTool),
   phone: () => import('@tooly/tools/tools/phone').then((m) => m.phoneTool),
   qr: () => import('@tooly/tools/tools/qr').then((m) => m.qrTool),
   'random-port': () => import('@tooly/tools/tools/random-port').then((m) => m.randomPortTool),

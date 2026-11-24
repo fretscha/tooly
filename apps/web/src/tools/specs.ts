@@ -45,6 +45,7 @@ export const SPECS: Record<string, () => Promise<ToolSpec>> = {
   otp: () => import('@tooly/tools/specs/otp').then((m) => m.otpSpec),
   'password-hash': () => import('@tooly/tools/specs/password-hash').then((m) => m.passwordHashSpec),
   'password-strength': () => import('@tooly/tools/specs/password-strength').then((m) => m.passwordStrengthSpec),
+  'pdf-signature': () => import('@tooly/tools/specs/pdf-signature').then((m) => m.pdfSignatureSpec),
   phone: () => import('@tooly/tools/specs/phone').then((m) => m.phoneSpec),
   qr: () => import('@tooly/tools/specs/qr').then((m) => m.qrSpec),
   'random-port': () => import('@tooly/tools/specs/random-port').then((m) => m.randomPortSpec),

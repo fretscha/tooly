@@ -40,6 +40,7 @@ import { mimeTool } from './tools/mime/tool.ts';
 import { otpTool } from './tools/otp/tool.ts';
 import { passwordHashTool } from './tools/password-hash/tool.ts';
 import { passwordStrengthTool } from './tools/password-strength/tool.ts';
+import { pdfSignatureTool } from './tools/pdf-signature/tool.ts';
 import { phoneTool } from './tools/phone/tool.ts';
 import { qrTool } from './tools/qr/tool.ts';
 import { randomPortTool } from './tools/random-port/tool.ts';
@@ -105,6 +106,7 @@ const tools: ToolDef[] = [
   otpTool,
   passwordHashTool,
   passwordStrengthTool,
+  pdfSignatureTool,
   phoneTool,
   qrTool,
   randomPortTool,
