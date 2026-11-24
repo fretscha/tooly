@@ -590,7 +590,11 @@ host they report `webcrypto-unavailable`.
   backticks, `~` and globs stay literal text. Compose interpolates `$VAR` in its own files, so a `$` the shell would
   have kept literal (inside single quotes, or after a backslash) is written as `$$`, and one the shell would have
   expanded (bare, or inside double quotes) is written as typed and left to Compose's interpolation, which is close to
-  what the shell would have done; `$(cmd)` is not run. `$'...'` (ANSI-C quoting) is refused with `invalid-command`.
+  what the shell would have done; `$(cmd)` is not run. Outside a volume, a `$(...)` or `$((...))` in an environment
+  value (`-e N=$((1+2))`) or in the container command (`sh -c "echo $(date +%s)"`) is written as typed: Compose does
+  not run it either, and rejects it as an invalid interpolation or reads part of it as a variable. Write the value out,
+  or write `$$` in the Compose file where the container's own shell should run it. `$'...'` (ANSI-C quoting) is
+  refused with `invalid-command`.
   An unquoted `#` that starts a word begins a comment up to the end of
   the line, as in a shell. An unquoted `&&`, `||`, `|` or `;` would start another command, so it is refused with
   `shell-operator`; quoted or after a backslash it is part of a word. A newline outside quotes separates words. The
