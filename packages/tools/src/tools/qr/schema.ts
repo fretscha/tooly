@@ -26,6 +26,8 @@ export const textModeSpec = defineModeSpec({
   example: { text: 'https://example.org/', ecc: 'M', foreground: '#000000', background: '#ffffff' },
 });
 
+const PASSWORD_TOO_LONG = 'A Wi-Fi password has at most 63 characters.';
+
 // The payload holds the password, so the mode is secret: no urlFields or persistFields (the contract refuses them on a
 // secret mode, so the options are not remembered here either), and the form runs on a button.
 export const wifiModeSpec = defineModeSpec({
@@ -33,7 +35,16 @@ export const wifiModeSpec = defineModeSpec({
   title: 'Wi-Fi',
   input: v.object({
     ssid: v.pipe(v.string(), v.minLength(1), v.maxLength(32)),
-    password: v.optional(v.pipe(v.string(), v.maxLength(63)), ''),
+    password: v.optional(
+      v.pipe(
+        v.string(),
+        // 63 code points are at most 126 UTF-16 units, so this bounds the string before the code points are counted.
+        v.maxLength(126, PASSWORD_TOO_LONG),
+        // The same unit as the minimum of 8 in the core: code points, not UTF-16 units.
+        v.check((password) => Array.from(password).length <= 63, PASSWORD_TOO_LONG),
+      ),
+      '',
+    ),
     encryption: v.optional(v.picklist(['WPA', 'WEP', 'nopass']), 'WPA'),
     hidden: v.optional(v.boolean(), false),
     ...appearance,

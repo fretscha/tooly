@@ -110,6 +110,13 @@ describe('qr wifi', () => {
     expect(v.safeParse(wifi.input, { ...wifiInput, password: 'a'.repeat(64) }).success).toBe(false);
   });
 
+  it('counts the password in code points, as the minimum of 8 does, and says so', () => {
+    expect(v.safeParse(wifi.input, { ...wifiInput, password: '😀'.repeat(63) }).success).toBe(true);
+    const tooLong = v.safeParse(wifi.input, { ...wifiInput, password: '😀'.repeat(64) });
+    expect(tooLong.success).toBe(false);
+    expect(tooLong.issues?.[0]?.message).toContain('characters');
+  });
+
   it('refuses a colour with markup in it, and an unknown encryption', () => {
     expect(v.safeParse(wifi.input, { ...wifiInput, foreground: 'red" onload="alert(1)' }).success).toBe(false);
     expect(v.safeParse(wifi.input, { ...wifiInput, encryption: 'WPA3' }).success).toBe(false);
