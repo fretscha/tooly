@@ -1,3 +1,5 @@
+import { MAX_NAME_CHARS } from './limits.ts';
+
 // RFC 4514 section 3 lists the first nine; the rest are registered LDAP descriptors that qualified (eIDAS) signer
 // certificates carry, where a dotted OID would hide the signer's name.
 const SHORT_NAMES: ReadonlyMap<string, string> = new Map([
@@ -37,32 +39,53 @@ function invisible(ch: string): boolean {
 const hexPairs = (ch: string): string =>
   Array.from(utf8.encode(ch), (b) => `\\${b.toString(16).padStart(2, '0')}`).join('');
 
-function escapeValue(value: string): string {
-  // Code points, not grapheme clusters: only single code points are ever escaped, so splitting a cluster cannot matter.
-  const chars = Array.from(value);
-  return chars
-    .map((ch, i) => {
-      if (invisible(ch)) return hexPairs(ch);
-      if (SPECIAL.has(ch)) return `\\${ch}`;
-      if (i === 0 && (ch === '#' || ch === ' ')) return `\\${ch}`;
-      if (i === chars.length - 1 && ch === ' ') return `\\${ch}`;
-      return ch;
-    })
-    .join('');
+/** The written form of one code point of a value; `first` and `last` say where in the value it stands. */
+function escapeChar(ch: string, first: boolean, last: boolean): string {
+  if (invisible(ch)) return hexPairs(ch);
+  if (SPECIAL.has(ch)) return `\\${ch}`;
+  if (first && (ch === '#' || ch === ' ')) return `\\${ch}`;
+  if (last && ch === ' ') return `\\${ch}`;
+  return ch;
 }
+
+/** Marks a name cut at MAX_NAME_CHARS. */
+const CUT = '…';
 
 /**
  * RFC 4514 string of a parsed name: most specific RDN first, values escaped, unknown types as dotted OIDs. `rdns` is
  * in encoded order (most general first), as a certificate stores it. A value marked `encoded` is a value that is not a
  * string, already written as `#` and the hex of its BER (RFC 4514 2.4), and is written unescaped.
+ *
+ * A name longer than MAX_NAME_CHARS characters ends at the last whole piece that fits in them (a type with its `=`,
+ * one written code point, one hex pair) and gets … after it, so no escape is split. Nothing past the bound is escaped.
  */
 export function distinguishedName(rdns: readonly { type: string; value: string; encoded?: boolean }[][]): string {
-  return rdns
-    .toReversed()
-    .map((rdn) =>
-      rdn
-        .map(({ type, value, encoded }) => `${SHORT_NAMES.get(type) ?? type}=${encoded ? value : escapeValue(value)}`)
-        .join('+'),
-    )
-    .join(',');
+  let out = '';
+  // Appends `piece` when it fits; false once the name has to be cut.
+  const fits = (piece: string): boolean => {
+    if (out.length + piece.length > MAX_NAME_CHARS) return false;
+    out += piece;
+    return true;
+  };
+  for (let r = rdns.length - 1; r >= 0; r--) {
+    const rdn = rdns[r] ?? [];
+    for (const [k, { type, value, encoded }] of rdn.entries()) {
+      const separator = k > 0 ? '+' : r < rdns.length - 1 ? ',' : '';
+      if (!fits(`${separator}${SHORT_NAMES.get(type) ?? type}=`)) return out + CUT;
+      if (encoded) {
+        // `#` and hex digits: cut between pairs.
+        if (!fits(value.slice(0, 1))) return out + CUT;
+        for (let i = 1; i < value.length; i += 2) if (!fits(value.slice(i, i + 2))) return out + CUT;
+        continue;
+      }
+      // Code points, not grapheme clusters: only single code points are ever escaped, so splitting a cluster cannot
+      // matter.
+      for (let i = 0; i < value.length;) {
+        const ch = String.fromCodePoint(value.codePointAt(i) ?? 0);
+        if (!fits(escapeChar(ch, i === 0, i + ch.length === value.length))) return out + CUT;
+        i += ch.length;
+      }
+    }
+  }
+  return out;
 }

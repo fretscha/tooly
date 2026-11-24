@@ -21,3 +21,7 @@ export const MAX_DICT_SCAN_BYTES = 2 * DICT_WINDOW_BYTES + MAX_GAP_BYTES;
 // embedded CRLs does not and gives bad-cms.
 export const MAX_CMS_DEPTH = 100;
 export const MAX_CMS_NODES = 5_000;
+// A written name (subject or issuer) longer than this is cut, with … at the cut. Real names are far shorter; without a
+// bound one certificate with a name of many invisible characters, each escaped as \XX pairs, made a 527 kB file give
+// 32 MB of result. The bound is applied while the name is written, so the work stops with the output.
+export const MAX_NAME_CHARS = 1024;

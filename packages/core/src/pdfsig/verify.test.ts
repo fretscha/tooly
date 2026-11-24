@@ -6,7 +6,7 @@ import { decodeBase64 } from '../base64.ts';
 import { seededSource } from '../testSupport.ts';
 import { findSignatures } from './byteRange.ts';
 import { EXAMPLE_SIGNED_PDF_BASE64 } from './exampleSignedPdf.ts';
-import { MAX_CERTIFICATES, MAX_CMS_NODES } from './limits.ts';
+import { MAX_CERTIFICATES, MAX_CMS_NODES, MAX_NAME_CHARS, MAX_SIGNATURES } from './limits.ts';
 import { buildSignedPdf, replaceContents, type BuildOptions } from './signedPdfBuilder.ts';
 import { checkPdfSignatures, type SignatureRow } from './verify.ts';
 
@@ -831,6 +831,77 @@ describe('literal strings in the signature dictionary (final fix I-1)', () => {
       expect(report.signatures[0]).toMatchObject({ status: 'intact', subFilter: '' });
     },
   );
+});
+
+/**
+ * MAX_SIGNATURES entries that share the gap of one real signature: MAX_SIGNATURES - 1 dictionaries in the signed base
+ * repeat the real signature's ranges, so every entry is intact.
+ */
+async function sharedGap(options: BuildOptions): Promise<Uint8Array> {
+  const make = (b: number, c: number, d: number): Promise<Uint8Array> => {
+    const p = (n: number): string => String(n).padStart(10, '0');
+    const dict = `<< /SubFilter /ETSI.CAdES.detached /ByteRange [0 ${p(b)} ${p(c)} ${p(d)}] >>\n`;
+    return buildSignedPdf(options, enc.encode(`%PDF-1.7\n${dict.repeat(MAX_SIGNATURES - 1)}`));
+  };
+  const draft = await make(0, 0, 0);
+  const real = findSignatures(draft).at(-1)?.ranges;
+  if (!real) throw new Error('no ranges');
+  return make(real[0][1], real[1][0], real[1][1] - real[1][0]);
+}
+
+/** Calls of `method` on `proto` while `run` is pending. */
+async function countCalls(proto: object, method: string, run: () => Promise<unknown>): Promise<number> {
+  const spy = vi.spyOn(proto as Record<string, (...args: unknown[]) => unknown>, method);
+  try {
+    await run();
+    return spy.mock.calls.length;
+  } finally {
+    spy.mockRestore();
+  }
+}
+
+describe('entries that share one gap (final fix I-2)', () => {
+  it('parse the CMS once and repeat its rows for each entry', async () => {
+    const file = await sharedGap({ algorithm: 'ECDSA-P256', issuer: 'Tooly CA' });
+    let report: Awaited<ReturnType<typeof checkPdfSignatures>> | undefined;
+    const parses = await countCalls(pkijs.SignedData.prototype, 'fromSchema', async () => {
+      report = await checkPdfSignatures(file);
+    });
+    expect(parses).toBe(1);
+    expect(report?.summary).toBe('all-intact');
+    expect(report?.signatures).toHaveLength(MAX_SIGNATURES);
+    for (const row of report?.signatures ?? [])
+      expect(row).toMatchObject({ status: 'intact', signer: 'CN=Tooly Test Signer' });
+    expect(report?.certificates).toHaveLength(2 * MAX_SIGNATURES);
+    expect(report?.certificates.map((c) => c.signature)).toEqual(
+      Array.from({ length: MAX_SIGNATURES }, (_unused, i) => [i + 1, i + 1]).flat(),
+    );
+    expect(new Set(report?.certificates.map((c) => `${c.role} ${c.subject} ${c.issuer} ${c.sha256}`)).size).toBe(2);
+  });
+
+  it('still hash each entry: a shared gap with changed bytes in one entry is no help', async () => {
+    const file = await sharedGap({ algorithm: 'ECDSA-P256' });
+    const report = await checkPdfSignatures(flip(file, 20));
+    expect(report.signatures.map((s) => s.status)).toEqual(Array<string>(MAX_SIGNATURES).fill('digest-mismatch'));
+  });
+
+  it('cut a certificate name of 86,000 invisible characters and keep the result small', async () => {
+    const subject = '\u0001'.repeat(86_000);
+    const file = await sharedGap({ algorithm: 'ECDSA-P256', subject, placeholderHexDigits: 524_288 });
+    const report = await checkPdfSignatures(file);
+    expect(report.summary).toBe('all-intact');
+    for (const row of report.signatures) {
+      expect(row.signer.endsWith('…')).toBe(true);
+      expect(row.signer.length).toBeLessThanOrEqual(MAX_NAME_CHARS + 1);
+    }
+    for (const cert of report.certificates) {
+      expect(cert.subject.length).toBeLessThanOrEqual(MAX_NAME_CHARS + 1);
+      expect(cert.issuer.length).toBeLessThanOrEqual(MAX_NAME_CHARS + 1);
+    }
+    // The name is in the certificate twice and in the signer identifier once, so the CMS is close to MAX_CMS_BYTES.
+    // Four names of about 1 kB per entry; before the bound this file gave 32 MB.
+    expect(JSON.stringify(report).length).toBeLessThan(200_000);
+  });
 });
 
 describe('serial numbers (fix round 1)', () => {

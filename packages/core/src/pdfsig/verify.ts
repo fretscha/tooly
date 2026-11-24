@@ -3,7 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
 import { findSignatures, type RawSignature } from './byteRange.ts';
-import { MAX_CERTIFICATES, MAX_CMS_DEPTH, MAX_CMS_NODES } from './limits.ts';
+import { MAX_CERTIFICATES, MAX_CMS_DEPTH, MAX_CMS_NODES, MAX_NAME_CHARS } from './limits.ts';
 import { distinguishedName } from './names.ts';
 
 export type SignatureStatus =
@@ -190,10 +190,12 @@ function nameOf(node: unknown): string {
       if (!(pair instanceof asn1js.Sequence)) throw new BadCms();
       const [type, value] = pair.valueBlock.value;
       if (!(type instanceof asn1js.ObjectIdentifier) || !value) throw new BadCms();
-      // RFC 4514 2.4: a value that is not a string is written as # and the hex of its encoding.
+      // RFC 4514 2.4: a value that is not a string is written as # and the hex of its encoding. Only as many bytes as
+      // the written name can hold are converted.
+      const encoding = value.valueBeforeDecodeView;
       return value instanceof asn1js.BaseStringBlock
         ? { type: type.valueBlock.toString(), value: value.getValue() }
-        : { type: type.valueBlock.toString(), value: `#${toHex(value.valueBeforeDecodeView)}`, encoded: true };
+        : { type: type.valueBlock.toString(), value: `#${toHex(encoding.subarray(0, MAX_NAME_CHARS))}`, encoded: true };
     });
   });
   return distinguishedName(rdns);
@@ -412,17 +414,18 @@ async function verifySignature(
   return subtle.verify('RSASSA-PKCS1-v1_5', key, signature.slice(), data.slice());
 }
 
-/** Whether the key of `cert` can make signatures of `scheme` at all. */
-function keyFits(cert: pkijs.Certificate, scheme: Scheme): boolean {
-  const key = cert.subjectPublicKeyInfo.algorithm.algorithmId;
-  return scheme.family === 'ecdsa' ? key === OID_EC_PUBLIC_KEY : key === OID_RSA || key === OID_RSA_PSS;
+/** Whether a key of the algorithm `keyOid` can make signatures of `scheme` at all. */
+function keyFits(keyOid: string, scheme: Scheme): boolean {
+  return scheme.family === 'ecdsa' ? keyOid === OID_EC_PUBLIC_KEY : keyOid === OID_RSA || keyOid === OID_RSA_PSS;
 }
 
 async function selfSigned(c: Embedded): Promise<boolean> {
   if (!sameBytes(c.subject.valueBeforeDecodeView, c.issuer.valueBeforeDecodeView)) return false;
   try {
     const scheme = schemeOf(c.cert.signatureAlgorithm, null);
-    if (scheme.family === 'unsupported' || !keyFits(c.cert, scheme)) return false;
+    if (scheme.family === 'unsupported' || !keyFits(c.cert.subjectPublicKeyInfo.algorithm.algorithmId, scheme)) {
+      return false;
+    }
     const signature = c.cert.signatureValue.valueBlock.valueHexView;
     return await verifySignature(scheme, curveOf(c.cert).curve, c.spki, signature, c.tbs);
   } catch {
@@ -476,71 +479,87 @@ function parseSignedData(cms: Uint8Array): { signed: pkijs.SignedData; schema: a
   return { signed: new pkijs.SignedData({ schema: core }), schema };
 }
 
-/** Fills `row` and `certRows` as far as the checks get; returns or throws the verdict. */
-async function verifyOne(
-  file: Uint8Array,
-  raw: RawSignature,
-  cms: Uint8Array,
-  row: SignatureRow,
-  certRows: CertificateRow[],
-): Promise<Verdict> {
-  const ranges = raw.ranges;
-  if (!ranges) throw new BadCms();
+/** What the signed bytes are checked against; copies only, so the parse of the CMS is not kept alive. */
+interface Check {
+  digest: string;
+  claimed: Uint8Array;
+  signer: { keyOid: string; curve: string; spki: Uint8Array } | null;
+  scheme: Exclude<Scheme, { family: 'unsupported' }>;
+  signedAttrs: Uint8Array;
+  signature: Uint8Array;
+}
+
+/**
+ * Everything one CMS says that does not depend on the signed bytes. Entries that share a gap share its CMS, so this is
+ * built once per distinct gap and reused: the parse, the certificate rows and their names are the costly part.
+ */
+interface Analysis {
+  /** Row fields read from the CMS. */
+  fields: Partial<SignatureRow>;
+  certRows: Omit<CertificateRow, 'signature'>[];
+  /** Reached without the signed bytes: a verdict, or what to check the signed bytes against. */
+  outcome: Verdict | Check;
+}
+
+/** Parses and reads one CMS; anything unusable throws. */
+async function analyse(cms: Uint8Array): Promise<Analysis> {
   const { signed, schema } = parseSignedData(cms);
-  if (signed.signerInfos.length !== 1) return new Verdict('malformed', 'signer-count');
+  if (signed.signerInfos.length !== 1) {
+    return { fields: {}, certRows: [], outcome: new Verdict('malformed', 'signer-count') };
+  }
   const info = signed.signerInfos[0] as pkijs.SignerInfo;
 
   const certs = certificatesOf(schema);
   const signer = findSigner(info, certs);
   // The signer's validity is part of the answer; a date there that is not a valid UTC time makes the CMS unusable.
   if (signer && (!signer.notBefore || !signer.notAfter)) throw new BadCms();
-  for (const c of certs) {
-    certRows.push({
-      signature: raw.index,
-      role: c === signer ? 'signer' : 'other',
-      subject: nameOf(c.subject),
-      issuer: nameOf(c.issuer),
-      serial: toHex(c.serial),
-      validFrom: c.notBefore ? iso(c.notBefore) : '',
-      validTo: c.notAfter ? iso(c.notAfter) : '',
-      // Synchronous: up to 100 small digests per signature would otherwise each wait for a WebCrypto round trip.
-      sha256: toHex(sha256(c.der)),
-    });
-  }
+  const certRows = certs.map((c) => ({
+    role: c === signer ? ('signer' as const) : ('other' as const),
+    subject: nameOf(c.subject),
+    issuer: nameOf(c.issuer),
+    serial: toHex(c.serial),
+    validFrom: c.notBefore ? iso(c.notBefore) : '',
+    validTo: c.notAfter ? iso(c.notAfter) : '',
+    // Synchronous: up to 100 small digests per signature would otherwise each wait for a WebCrypto round trip.
+    sha256: toHex(sha256(c.der)),
+  }));
 
+  const fields: Partial<SignatureRow> = {};
   const digestOid = info.digestAlgorithm.algorithmId;
   const digest = DIGESTS.get(digestOid);
-  row.digestAlgorithm = digest ?? digestOid;
+  fields.digestAlgorithm = digest ?? digestOid;
   const scheme = schemeOf(info.signatureAlgorithm, digest ?? '');
-  row.signatureAlgorithm = scheme.label;
-  row.weakDigest = digest === 'SHA-1' || scheme.hash === 'SHA-1';
+  fields.signatureAlgorithm = scheme.label;
+  fields.weakDigest = digest === 'SHA-1' || scheme.hash === 'SHA-1';
   const attrs = info.signedAttrs?.attributes ?? [];
   // A signing time that is not a valid UTC time is reported as absent; it does not decide the status.
   const signedAt = utcTime(attribute(attrs, OID_SIGNING_TIME));
-  if (signedAt) row.signingTime = iso(signedAt);
-  row.timestampToken = (info.unsignedAttrs?.attributes ?? []).some((a) => a.type === OID_TIMESTAMP_TOKEN);
+  if (signedAt) fields.signingTime = iso(signedAt);
+  fields.timestampToken = (info.unsignedAttrs?.attributes ?? []).some((a) => a.type === OID_TIMESTAMP_TOKEN);
 
   const key = signer ? curveOf(signer.cert) : { curve: '', oid: '' };
   if (signer) {
-    row.signer = nameOf(signer.subject);
-    row.issuer = nameOf(signer.issuer);
-    row.serial = toHex(signer.serial);
-    row.selfSigned = await selfSigned(signer);
+    const own = certRows[certs.indexOf(signer)];
+    fields.signer = own?.subject ?? '';
+    fields.issuer = own?.issuer ?? '';
+    fields.serial = toHex(signer.serial);
+    fields.selfSigned = await selfSigned(signer);
     if (signedAt && signer.notBefore && signer.notAfter) {
       // The signer's own claim of when it signed; never today's date, so the answer does not change over time.
       const at = signedAt.getTime();
-      row.validAtSigningTime = at >= signer.notBefore.getTime() && at <= signer.notAfter.getTime() ? 'yes' : 'no';
+      fields.validAtSigningTime = at >= signer.notBefore.getTime() && at <= signer.notAfter.getTime() ? 'yes' : 'no';
     }
-    if (scheme.family === 'ecdsa' && key.oid) row.signatureAlgorithm = `ECDSA ${key.curve || key.oid}`;
+    if (scheme.family === 'ecdsa' && key.oid) fields.signatureAlgorithm = `ECDSA ${key.curve || key.oid}`;
   }
+  const decided = (verdict: Verdict): Analysis => ({ fields, certRows, outcome: verdict });
 
   // The two detached sub-filters sign the PDF bytes through the message-digest attribute and carry no content.
-  if (!info.signedAttrs || signed.encapContentInfo.eContent) return new Verdict('unsupported', 'sub-filter');
-  if (!digest) return new Verdict('unsupported', 'digest-algorithm');
-  if (scheme.family === 'unsupported') return new Verdict('unsupported', 'signature-algorithm');
-  // An ECDSA signature with a key of another kind is left to the key check below (signature-invalid).
+  if (!info.signedAttrs || signed.encapContentInfo.eContent) return decided(new Verdict('unsupported', 'sub-filter'));
+  if (!digest) return decided(new Verdict('unsupported', 'digest-algorithm'));
+  if (scheme.family === 'unsupported') return decided(new Verdict('unsupported', 'signature-algorithm'));
+  // An ECDSA signature with a key of another kind is left to the key check (signature-invalid).
   if (scheme.family === 'ecdsa' && key.oid !== '' && !key.curve) {
-    return new Verdict('unsupported', 'signature-algorithm');
+    return decided(new Verdict('unsupported', 'signature-algorithm'));
   }
 
   const contentType = attribute(attrs, OID_CONTENT_TYPE);
@@ -552,36 +571,86 @@ async function verifyOne(
   }
   const claimed = attribute(attrs, OID_MESSAGE_DIGEST);
   if (!(claimed instanceof asn1js.OctetString) || claimed.idBlock.isConstructed) throw new BadCms();
-  const actual = await digestRanges(file, ranges, digest);
-  if (!sameBytes(actual, claimed.valueBlock.valueHexView)) return new Verdict('digest-mismatch');
+  return {
+    fields,
+    certRows,
+    outcome: {
+      digest,
+      claimed: claimed.valueBlock.valueHexView.slice(),
+      signer: signer
+        ? {
+            keyOid: signer.cert.subjectPublicKeyInfo.algorithm.algorithmId,
+            curve: key.curve,
+            spki: signer.spki.slice(),
+          }
+        : null,
+      scheme,
+      signedAttrs: new Uint8Array(info.signedAttrs.encodedValue),
+      signature: info.signature.valueBlock.valueHexView.slice(),
+    },
+  };
+}
 
+/** The signed bytes of one entry against what its CMS says: digest first, then the signature. */
+async function checkBytes(
+  file: Uint8Array,
+  ranges: NonNullable<RawSignature['ranges']>,
+  check: Check,
+): Promise<Verdict> {
+  const actual = await digestRanges(file, ranges, check.digest);
+  if (!sameBytes(actual, check.claimed)) return new Verdict('digest-mismatch');
+  const signer = check.signer;
   if (!signer) return new Verdict('no-signer-certificate');
-  if (!keyFits(signer.cert, scheme)) return new Verdict('signature-invalid');
-  const signedAttrs = new Uint8Array(info.signedAttrs.encodedValue);
-  const ok = await verifySignature(scheme, key.curve, signer.spki, info.signature.valueBlock.valueHexView, signedAttrs);
+  if (!keyFits(signer.keyOid, check.scheme)) return new Verdict('signature-invalid');
+  const ok = await verifySignature(check.scheme, signer.curve, signer.spki, check.signature, check.signedAttrs);
   return new Verdict(ok ? 'intact' : 'signature-invalid');
 }
 
-async function checkOne(file: Uint8Array, raw: RawSignature): Promise<{ row: SignatureRow; certs: CertificateRow[] }> {
+/** Analyses of the distinct gaps of one call, keyed by the gap; null when the CMS was unusable. */
+type Analyses = Map<string, Analysis | null>;
+
+async function checkOne(
+  file: Uint8Array,
+  raw: RawSignature,
+  analyses: Analyses,
+): Promise<{ row: SignatureRow; certs: CertificateRow[] }> {
   const row = blankRow(raw);
   if (raw.problem !== '') return { row: { ...row, detail: raw.problem }, certs: [] };
   // A sub-filter that could not be read ('': hidden by text the reader does not understand, or out of its allowance)
-  // is not a reason to refuse: the CMS checks below refuse what is not a detached signature. The gate carries no
-  // security weight; the digest and signature checks do.
+  // is not a reason to refuse: the CMS checks refuse what is not a detached signature. The gate carries no security
+  // weight; the digest and signature checks do.
   if (raw.subFilter !== '' && !SUPPORTED_SUB_FILTERS.has(raw.subFilter)) {
     return { row: { ...row, status: 'unsupported', detail: 'sub-filter' }, certs: [] };
   }
-  const cms = raw.cms;
-  if (!cms) return { row: { ...row, detail: 'bad-contents' }, certs: [] };
-  const certs: CertificateRow[] = [];
-  try {
-    const verdict = await verifyOne(file, raw, cms, row, certs);
-    return { row: { ...row, status: verdict.status, detail: verdict.detail }, certs };
-  } catch {
-    // Whatever pkijs, asn1js or WebCrypto threw (a RangeError from deep recursion included) ends this signature only.
-    // Its text is never passed on, and nothing half-read about the signer is kept.
-    return { row: { ...blankRow(raw), detail: 'bad-cms' }, certs: [] };
+  const { cms, ranges } = raw;
+  if (!cms || !ranges) return { row: { ...row, detail: 'bad-contents' }, certs: [] };
+  // The reader decodes each distinct gap once, so entries with the same gap carry the same CMS.
+  const gap = `${String(ranges[0][1])}:${String(ranges[1][0])}`;
+  let analysis = analyses.get(gap);
+  if (analysis === undefined) {
+    try {
+      analysis = await analyse(cms);
+    } catch {
+      // Whatever pkijs, asn1js or WebCrypto threw (a RangeError from deep recursion included) ends this CMS only.
+      // Its text is never passed on, and nothing half-read about the signer is kept.
+      analysis = null;
+    }
+    analyses.set(gap, analysis);
   }
+  if (!analysis) return { row: { ...row, detail: 'bad-cms' }, certs: [] };
+  const filled = { ...row, ...analysis.fields };
+  const certs = analysis.certRows.map((c) => ({ signature: raw.index, ...c }));
+  let verdict: Verdict;
+  if (analysis.outcome instanceof Verdict) {
+    verdict = analysis.outcome;
+  } else {
+    try {
+      verdict = await checkBytes(file, ranges, analysis.outcome);
+    } catch {
+      return { row: { ...row, detail: 'bad-cms' }, certs: [] };
+    }
+  }
+  return { row: { ...filled, status: verdict.status, detail: verdict.detail }, certs };
 }
 
 /**
@@ -593,9 +662,10 @@ export async function checkPdfSignatures(file: Uint8Array): Promise<PdfSignature
   const raws = findSignatures(file);
   const signatures: SignatureRow[] = [];
   const certificates: CertificateRow[] = [];
+  const analyses: Analyses = new Map();
   // One after another, so at most one copy of the signed bytes exists at a time.
   for (const raw of raws) {
-    const { row, certs } = await checkOne(file, raw);
+    const { row, certs } = await checkOne(file, raw, analyses);
     signatures.push(row);
     certificates.push(...certs);
   }

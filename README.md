@@ -427,7 +427,8 @@ host they report `webcrypto-unavailable`.
   `ETSI.RFC3161`, listed as `unsupported`, so the result is `problems`): neither means that the signatures shown as
   intact were broken. Dates are UTC to the second; a
   signing time that is not a plain UTC time ending in `Z` is reported as absent. Names are RFC 4514 strings in which
-  invisible, bidirectional and control characters are written as `\XX` UTF-8 byte pairs; a serial number is the hex of
+  invisible, bidirectional and control characters are written as `\XX` UTF-8 byte pairs; a name longer than 1,024
+  characters is cut there (never inside an escape) and ends in `…`; a serial number is the hex of
   its encoded bytes (a leading `00` kept). Through the HTTP API a request body is at most `MAX_BODY_BYTES` (1,048,576
   bytes by default), so PDFs above about 1 MiB are refused with 413; set `MAX_BODY_BYTES=11534336` (11 MiB) to accept 10
   MiB files sent as a raw or multipart body (a JSON body carries the file as Base64, a third larger), or check them in

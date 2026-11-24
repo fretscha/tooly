@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { MAX_NAME_CHARS } from './limits.ts';
 import { distinguishedName } from './names.ts';
 
 const CN = '2.5.4.3';
@@ -96,6 +97,62 @@ describe('distinguishedName', () => {
         '2.5.4.99=#0403616263',
       );
       expect(distinguishedName([[{ type: CN, value: '#0403' }]])).toBe('CN=\\#0403');
+    });
+  });
+
+  describe('length bound (final fix I-2)', () => {
+    it('writes a name of exactly MAX_NAME_CHARS characters whole', () => {
+      const value = 'x'.repeat(MAX_NAME_CHARS - 3);
+      expect(distinguishedName([[{ type: CN, value }]])).toBe(`CN=${value}`);
+    });
+
+    it('cuts a longer name at MAX_NAME_CHARS characters and marks the cut with … alone', () => {
+      const name = distinguishedName([[{ type: CN, value: 'x'.repeat(MAX_NAME_CHARS) }]]);
+      expect(name).toBe(`CN=${'x'.repeat(MAX_NAME_CHARS - 3)}…`);
+    });
+
+    it('never splits an escape, a hex pair sequence or a surrogate pair', () => {
+      for (const [ch, unit] of [
+        ['\u0001', '\\01'],
+        ['\u200b', '\\e2\\80\\8b'],
+        [',', '\\,'],
+        ['😀', '😀'],
+      ] as const) {
+        const name = distinguishedName([[{ type: CN, value: ch.repeat(MAX_NAME_CHARS) }]]);
+        expect(name.endsWith('…'), ch).toBe(true);
+        const body = name.slice('CN='.length, -1);
+        expect(body.length).toBeLessThanOrEqual(MAX_NAME_CHARS - 3);
+        expect(body.length).toBeGreaterThan(MAX_NAME_CHARS - 3 - unit.length);
+        expect(body, ch).toBe(unit.repeat(body.length / unit.length));
+      }
+    });
+
+    it('cuts an encoded value between hex pairs', () => {
+      const value = `#${'ab'.repeat(MAX_NAME_CHARS)}`;
+      const name = distinguishedName([[{ type: '2.5.4.99', value, encoded: true }]]);
+      expect(name.endsWith('…')).toBe(true);
+      expect(name.length).toBeLessThanOrEqual(MAX_NAME_CHARS + 1);
+      expect(name.slice('2.5.4.99=#'.length, -1)).toMatch(/^(ab)+$/);
+    });
+
+    it('drops the RDNs that do not fit, most general last', () => {
+      const rdns = Array.from({ length: 400 }, (_unused, i) => [{ type: OU, value: `u${String(i)}` }]);
+      const name = distinguishedName(rdns);
+      expect(name.startsWith('OU=u399,OU=u398,')).toBe(true);
+      expect(name.endsWith('…')).toBe(true);
+      expect(name.length).toBeLessThanOrEqual(MAX_NAME_CHARS + 1);
+      expect(name).not.toContain('OU=u0,');
+    });
+
+    it('stops escaping once the bound is reached', () => {
+      // Every control character is escaped through the UTF-8 encoder; past the bound none may be.
+      const encode = vi.spyOn(TextEncoder.prototype, 'encode');
+      try {
+        distinguishedName([[{ type: CN, value: '\u0001'.repeat(86_000) }]]);
+        expect(encode.mock.calls.length).toBeLessThanOrEqual(MAX_NAME_CHARS / 3 + 1);
+      } finally {
+        encode.mockRestore();
+      }
     });
   });
 });
