@@ -12,7 +12,8 @@ export interface RawSignature {
   /** The two signed ranges as [start, end) pairs, or null when the ranges are unusable. */
   ranges: readonly [readonly [number, number], readonly [number, number]] | null;
   /**
-   * The DER or BER bytes from the gap; null when the gap is not one hex string. For a definite-length blob the
+   * The DER or BER bytes from the gap; null when the gap is not one hex string or overlaps an earlier, different gap
+   * (signature gaps never overlap in a real PDF; such a gap is not read). For a definite-length blob the
    * trailing zero padding is removed (exactly header plus length). An indefinite-length blob keeps every decoded
    * byte, padding included: its inner end-of-contents pairs cannot be told from padding without a parse.
    */
@@ -214,13 +215,17 @@ function dictStart(r: Reader, at: number): number {
   return -1;
 }
 
-/** A name after optional whitespace, `#xx` escapes decoded; only printable ASCII is kept, byte for byte. */
+/**
+ * A name after optional whitespace, `#xx` escapes decoded; '' when any decoded byte is outside 0x21-0x7e. Dropping
+ * such bytes instead would let `/adbe.pkcs7.detached#01` pass for a supported name.
+ */
 function readName(r: Reader, from: number, end: number): string {
   let p = from;
   let b = r.at(p);
   while (p < end && isWhite(b)) b = r.at(++p);
   if (b !== SLASH) return '';
   let out = '';
+  let printable = true;
   b = r.at(++p);
   while (p < end) {
     if (isWhite(b) || isDelimiter(b)) break;
@@ -233,10 +238,11 @@ function readName(r: Reader, from: number, end: number): string {
         p += 2;
       }
     }
-    if (value >= 0x20 && value <= 0x7e) out += String.fromCharCode(value);
+    if (value >= 0x21 && value <= 0x7e) out += String.fromCharCode(value);
+    else printable = false;
     b = r.at(++p);
   }
-  return out;
+  return printable ? out : '';
 }
 
 /**
@@ -293,6 +299,8 @@ function scanDict(r: Reader, from: number): string {
 }
 
 type Decoded = { cms: Uint8Array } | { problem: 'bad-contents' | 'contents-too-large' };
+
+const OVERLAPPING: Decoded = { problem: 'bad-contents' };
 
 /** Reads the outer tag and length of the decoded bytes to drop zero padding. */
 function trimPadding(decoded: Uint8Array): Uint8Array | null {
@@ -372,6 +380,10 @@ function scan(r: Reader): RawSignature[] {
   const found: RawSignature[] = [];
   // Matches may share one gap; decode it once per call (local, so no state outlives the call).
   const gaps = new Map<string, Decoded>();
+  // Every distinct gap that reached the gap stage, as [start, end). The signature gaps of a real PDF never overlap, so
+  // a gap that overlaps an earlier one without being identical to it is refused unread: the gaps that are read are
+  // disjoint and together cost at most the file length.
+  const seen: (readonly [number, number])[] = [];
   let from = 0;
   for (;;) {
     const tokenAt = nextToken(r, TOKEN, from, r.length);
@@ -410,7 +422,11 @@ function scan(r: Reader): RawSignature[] {
     const key = `${String(ranges[0][1])}:${String(ranges[1][0])}`;
     let gap = gaps.get(key);
     if (!gap) {
-      gap = readGap(r, ranges[0][1], ranges[1][0]);
+      const start = ranges[0][1];
+      const stop = ranges[1][0];
+      gap = seen.some(([s, e]) => start < e && s < stop) ? OVERLAPPING : readGap(r, start, stop);
+      // An empty gap holds no bytes, so nothing can overlap it.
+      if (start < stop) seen.push([start, stop]);
       gaps.set(key, gap);
     }
     found.push(

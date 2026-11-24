@@ -165,11 +165,19 @@ describe('findSignatures', () => {
 
     it('is empty when none is present, and decodes #xx escapes', () => {
       expect(findSignatures(pdfWith())[0]?.subFilter).toBe('');
-      expect(findSignatures(pdfWith({ before: '/SubFilter /My#20Filter' }))[0]?.subFilter).toBe('My Filter');
+      expect(findSignatures(pdfWith({ before: '/SubFilter /My#41Filter' }))[0]?.subFilter).toBe('MyAFilter');
     });
 
-    it('keeps only printable ASCII of the name, byte for byte', () => {
-      expect(findSignatures(pdfWith({ before: '/SubFilter /a#00b#80c#e9d' }))[0]?.subFilter).toBe('abcd');
+    it('is empty when the decoded name holds any byte outside 0x21-0x7e', () => {
+      // Dropping such bytes would turn /adbe.pkcs7.detached#01 into a supported name.
+      for (const name of ['adbe.pkcs7.detached#01', 'a#00b', 'a#80b', 'a#e9b', 'My#20Filter', 'a#7fb']) {
+        expect(findSignatures(pdfWith({ before: `/SubFilter /${name}` }))[0]?.subFilter, name).toBe('');
+      }
+      // An unescaped control byte counts the same.
+      expect(findSignatures(pdfWith({ before: '/SubFilter /adbe.pkcs7.detached\u0001' }))[0]?.subFilter).toBe('');
+      expect(findSignatures(pdfWith({ before: '/SubFilter /adbe.pkcs7.detached#2e' }))[0]?.subFilter).toBe(
+        'adbe.pkcs7.detached.',
+      );
     });
 
     it('does not read the sub-filter of a neighbouring dictionary', () => {
@@ -282,6 +290,26 @@ describe('findSignatures', () => {
       expect(sigs[0]?.cms).not.toBe(sigs[1]?.cms);
     });
 
+    it('refuses a gap that overlaps an earlier distinct gap without reading it', () => {
+      // Signature gaps of a real PDF never overlap; the outer gap is read first, so the inner one is not read at all.
+      const num = (n: number): string => String(n).padStart(10, '0');
+      const entry = (b: number, c: number, d: number): string => `<< /ByteRange [0 ${num(b)} ${num(c)} ${num(d)}] >>\n`;
+      const head = '%PDF-1.7\n';
+      const outerStart = head.length + 2 * entry(0, 0, 0).length;
+      const body = '<xx<3003020105>yy>';
+      const outerEnd = outerStart + body.length;
+      const innerStart = outerStart + 3;
+      const innerEnd = innerStart + '<3003020105>'.length;
+      const tail = '\n%%EOF\n';
+      const size = outerEnd + tail.length;
+      const text = head + entry(outerStart, outerEnd, size - outerEnd) + entry(innerStart, innerEnd, size - innerEnd);
+      const sigs = findSignatures(bytes(text + body + tail));
+      expect(sigs).toHaveLength(2);
+      expect(sigs[0]).toMatchObject({ problem: 'bad-contents', cms: null });
+      expect(sigs[1]).toMatchObject({ problem: 'bad-contents', cms: null });
+      expect(sigs[1]?.ranges).not.toBeNull();
+    });
+
     it('gives up the sub-filter, not the signature, when the look-around is out of budget', () => {
       const ranges = '/ByteRange [0 2000000 2000000 0]';
       const build = (padding: number): Uint8Array =>
@@ -302,12 +330,13 @@ describe('findSignatures', () => {
 
     describe('work bound on 10 MiB hostile inputs', () => {
       // Bytes read or skipped, counted where they are read: the main scan reads the file about once, each match may
-      // spend its look-around allowance plus the 256-byte array window, and each distinct gap is read once. The
-      // constant covers the %PDF- search (1,024 bytes) and two bytes per match read twice at a window's edge.
+      // spend its look-around allowance plus the 256-byte array window, and each distinct gap is read once. Gaps that
+      // are read never overlap, so together they cost at most the file length. The constant covers the %PDF- search
+      // (1,024 bytes) and two bytes per match read twice at a window's edge.
       const bound = (file: Uint8Array, distinctGaps: number): number =>
         file.length +
         MAX_SIGNATURES * (MAX_DICT_SCAN_BYTES + 256) +
-        distinctGaps * MAX_GAP_BYTES +
+        Math.min(distinctGaps * MAX_GAP_BYTES, file.length) +
         1024 +
         2 * MAX_SIGNATURES;
       const SIZE = 10_485_760;
@@ -318,7 +347,7 @@ describe('findSignatures', () => {
       const num = (n: number): string => String(n).padStart(10, '0');
       const entry = (b: number, c: number, d: number): string => `<< /ByteRange [0 ${num(b)} ${num(c)} ${num(d)}] >>\n`;
       const entryLength = entry(0, 0, 0).length;
-      const check = (text: string, distinctGaps: number): RawSignature[] => {
+      const check = (text: string, distinctGaps: number, tight?: number): RawSignature[] => {
         const file = bytes(text);
         expect(file.length).toBe(SIZE);
         const work = { bytes: 0 };
@@ -327,6 +356,7 @@ describe('findSignatures', () => {
         // At least one full pass: the counter sees the main scan, so a small total cannot come from not counting.
         expect(work.bytes).toBeGreaterThanOrEqual(file.length);
         expect(work.bytes).toBeLessThanOrEqual(bound(file, distinctGaps));
+        if (tight !== undefined) expect(work.bytes).toBeLessThanOrEqual(tight);
         return sigs;
       };
       const after = (prefix: string, unit: string): string => prefix + fill(unit, SIZE - prefix.length);
@@ -359,9 +389,11 @@ describe('findSignatures', () => {
           const c = b + 1_000_002 + 2 * i;
           return entry(b, c, SIZE - c);
         }).join('');
-        check(after(head + entries + body, ' '), 50);
+        // The dictionaries are a few bytes each, so the look-around allowance does not hide the gap reads: only the
+        // first gap is read; the 49 that overlap it are not.
+        const sigs = check(after(head + entries + body, ' '), 50, 2 * SIZE + MAX_SIGNATURES * 1024);
+        for (const s of sigs) expect(s).toMatchObject({ problem: 'bad-contents', cms: null });
       });
-
       it('(f) one << then 50 tokens, then /SubFilterX repeated', () => {
         const sigs = check(after(`${head}<<${' /ByteRange [0 10485760 10485760 0] '.repeat(50)}`, '/SubFilterX'), 0);
         for (const s of sigs) expect(s.subFilter).toBe('');
