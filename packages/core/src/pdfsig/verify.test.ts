@@ -1345,6 +1345,8 @@ describe('a budget on the signature data parsed per call (round 3: strict fit)',
   });
 
   it('always parses the first gap, even at MAX_CMS_BYTES', async () => {
+    // The invariant that makes "the first gap is always parsed" safe: one blob always fits in the budget.
+    expect(MAX_CMS_BYTES).toBeLessThanOrEqual(MAX_PARSED_CMS_BYTES);
     const file = await chain([{ length: MAX_CMS_BYTES }]);
     expect(blobLengths(file)).toEqual([MAX_CMS_BYTES]);
     expect(statuses(await checkPdfSignatures(file))).toEqual(['intact']);
