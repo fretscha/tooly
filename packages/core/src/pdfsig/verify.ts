@@ -3,7 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import * as asn1js from 'asn1js';
 import * as pkijs from 'pkijs';
 import { findSignatures, type RawSignature } from './byteRange.ts';
-import { MAX_CERTIFICATES, MAX_CMS_DEPTH, MAX_CMS_NODES, MAX_NAME_CHARS } from './limits.ts';
+import { MAX_CERTIFICATES, MAX_CMS_DEPTH, MAX_CMS_NODES, MAX_NAME_CHARS, MAX_PARSED_CMS_BYTES } from './limits.ts';
 import { distinguishedName, writtenHex, writtenOid } from './names.ts';
 
 export type SignatureStatus =
@@ -740,10 +740,16 @@ async function checkBytes(
 /** Analyses of the distinct gaps of one call, keyed by the gap; the detail when the CMS could not be read. */
 type Analyses = Map<string, Analysis | 'bad-cms' | 'too-complex'>;
 
+/** The distinct gaps' analyses of one call, and the bytes of blob handed to the parser so far (MAX_PARSED_CMS_BYTES). */
+interface CallState {
+  analyses: Analyses;
+  parsedBytes: number;
+}
+
 async function checkOne(
   file: Uint8Array,
   raw: RawSignature,
-  analyses: Analyses,
+  state: CallState,
 ): Promise<{ row: SignatureRow; certs: CertificateRow[] }> {
   const row = blankRow(raw);
   // A blob above the size limit is not read: not checked, rather than malformed.
@@ -761,8 +767,13 @@ async function checkOne(
   if (!cms || !ranges) return { row: { ...row, detail: 'bad-contents' }, certs: [] };
   // The reader decodes each distinct gap once, so entries with the same gap carry the same CMS.
   const gap = `${String(ranges[0][1])}:${String(ranges[1][0])}`;
-  let analysis = analyses.get(gap);
-  if (analysis === undefined) {
+  let analysis = state.analyses.get(gap);
+  if (analysis === undefined && state.parsedBytes >= MAX_PARSED_CMS_BYTES) {
+    // The signatures of this file are together too large to parse all of them: this gap is not read.
+    analysis = 'too-complex';
+    state.analyses.set(gap, analysis);
+  } else if (analysis === undefined) {
+    state.parsedBytes += cms.length;
     try {
       analysis = await analyse(cms);
     } catch (e) {
@@ -770,7 +781,7 @@ async function checkOne(
       // Its text is never passed on, and nothing half-read about the signer is kept.
       analysis = e instanceof TooComplex ? 'too-complex' : 'bad-cms';
     }
-    analyses.set(gap, analysis);
+    state.analyses.set(gap, analysis);
   }
   if (analysis === 'too-complex') return { row: { ...row, status: 'unsupported', detail: analysis }, certs: [] };
   if (analysis === 'bad-cms') return { row: { ...row, detail: analysis }, certs: [] };
@@ -798,10 +809,10 @@ export async function checkPdfSignatures(file: Uint8Array): Promise<PdfSignature
   const raws = findSignatures(file);
   const signatures: SignatureRow[] = [];
   const certificates: CertificateRow[] = [];
-  const analyses: Analyses = new Map();
+  const state: CallState = { analyses: new Map(), parsedBytes: 0 };
   // One after another, so at most one copy of the signed bytes exists at a time.
   for (const raw of raws) {
-    const { row, certs } = await checkOne(file, raw, analyses);
+    const { row, certs } = await checkOne(file, raw, state);
     signatures.push(row);
     certificates.push(...certs);
   }

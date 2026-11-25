@@ -552,6 +552,13 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
   nodes and 100 levels of nesting per blob (`MAX_CMS_NODES`, `MAX_CMS_DEPTH` in `packages/core/src/pdfsig/limits.ts`).
   A blob that reaches either limit is `unsupported` with detail `too-complex` (asn1js reports its limits by their own
   error texts, which the code compares and the tests reach), so a large but ordinary signature is not called broken.
+  An OID counts as one node however many arcs it has, and asn1js builds one object per arc, so the node limit does not
+  bound a blob that is one long OID (about 0.29 seconds and 110 MB each); the tool therefore parses at most 2,097,152
+  bytes of signature data per call over the distinct gaps (`MAX_PARSED_CMS_BYTES`; a gap that entries share counts
+  once). Once that much has been parsed, every further distinct gap is not parsed and its entries are `unsupported`
+  with detail `too-complex`, so a call parses at most the budget plus one blob. A real file meets it only when its
+  distinct signatures carry more than 2 MiB of signature data together (about nine at the 262,144-byte size limit);
+  the first signature is always read.
   The size of the blob is not used as an estimate of its cost. pkijs is handed the SignedData without its certificate
   and revocation-list sets, and the code never reads the pkijs getters that would parse parts again
   (`Extension.parsedValue`, `PublicKeyInfo.parsedKey`); the only further parses (a subject key identifier, an ECDSA
@@ -573,22 +580,24 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
   limit (peak old generation), for 25 entries: a 10 MiB file whose entries share an intact signature with 100
   certificates took 0.18 seconds and 10 MB; a hostile file that makes the signer search compute many subject key
   identifiers 0.17 seconds; 25 distinct signatures of 100 certificates each, every name cut at the bound, 0.7 to 1.0
-  seconds and 20 MB; a 527 kB file of 25 entries sharing a 240 kB signature whose certificate name is 86,000 control
-  characters 0.03 seconds and 150 kB of result (before the name bound: 3.6 seconds and 32 MB); 25 entries sharing a
-  signature whose signer certificate has a 255,000-byte serial 0.03 seconds and 67 kB (before the bound on serials:
-  25.5 MB). All are well inside the 5 second limit of the browser worker and of `CALL_TIMEOUT_MS`. One input is not:
-  asn1js builds one object per arc of an OID while it parses (an OID counts as one node), so a signature whose two
-  algorithm OIDs have 125,000 arcs each costs about 0.3 seconds and 110 MB at its peak; 25 entries sharing it take
-  0.3 seconds and give 67 kB of result (before the bound on OIDs: 12.5 MB), but 20 distinct such signatures (as many
-  as fit in 10 MiB) take about 5.7 seconds and end at that time limit, with a timeout error and the worker replaced.
-  The largest result at the limits comes from 25 distinct signatures of 100 certificates each, with every subject,
-  issuer and serial and both algorithm OIDs over the bound: 1.0 to 1.2 seconds, 32 to 49 MB, and 8,084,790 characters
-  of strings, which is what the server's output cap (`MAX_OUTPUT_BYTES`, 8 MiB = 8,388,608 by default) counts: it
-  stays under the cap, by about 300,000 characters (3.6 %). Since every string is bounded, no input can give much more
-  (2,500 certificate rows of at most 3,185 characters and 25 signature rows of about 5,200: about 8.09 million). As
-  JSON the same result is 10.1 MB (names of control characters, written `\01`) to 13.5 MB (names of backslashes): JSON
-  escaping doubles every backslash, and the cap counts characters, not JSON bytes. The browser and the CLI have no cap
-  and show it as it is. These are Node figures on the development machine; a browser's own figures can differ.
+  seconds and 20 MB (with the parse budget 20 of them are parsed, 0.9 seconds and 18 MB); a 527 kB file of 25 entries
+  sharing a 240 kB signature whose certificate name is 86,000 control characters 0.03 seconds and 150 kB of result
+  (before the name bound: 3.6 seconds and 32 MB); 25 entries sharing a signature whose signer certificate has a
+  255,000-byte serial 0.03 seconds and 67 kB (before the bound on serials: 25.5 MB); 25 entries sharing a signature
+  whose two algorithm OIDs have 125,000 arcs each 0.3 seconds, 110 MB at the peak and 67 kB (before the bound on OIDs:
+  12.5 MB). The costliest parse is now 19 distinct signatures of 262,141 bytes, each one digest OID of 261,530 arcs,
+  in a 10 MB file: 2.7 to 2.8 seconds and 112 to 115 MB, of which nine are parsed and ten are `too-complex` (before
+  the parse budget: 5.7 seconds, past the time limit). All are inside the 5 second limit of the browser worker and of
+  `CALL_TIMEOUT_MS`. The largest result at the limits comes from 25 entries that share one signature of 100
+  certificates, with every subject, issuer and serial and both algorithm OIDs over the bound: 0.07 seconds, 10 MB, and
+  8,084,790 characters of strings, which is what the server's output cap (`MAX_OUTPUT_BYTES`, 8 MiB = 8,388,608 by
+  default) counts: it stays under the cap, by about 300,000 characters (3.6 %). (25 distinct such signatures now stop
+  at the parse budget: 12 to 14 parsed, at most 4.5 million characters, 0.6 seconds.) Since every string is bounded,
+  no input can give much more (2,500 certificate rows of at most 3,185 characters and 25 signature rows of about
+  5,200: about 8.09 million). As JSON the same result is 10.1 MB (names of control characters, written `\01`) to 13.5
+  MB (names of backslashes): JSON escaping doubles every backslash, and the cap counts characters, not JSON bytes. The
+  browser and the CLI have no cap and show it as it is. These are Node figures on the development machine; a browser's
+  own figures can differ.
 - **Privacy.** The file is in neither `urlFields` nor `persistFields`, so the web UI never writes it, or anything read
   from it, to the page URL or to browser storage. An e2e test (`tests/e2e/specs/secrets.spec.ts`) checks the signer's
   name of the example: allowed inside the result element, nowhere else, and nowhere after a reload.

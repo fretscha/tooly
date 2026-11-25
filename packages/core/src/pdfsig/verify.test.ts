@@ -6,7 +6,7 @@ import { decodeBase64 } from '../base64.ts';
 import { seededSource } from '../testSupport.ts';
 import { findSignatures } from './byteRange.ts';
 import { EXAMPLE_SIGNED_PDF_BASE64 } from './exampleSignedPdf.ts';
-import { MAX_CERTIFICATES, MAX_CMS_NODES, MAX_NAME_CHARS, MAX_SIGNATURES } from './limits.ts';
+import { MAX_CERTIFICATES, MAX_CMS_NODES, MAX_NAME_CHARS, MAX_PARSED_CMS_BYTES, MAX_SIGNATURES } from './limits.ts';
 import { buildSignedPdf, replaceContents, type BuildOptions } from './signedPdfBuilder.ts';
 import { checkPdfSignatures, type SignatureRow } from './verify.ts';
 
@@ -1237,5 +1237,78 @@ describe('an EC key whose curve OID is empty (round 2, R-4)', () => {
       }),
     );
     expect(row).toMatchObject({ status: 'unsupported', detail: 'signature-algorithm', signatureAlgorithm: 'ECDSA' });
+  });
+});
+
+/**
+ * `count` signatures, each an incremental update over the previous one, each CMS carrying an unsigned attribute of
+ * `filler` bytes (unsigned, so every signature stays intact) and so a blob of its own of about `filler` bytes.
+ */
+async function bigBlobChain(count: number, filler: number): Promise<Uint8Array> {
+  let file: Uint8Array | undefined;
+  for (let i = 1; i <= count; i++) {
+    file = await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 2 * filler + 8192 }, file);
+    const signed = parse(cmsOf(file, i));
+    (signed.signerInfos[0] as pkijs.SignerInfo).unsignedAttrs = new pkijs.SignedAndUnsignedAttributes({
+      type: 1,
+      attributes: [
+        new pkijs.Attribute({
+          type: '1.2.3.99',
+          values: [new asn1js.OctetString({ valueHex: new Uint8Array(filler) })],
+        }),
+      ],
+    });
+    file = replaceContents(file, i, encode(signed));
+  }
+  if (!file) throw new Error('no file');
+  return file;
+}
+
+describe('a budget on the signature data parsed per call (round 2, R-5)', () => {
+  it('does not parse a distinct blob once the blobs parsed so far reach MAX_PARSED_CMS_BYTES', async () => {
+    const file = await bigBlobChain(10, 240_000);
+    const sizes = findSignatures(file).map((s) => s.cms?.length ?? 0);
+    // The blobs that are parsed: each while the total before it is below the budget.
+    let total = 0;
+    const parsed = sizes.map((size) => {
+      if (total >= MAX_PARSED_CMS_BYTES) return false;
+      total += size;
+      return true;
+    });
+    expect(parsed).toEqual([true, true, true, true, true, true, true, true, true, false]);
+    let report: Awaited<ReturnType<typeof checkPdfSignatures>> | undefined;
+    const parses = await countCalls(pkijs.SignedData.prototype, 'fromSchema', async () => {
+      report = await checkPdfSignatures(file);
+    });
+    expect(parses).toBe(9);
+    expect(report?.signatures.map((s) => `${s.status}/${s.detail}`)).toEqual([
+      ...Array<string>(9).fill('intact/'),
+      'unsupported/too-complex',
+    ]);
+    expect(report?.summary).toBe('not-all-checked');
+  });
+
+  it('leaves a file whose blobs stay under the budget alone', async () => {
+    const report = await checkPdfSignatures(await bigBlobChain(3, 240_000));
+    expect(report.signatures.map((s) => s.status)).toEqual(['intact', 'intact', 'intact']);
+    expect(report.summary).toBe('all-intact');
+  });
+
+  it('counts a blob that MAX_SIGNATURES entries share once', async () => {
+    const file = await hostileShared((signed) => {
+      (signed.signerInfos[0] as pkijs.SignerInfo).unsignedAttrs = new pkijs.SignedAndUnsignedAttributes({
+        type: 1,
+        attributes: [
+          new pkijs.Attribute({
+            type: '1.2.3.99',
+            values: [new asn1js.OctetString({ valueHex: new Uint8Array(240_000) })],
+          }),
+        ],
+      });
+    });
+    expect(MAX_SIGNATURES * 240_000).toBeGreaterThan(MAX_PARSED_CMS_BYTES);
+    const report = await checkPdfSignatures(file);
+    expect(report.signatures.map((s) => s.status)).toEqual(Array<string>(MAX_SIGNATURES).fill('intact'));
+    expect(report.summary).toBe('all-intact');
   });
 });

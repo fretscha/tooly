@@ -415,7 +415,13 @@ host they report `webcrypto-unavailable`.
   signature's data at most 262,144 bytes after hex decoding (`unsupported`, detail `contents-too-large`); at most 100
   certificates read per signature (the rest are not listed). The signature data is parsed with at most 5,000 ASN.1 nodes
   and 100 levels of nesting; a real signature above that (one that embeds large revocation lists) is reported
-  `unsupported`, detail `too-complex`: a limit of the tool, not a fault of the file. Checked formats (`/SubFilter`): `adbe.pkcs7.detached` and `ETSI.CAdES.detached`; any
+  `unsupported`, detail `too-complex`: a limit of the tool, not a fault of the file. At most 2,097,152 bytes of
+  signature data are parsed per file over its distinct signatures (`MAX_PARSED_CMS_BYTES`; entries that share signature
+  data count it once): once that much has been parsed, every further signature is `unsupported`, detail `too-complex`
+  too. A real file meets this only when its distinct signatures together carry more than 2 MiB of signature data (about
+  nine at the size limit); the first signature is always read. Measured in Node on the development machine, the
+  costliest parse, 19 distinct signatures of 262,141 bytes that are each one long OID in a 10 MB file, takes 2.7 to 2.8
+  seconds (5.7 seconds without this limit). Checked formats (`/SubFilter`): `adbe.pkcs7.detached` and `ETSI.CAdES.detached`; any
   other (`adbe.pkcs7.sha1`, `adbe.x509.rsa_sha1`, `ETSI.RFC3161` document timestamps) is listed as `unsupported`. A
   sub-filter the reader cannot read (a name with a byte outside `!` to `~` after `#xx` escapes are decoded, or one it
   cannot reach within its allowance) is shown empty, and the signature data is still checked as a detached signature;
@@ -441,8 +447,8 @@ host they report `webcrypto-unavailable`.
   invisible, bidirectional and control characters are written as `\XX` UTF-8 byte pairs; a name longer than 1,024
   characters is cut there (never inside an escape) and ends in `…`; a serial number is the hex of
   its encoded bytes (a leading `00` kept), and it and the dotted OID of an unknown algorithm or curve are cut the same
-  way (between hex pairs, after a whole arc). The largest result at the limits (25 signatures of 100 certificates, every
-  such string at the bound) measured, in Node on the development machine, 8,084,790 characters of strings: under the
+  way (between hex pairs, after a whole arc). The largest result at the limits (25 entries sharing one signature of 100
+  certificates, every such string at the bound) measured, in Node on the development machine, 8,084,790 characters of strings: under the
   server's 8 MiB output cap (`MAX_OUTPUT_BYTES`, which counts those characters) by about 300,000, and 10 to 13.5 MB as
   JSON. Through the HTTP API a request body is at most `MAX_BODY_BYTES` (1,048,576
   bytes by default), so PDFs above about 1 MiB are refused with 413; set `MAX_BODY_BYTES=11534336` (11 MiB) to accept 10
