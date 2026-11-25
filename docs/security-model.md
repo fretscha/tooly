@@ -562,12 +562,16 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
   the parse read, so the zero padding behind an indefinite-length blob is not charged. A real file meets the budget
   only when its distinct signatures carry more than 1 MiB of signature data together (about four at the 262,144-byte
   size limit).
-  Within a blob, its size is not used as an estimate of its cost. pkijs is handed the SignedData without its certificate
-  and revocation-list sets, and the code never reads the pkijs getters that would parse parts again
-  (`Extension.parsedValue`, `PublicKeyInfo.parsedKey`); the only further parses (a subject key identifier, an ECDSA
-  signature value, an RSA public key) allow one, three and three nodes. At most 100 certificates are read per
-  signature. Entries that share a gap share its signature data, which is parsed, and whose certificate rows and names
-  are built, once per call; only the digest and the signature check run per entry. Every string the result takes
+  Within a blob, its size is not used as an estimate of its cost. pkijs is handed the SignedData without its
+  certificate and revocation-list sets, and the code never reads the pkijs getters that would parse parts again
+  (`Extension.parsedValue`, `PublicKeyInfo.parsedKey`); the only further parses (a subject key identifier per
+  certificate, the signer's RSA key, the signer's ECDSA signature value and its certificate's signature value) allow
+  one, three, three and three nodes. They decode separate parts of the charged bytes that the main parse leaves as
+  opaque contents, and they run once per gap, never per entry (as does WebCrypto's import of the signer's key), so all
+  asn1js parsing in a call stays within twice the budget; the budget itself bounds the main parse. At most 100
+  certificates are read per signature. Entries that share a gap share its signature data, which is parsed, and whose
+  certificate rows, names, key and prepared signature value are built, once per call; only the digest of the signed
+  bytes and the WebCrypto verification run per entry. Every string the result takes
   from the file is at most 1,024 characters (`MAX_NAME_CHARS`, then `…`): a name, a serial number's hex, the dotted
   OID of an unknown digest, signature algorithm or curve. The strings the tool writes stop at that bound (pkijs itself
   still converts every OID it reads in full while it parses); the other strings are fixed words, dates of 20

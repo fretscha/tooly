@@ -411,6 +411,8 @@ function ecdsaRaw(value: Uint8Array, size: number): Uint8Array<ArrayBuffer> | nu
   return out;
 }
 
+type ImportedKey = Awaited<ReturnType<typeof globalThis.crypto.subtle.importKey>>;
+
 /** A certificate's public key as the checks need it; copies, so it keeps no parse alive. */
 interface PublicKey {
   /** The key algorithm OID. */
@@ -422,18 +424,33 @@ interface PublicKey {
   spki: Uint8Array;
   /** The content of its BIT STRING; empty when the BIT STRING has unused bits. */
   bits: Uint8Array;
+  /** For an rsaEncryption key: whether every engine imports it (rsaUsable); false for any other key. */
+  rsaUsable: boolean;
+  /**
+   * WebCrypto imports of this key, by algorithm: WebCrypto parses the SubjectPublicKeyInfo, so entries that share the
+   * gap (and the self-signed check) import it once.
+   */
+  imports: Map<string, Promise<ImportedKey>>;
 }
 
+/**
+ * The key of a certificate, read once per gap: the key bits are parsed here and nowhere else, so entries that share
+ * the gap do not parse them again.
+ */
 function publicKeyOf(c: Embedded): PublicKey {
   const info = c.cert.subjectPublicKeyInfo;
   const { curve, label } = curveOf(c.cert);
   const bitString = info.subjectPublicKey.valueBlock;
+  const oid = info.algorithm.algorithmId;
+  const bits = bitString.unusedBits === 0 ? bitString.valueHexView.slice() : new Uint8Array();
   return {
-    oid: info.algorithm.algorithmId,
+    oid,
     curve,
     curveLabel: label,
     spki: c.spki.slice(),
-    bits: bitString.unusedBits === 0 ? bitString.valueHexView.slice() : new Uint8Array(),
+    bits,
+    rsaUsable: oid === OID_RSA && rsaUsable(bits),
+    imports: new Map(),
   };
 }
 
@@ -469,29 +486,48 @@ function usableKey(scheme: Exclude<Scheme, { family: 'unsupported' }>, key: Publ
       key.oid === OID_EC_PUBLIC_KEY && size !== undefined && key.bits.length === 1 + 2 * size && key.bits[0] === 0x04
     );
   }
-  if (key.oid !== OID_RSA) return false;
-  const parsed = asn1js.fromBER(key.bits, TWO_INTEGERS);
+  return key.rsaUsable;
+}
+
+/** An rsaEncryption key's bits as every engine imports them (usableKey). */
+function rsaUsable(bits: Uint8Array): boolean {
+  const parsed = asn1js.fromBER(bits, TWO_INTEGERS);
   const seq = parsed.result;
-  if (parsed.offset !== key.bits.length || !(seq instanceof asn1js.Sequence) || seq.valueBlock.value.length !== 2) {
+  if (parsed.offset !== bits.length || !(seq instanceof asn1js.Sequence) || seq.valueBlock.value.length !== 2) {
     return false;
   }
   const n = magnitude(seq.valueBlock.value[0]);
   const e = magnitude(seq.valueBlock.value[1]);
   if (!n || !e || e.length > MAX_RSA_EXPONENT_BYTES) return false;
-  const bits = 8 * (n.length - 1) + (32 - Math.clz32(n[0] as number));
+  const modulusBits = 8 * (n.length - 1) + (32 - Math.clz32(n[0] as number));
   const exponent = e.reduce((value, b) => value * 256 + b, 0);
   const odd = ((n[n.length - 1] as number) & 1) === 1;
-  return bits >= MIN_RSA_BITS && bits <= MAX_RSA_BITS && odd && exponent >= 3 && exponent % 2 === 1;
+  return modulusBits >= MIN_RSA_BITS && modulusBits <= MAX_RSA_BITS && odd && exponent >= 3 && exponent % 2 === 1;
 }
 
 /**
- * Verifies `signature` over `data` with `key`, by WebCrypto alone. Throws KeyRefused when the key is outside what
- * every engine imports or WebCrypto refuses it.
+ * A signature value as WebCrypto takes it for `scheme` and `key`: for ECDSA the raw r and s (ecdsaRaw), null when the
+ * value is not SEQUENCE { INTEGER, INTEGER } or the curve is not one WebCrypto has; otherwise the value itself. Done
+ * once per gap, so entries that share the gap do not parse the value again.
+ */
+function preparedSignature(
+  scheme: Exclude<Scheme, { family: 'unsupported' }>,
+  key: PublicKey,
+  value: Uint8Array,
+): Uint8Array | null {
+  if (scheme.family !== 'ecdsa') return value.slice();
+  const size = CURVE_BYTES.get(key.curve);
+  return size === undefined ? null : ecdsaRaw(value, size);
+}
+
+/**
+ * Verifies a prepared signature (preparedSignature; null never verifies) over `data` with `key`, by WebCrypto alone.
+ * Throws KeyRefused when the key is outside what every engine imports or WebCrypto refuses it.
  */
 async function verifySignature(
   scheme: Exclude<Scheme, { family: 'unsupported' }>,
   key: PublicKey,
-  signature: Uint8Array,
+  signature: Uint8Array | null,
   data: Uint8Array,
 ): Promise<boolean> {
   if (!usableKey(scheme, key)) throw new KeyRefused();
@@ -501,17 +537,21 @@ async function verifySignature(
     scheme.family === 'ecdsa'
       ? { name: 'ECDSA', namedCurve: key.curve }
       : { name: scheme.family === 'pss' ? 'RSA-PSS' : 'RSASSA-PKCS1-v1_5', hash };
-  let imported: Awaited<ReturnType<typeof subtle.importKey>>;
+  const id = JSON.stringify(params);
+  let pending = key.imports.get(id);
+  if (!pending) {
+    pending = subtle.importKey('spki', key.spki.slice(), params, false, ['verify']);
+    key.imports.set(id, pending);
+  }
+  let imported: ImportedKey;
   try {
-    imported = await subtle.importKey('spki', key.spki.slice(), params, false, ['verify']);
+    imported = await pending;
   } catch {
     throw new KeyRefused();
   }
-  if (scheme.family === 'ecdsa') {
-    const raw = ecdsaRaw(signature, CURVE_BYTES.get(key.curve) ?? 0);
-    if (!raw) return false;
-    return subtle.verify({ name: 'ECDSA', hash }, imported, raw, data.slice());
-  }
+  if (!signature) return false;
+  if (scheme.family === 'ecdsa')
+    return subtle.verify({ name: 'ECDSA', hash }, imported, signature.slice(), data.slice());
   if (scheme.family === 'pss') {
     return subtle.verify({ name: 'RSA-PSS', saltLength: scheme.saltLength }, imported, signature.slice(), data.slice());
   }
@@ -523,13 +563,13 @@ function keyFits(keyOid: string, scheme: Scheme): boolean {
   return scheme.family === 'ecdsa' ? keyOid === OID_EC_PUBLIC_KEY : keyOid === OID_RSA || keyOid === OID_RSA_PSS;
 }
 
-async function selfSigned(c: Embedded): Promise<boolean> {
+/** Whether `c`, whose key is `key`, is self-signed. Runs once per gap, for the signer only. */
+async function selfSigned(c: Embedded, key: PublicKey): Promise<boolean> {
   if (!sameBytes(c.subject.valueBeforeDecodeView, c.issuer.valueBeforeDecodeView)) return false;
   try {
     const scheme = schemeOf(c.cert.signatureAlgorithm, null);
-    const key = publicKeyOf(c);
     if (scheme.family === 'unsupported' || !keyFits(key.oid, scheme)) return false;
-    const signature = c.cert.signatureValue.valueBlock.valueHexView;
+    const signature = preparedSignature(scheme, key, c.cert.signatureValue.valueBlock.valueHexView);
     return await verifySignature(scheme, key, signature, c.tbs);
   } catch {
     // A key the tool cannot give WebCrypto, or one it refuses: not shown to be self-signed, in every engine alike.
@@ -627,7 +667,8 @@ interface Check {
   signer: PublicKey | null;
   scheme: Exclude<Scheme, { family: 'unsupported' }>;
   signedAttrs: Uint8Array;
-  signature: Uint8Array;
+  /** As preparedSignature gives it, for the signer's key. */
+  signature: Uint8Array | null;
 }
 
 /**
@@ -679,18 +720,18 @@ async function analyse(cms: Uint8Array, meter: Meter): Promise<Analysis> {
   fields.timestampToken = (info.unsignedAttrs?.attributes ?? []).some((a) => a.type === OID_TIMESTAMP_TOKEN);
 
   const publicKey = signer ? publicKeyOf(signer) : null;
-  if (signer) {
+  if (signer && publicKey) {
     const own = certRows[certs.indexOf(signer)];
     fields.signer = own?.subject ?? '';
     fields.issuer = own?.issuer ?? '';
     fields.serial = own?.serial ?? '';
-    fields.selfSigned = await selfSigned(signer);
+    fields.selfSigned = await selfSigned(signer, publicKey);
     if (signedAt && signer.notBefore && signer.notAfter) {
       // The signer's own claim of when it signed; never today's date, so the answer does not change over time.
       const at = signedAt.getTime();
       fields.validAtSigningTime = at >= signer.notBefore.getTime() && at <= signer.notAfter.getTime() ? 'yes' : 'no';
     }
-    if (scheme.family === 'ecdsa' && publicKey?.curveLabel) fields.signatureAlgorithm = publicKey.curveLabel;
+    if (scheme.family === 'ecdsa' && publicKey.curveLabel) fields.signatureAlgorithm = publicKey.curveLabel;
   }
   const decided = (verdict: Verdict): Analysis => ({ fields, certRows, outcome: verdict });
 
@@ -723,7 +764,11 @@ async function analyse(cms: Uint8Array, meter: Meter): Promise<Analysis> {
       signer: publicKey,
       scheme,
       signedAttrs: new Uint8Array(info.signedAttrs.encodedValue),
-      signature: info.signature.valueBlock.valueHexView.slice(),
+      // Prepared here, once per gap; null also when no key can check it (the byte check then never verifies).
+      signature:
+        publicKey && keyFits(publicKey.oid, scheme)
+          ? preparedSignature(scheme, publicKey, info.signature.valueBlock.valueHexView)
+          : null,
     },
   };
 }

@@ -1402,3 +1402,80 @@ describe('a budget on the signature data parsed per call (round 3: strict fit)',
     expect(report.summary).toBe('all-intact');
   });
 });
+
+/** Calls of `proto.fromBER` (an asn1js block or value block), from anyone, while `run` is pending. */
+async function countDecodes(proto: object, run: () => Promise<unknown>): Promise<number> {
+  return countCalls(proto, 'fromBER', run);
+}
+
+const NULL_DECODER = Object.getPrototypeOf(new asn1js.Null()) as object;
+const INTEGER_VALUE_DECODER = Object.getPrototypeOf(new asn1js.Integer().valueBlock) as object;
+
+/** The decodes of `proto` in a check of `file`. */
+async function decodesIn(proto: object, file: Uint8Array): Promise<{ count: number; report: PdfSignatureReport }> {
+  let report: PdfSignatureReport | undefined;
+  const count = await countDecodes(proto, async () => {
+    report = await checkPdfSignatures(file);
+  });
+  if (!report) throw new Error('no report');
+  return { count, report };
+}
+
+// An ECDSA signature value that is SEQUENCE { NULL, NULL }: decoded by the signature-value parse only (the CMS parse
+// does not look inside OCTET STRINGs), and not SEQUENCE { INTEGER, INTEGER }, so the signature cannot verify.
+const nullPairSignature = (signed: pkijs.SignedData): void => {
+  (signed.signerInfos[0] as pkijs.SignerInfo).signature = new asn1js.OctetString({
+    valueHex: new asn1js.Sequence({ value: [new asn1js.Null(), new asn1js.Null()] }).toBER(),
+  });
+};
+
+describe('per-entry work after the digest is parsed once per gap (round 4, I-1)', () => {
+  it('decodes a shared ECDSA signature value once, not once per entry', async () => {
+    const single = edit(await buildSignedPdf({ algorithm: 'ECDSA-P256' }), nullPairSignature);
+    const shared = await hostileShared(nullPairSignature);
+    const one = await decodesIn(NULL_DECODER, single);
+    const many = await decodesIn(NULL_DECODER, shared);
+    expect(one.report.signatures.map((s) => s.status)).toEqual(['signature-invalid']);
+    expect(many.report.signatures.map((s) => s.status)).toEqual(
+      Array<string>(MAX_SIGNATURES).fill('signature-invalid'),
+    );
+    expect(many.count).toBe(one.count);
+  });
+
+  it('gives signature-invalid for every entry sharing a signature value that is one long OID', async () => {
+    const report = await checkPdfSignatures(
+      await hostileShared((signed) => {
+        (signed.signerInfos[0] as pkijs.SignerInfo).signature = new asn1js.OctetString({
+          valueHex: new asn1js.Sequence({ value: [new asn1js.ObjectIdentifier({ value: longOid(5_000) })] }).toBER(),
+        });
+      }),
+    );
+    expect(report.signatures.map((s) => s.status)).toEqual(Array<string>(MAX_SIGNATURES).fill('signature-invalid'));
+    expect(report.summary).toBe('problems');
+  });
+
+  it('decodes a shared RSA key once, not once per entry, and every entry stays intact', async () => {
+    const single = await buildSignedPdf({ algorithm: 'RSA-2048' });
+    const shared = await sharedGap({ algorithm: 'RSA-2048' });
+    const one = await decodesIn(INTEGER_VALUE_DECODER, single);
+    const many = await decodesIn(INTEGER_VALUE_DECODER, shared);
+    expect(many.report.signatures.map((s) => s.status)).toEqual(Array<string>(MAX_SIGNATURES).fill('intact'));
+    expect(many.count).toBe(one.count);
+  });
+
+  it('imports a shared signer key into WebCrypto once, not once per entry', async () => {
+    const subtle = globalThis.crypto.subtle;
+    const imports = async (file: Uint8Array): Promise<number> =>
+      countCalls(subtle, 'importKey', () => checkPdfSignatures(file));
+    const one = await imports(await buildSignedPdf({ algorithm: 'ECDSA-P256' }));
+    const many = await imports(await sharedGap({ algorithm: 'ECDSA-P256' }));
+    expect(one).toBeGreaterThan(0);
+    expect(many).toBe(one);
+  });
+
+  it('still finds a genuine shared ECDSA signature intact for every entry', async () => {
+    const report = await checkPdfSignatures(await sharedGap({ algorithm: 'ECDSA-P256' }));
+    expect(report.signatures.map((s) => s.status)).toEqual(Array<string>(MAX_SIGNATURES).fill('intact'));
+    expect(report.summary).toBe('all-intact');
+  });
+});
