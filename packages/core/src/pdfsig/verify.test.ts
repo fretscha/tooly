@@ -1111,9 +1111,17 @@ const curveAndNameType = (): Promise<Uint8Array> =>
   hostileShared((signed) => {
     const cert = signed.certificates?.[0] as pkijs.Certificate;
     cert.subjectPublicKeyInfo.algorithm.algorithmParams = new asn1js.ObjectIdentifier({ value: longOid(100_000) });
-    cert.subject.typesAndValues.push(
-      new pkijs.AttributeTypeAndValue({ type: longOid(50_000), value: new asn1js.Utf8String({ value: 'x' }) }),
-    );
+    // A fresh name: pkijs writes a parsed name back from its original bytes, so pushing onto it would change nothing.
+    // The written name starts with the CN and is cut at the long type.
+    cert.subject = new pkijs.RelativeDistinguishedNames({
+      typesAndValues: [
+        new pkijs.AttributeTypeAndValue({
+          type: '2.5.4.3',
+          value: new asn1js.Utf8String({ value: 'Tooly Test Signer' }),
+        }),
+        new pkijs.AttributeTypeAndValue({ type: longOid(50_000), value: new asn1js.Utf8String({ value: 'x' }) }),
+      ],
+    });
     cert.tbsView = new Uint8Array(cert.encodeTBS().toBER());
   });
 
@@ -1141,7 +1149,8 @@ describe('every string the report writes from the file is bounded (follow-up N-1
     expect(curve?.detail).toBe('signature-algorithm');
     expect(curve?.signatureAlgorithm.startsWith('ECDSA 1.2.3.3.')).toBe(true);
     expect(curve?.signatureAlgorithm.endsWith('…')).toBe(true);
-    expect(curve?.signer.startsWith('CN=Tooly Test Signer')).toBe(true);
+    // The long attribute type does not fit after the CN, so the name ends there, cut.
+    expect(curve?.signer).toBe('CN=Tooly Test Signer…');
   });
 
   it('keeps the result of 25 entries that share such a CMS small', async () => {
