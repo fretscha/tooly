@@ -1225,3 +1225,17 @@ describe('algorithm labels are read as pkijs reads the SignerInfo (round 2, R-1)
     expect(row).toMatchObject({ status: 'unsupported', detail: 'signature-algorithm', signatureAlgorithm: '1.2.3.5' });
   });
 });
+
+describe('an EC key whose curve OID is empty (round 2, R-4)', () => {
+  it('is labelled ECDSA without a trailing space', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+    const row = await firstRow(
+      edit(file, (signed) => {
+        const cert = signed.certificates?.[0] as pkijs.Certificate;
+        cert.subjectPublicKeyInfo.algorithm.algorithmParams = asn1js.fromBER(new Uint8Array([0x06, 0x00])).result;
+        cert.tbsView = new Uint8Array(cert.encodeTBS().toBER());
+      }),
+    );
+    expect(row).toMatchObject({ status: 'unsupported', detail: 'signature-algorithm', signatureAlgorithm: 'ECDSA' });
+  });
+});

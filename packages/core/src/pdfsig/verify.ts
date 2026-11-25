@@ -378,8 +378,10 @@ function curveOf(cert: pkijs.Certificate): { curve: string; label: string } {
     return { curve: '', label: '' };
   }
   // A cut OID ends in … and so names no known curve.
-  const curve = CURVES.get(writtenOid(params)) ?? '';
-  return { curve, label: curve ? `ECDSA ${curve}` : writtenOid(params, 'ECDSA ') };
+  const oid = writtenOid(params);
+  const curve = CURVES.get(oid) ?? '';
+  // An empty OID names nothing; the label stays the scheme's own ECDSA.
+  return { curve, label: curve ? `ECDSA ${curve}` : oid ? writtenOid(params, 'ECDSA ') : '' };
 }
 
 /**
