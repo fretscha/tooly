@@ -415,13 +415,14 @@ host they report `webcrypto-unavailable`.
   signature's data at most 262,144 bytes after hex decoding (`unsupported`, detail `contents-too-large`); at most 100
   certificates read per signature (the rest are not listed). The signature data is parsed with at most 5,000 ASN.1 nodes
   and 100 levels of nesting; a real signature above that (one that embeds large revocation lists) is reported
-  `unsupported`, detail `too-complex`: a limit of the tool, not a fault of the file. At most 2,097,152 bytes of
+  `unsupported`, detail `too-complex`: a limit of the tool, not a fault of the file. At most 1,048,576 bytes of
   signature data are parsed per file over its distinct signatures (`MAX_PARSED_CMS_BYTES`; entries that share signature
-  data count it once): once that much has been parsed, every further signature is `unsupported`, detail `too-complex`
-  too. A real file meets this only when its distinct signatures together carry more than 2 MiB of signature data (about
-  nine at the size limit); the first signature is always read. Measured in Node on the development machine, the
-  costliest parse, 19 distinct signatures of 262,141 bytes that are each one long OID in a 10 MB file, takes 2.7 to 2.8
-  seconds (5.7 seconds without this limit). Checked formats (`/SubFilter`): `adbe.pkcs7.detached` and `ETSI.CAdES.detached`; any
+  data count it once): a signature is read only when its data fits in what is left, and one that does not fit is
+  `unsupported`, detail `too-complex` too, while a smaller one after it is still read. The first signature is always
+  read. A real file meets this only when its distinct signatures together carry more than 1 MiB of signature data
+  (about four at the size limit). Measured in Node on the development machine, the costliest parse, 19 distinct
+  signatures of 262,141 bytes that are each one long OID in a 10 MB file, takes about 1 second, four of them read
+  (5.7 seconds without this limit). Checked formats (`/SubFilter`): `adbe.pkcs7.detached` and `ETSI.CAdES.detached`; any
   other (`adbe.pkcs7.sha1`, `adbe.x509.rsa_sha1`, `ETSI.RFC3161` document timestamps) is listed as `unsupported`. A
   sub-filter the reader cannot read (a name with a byte outside `!` to `~` after `#xx` escapes are decoded, or one it
   cannot reach within its allowance) is shown empty, and the signature data is still checked as a detached signature;

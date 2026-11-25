@@ -6,9 +6,16 @@ import { decodeBase64 } from '../base64.ts';
 import { seededSource } from '../testSupport.ts';
 import { findSignatures } from './byteRange.ts';
 import { EXAMPLE_SIGNED_PDF_BASE64 } from './exampleSignedPdf.ts';
-import { MAX_CERTIFICATES, MAX_CMS_NODES, MAX_NAME_CHARS, MAX_PARSED_CMS_BYTES, MAX_SIGNATURES } from './limits.ts';
+import {
+  MAX_CERTIFICATES,
+  MAX_CMS_BYTES,
+  MAX_CMS_NODES,
+  MAX_NAME_CHARS,
+  MAX_PARSED_CMS_BYTES,
+  MAX_SIGNATURES,
+} from './limits.ts';
 import { buildSignedPdf, replaceContents, type BuildOptions } from './signedPdfBuilder.ts';
-import { checkPdfSignatures, type SignatureRow } from './verify.ts';
+import { checkPdfSignatures, type PdfSignatureReport, type SignatureRow } from './verify.ts';
 
 const enc = new TextEncoder();
 const OID_SIGNED_DATA = '1.2.840.113549.1.7.2';
@@ -1240,58 +1247,139 @@ describe('an EC key whose curve OID is empty (round 2, R-4)', () => {
   });
 });
 
-/**
- * `count` signatures, each an incremental update over the previous one, each CMS carrying an unsigned attribute of
- * `filler` bytes (unsigned, so every signature stays intact) and so a blob of its own of about `filler` bytes.
- */
-async function bigBlobChain(count: number, filler: number): Promise<Uint8Array> {
-  let file: Uint8Array | undefined;
-  for (let i = 1; i <= count; i++) {
-    file = await buildSignedPdf({ algorithm: 'ECDSA-P256', placeholderHexDigits: 2 * filler + 8192 }, file);
-    const signed = parse(cmsOf(file, i));
-    (signed.signerInfos[0] as pkijs.SignerInfo).unsignedAttrs = new pkijs.SignedAndUnsignedAttributes({
-      type: 1,
-      attributes: [
-        new pkijs.Attribute({
-          type: '1.2.3.99',
-          values: [new asn1js.OctetString({ valueHex: new Uint8Array(filler) })],
-        }),
-      ],
-    });
-    file = replaceContents(file, i, encode(signed));
+/** The CMS with an unsigned attribute of `filler` bytes: unsigned, so the signature stays intact. */
+function withFiller(cms: Uint8Array, filler: number): Uint8Array {
+  const signed = parse(cms);
+  (signed.signerInfos[0] as pkijs.SignerInfo).unsignedAttrs = new pkijs.SignedAndUnsignedAttributes({
+    type: 1,
+    attributes: [
+      new pkijs.Attribute({ type: '1.2.3.99', values: [new asn1js.OctetString({ valueHex: new Uint8Array(filler) })] }),
+    ],
+  });
+  return encode(signed);
+}
+
+/** The CMS padded by its unsigned attribute to exactly `length` bytes. */
+function toLength(cms: Uint8Array, length: number): Uint8Array {
+  let filler = length - cms.length;
+  for (let tries = 0; tries < 8; tries++) {
+    const out = withFiller(cms, filler);
+    if (out.length === length) return out;
+    filler += length - out.length;
   }
-  if (!file) throw new Error('no file');
+  throw new Error('no filler gives that length');
+}
+
+/** 30 82 hi lo <content>  ->  30 80 <content> 00 00 */
+function indefinite(der: Uint8Array): Uint8Array {
+  if (der[1] !== 0x82) throw new Error('not a two-byte length');
+  return new Uint8Array([0x30, 0x80, ...der.subarray(4), 0x00, 0x00]);
+}
+
+interface Link {
+  /** Unsigned attribute bytes. */
+  filler?: number;
+  /** Exact blob length. */
+  length?: number;
+  /** Written in indefinite-length form; the rest of the gap is zero padding. */
+  indefinite?: boolean;
+  /** Hex digits of the gap (default: room for the blob). */
+  digits?: number;
+}
+
+/**
+ * One signature per link, each an incremental update over the ones before, so each has a gap of its own and every one
+ * is intact. RSA, so that a blob's length does not vary with the signature value.
+ */
+async function chain(links: readonly Link[]): Promise<Uint8Array> {
+  let file: Uint8Array | undefined;
+  for (const [k, link] of links.entries()) {
+    const room = link.digits ?? Math.min(2 * MAX_CMS_BYTES, 2 * Math.max(link.filler ?? 0, link.length ?? 0) + 8192);
+    file = await buildSignedPdf({ algorithm: 'RSA-2048', placeholderHexDigits: room }, file);
+    let cms = cmsOf(file, k + 1);
+    if (link.filler !== undefined) cms = withFiller(cms, link.filler);
+    if (link.length !== undefined) cms = toLength(cms, link.length);
+    if (link.indefinite) cms = indefinite(cms);
+    file = replaceContents(file, k + 1, cms);
+  }
+  if (!file) throw new Error('no links');
   return file;
 }
 
-describe('a budget on the signature data parsed per call (round 2, R-5)', () => {
-  it('does not parse a distinct blob once the blobs parsed so far reach MAX_PARSED_CMS_BYTES', async () => {
-    const file = await bigBlobChain(10, 240_000);
-    const sizes = findSignatures(file).map((s) => s.cms?.length ?? 0);
-    // The blobs that are parsed: each while the total before it is below the budget.
-    let total = 0;
-    const parsed = sizes.map((size) => {
-      if (total >= MAX_PARSED_CMS_BYTES) return false;
-      total += size;
-      return true;
-    });
-    expect(parsed).toEqual([true, true, true, true, true, true, true, true, true, false]);
-    let report: Awaited<ReturnType<typeof checkPdfSignatures>> | undefined;
-    const parses = await countCalls(pkijs.SignedData.prototype, 'fromSchema', async () => {
-      report = await checkPdfSignatures(file);
-    });
-    expect(parses).toBe(9);
-    expect(report?.signatures.map((s) => `${s.status}/${s.detail}`)).toEqual([
-      ...Array<string>(9).fill('intact/'),
-      'unsupported/too-complex',
-    ]);
-    expect(report?.summary).toBe('not-all-checked');
+const blobLengths = (file: Uint8Array): number[] => findSignatures(file).map((s) => s.cms?.length ?? 0);
+const statuses = (report: PdfSignatureReport): string[] =>
+  report.signatures.map((s) => (s.detail ? `${s.status}/${s.detail}` : s.status));
+const sum = (values: readonly number[]): number => values.reduce((a, b) => a + b, 0);
+
+/** The report, and how many CMS blobs pkijs was given. */
+async function checkCounting(file: Uint8Array): Promise<{ report: PdfSignatureReport; parses: number }> {
+  let report: PdfSignatureReport | undefined;
+  const parses = await countCalls(pkijs.SignedData.prototype, 'fromSchema', async () => {
+    report = await checkPdfSignatures(file);
+  });
+  if (!report) throw new Error('no report');
+  return { report, parses };
+}
+
+const BIG = 240_000;
+const SKIPPED = 'unsupported/too-complex';
+
+describe('a budget on the signature data parsed per call (round 3: strict fit)', () => {
+  it('skips the gaps that do not fit and still checks a small whole-file signature after them', async () => {
+    const file = await chain([...Array<Link>(5).fill({ filler: BIG }), {}]);
+    const sizes = blobLengths(file);
+    expect(sum(sizes.slice(0, 4))).toBeLessThanOrEqual(MAX_PARSED_CMS_BYTES);
+    expect(sum(sizes.slice(0, 5))).toBeGreaterThan(MAX_PARSED_CMS_BYTES);
+    const { report, parses } = await checkCounting(file);
+    expect(statuses(report)).toEqual(['intact', 'intact', 'intact', 'intact', SKIPPED, 'intact']);
+    expect(report.signatures[5]?.coversWholeFile).toBe(true);
+    expect(report.summary).toBe('not-all-checked');
+    expect(parses).toBe(5);
   });
 
-  it('leaves a file whose blobs stay under the budget alone', async () => {
-    const report = await checkPdfSignatures(await bigBlobChain(3, 240_000));
-    expect(report.signatures.map((s) => s.status)).toEqual(['intact', 'intact', 'intact']);
-    expect(report.summary).toBe('all-intact');
+  it('charges nothing for a gap that does not fit: two small signatures after it are both checked', async () => {
+    const file = await chain([...Array<Link>(5).fill({ filler: BIG }), {}, {}]);
+    const { report, parses } = await checkCounting(file);
+    expect(statuses(report)).toEqual(['intact', 'intact', 'intact', 'intact', SKIPPED, 'intact', 'intact']);
+    expect(parses).toBe(6);
+  });
+
+  it('always parses the first gap, even at MAX_CMS_BYTES', async () => {
+    const file = await chain([{ length: MAX_CMS_BYTES }]);
+    expect(blobLengths(file)).toEqual([MAX_CMS_BYTES]);
+    expect(statuses(await checkPdfSignatures(file))).toEqual(['intact']);
+  });
+
+  it.each([
+    [0, 'intact'],
+    [1, SKIPPED],
+  ])('parses gaps whose total is the budget plus %i only when it fits', async (over, last) => {
+    const head = await chain(Array<Link>(4).fill({ filler: 200_000 }));
+    const rest = MAX_PARSED_CMS_BYTES - sum(blobLengths(head)) + over;
+    expect(rest).toBeLessThanOrEqual(MAX_CMS_BYTES);
+    const file = await chain([...Array<Link>(4).fill({ filler: 200_000 }), { length: rest }]);
+    expect(sum(blobLengths(file))).toBe(MAX_PARSED_CMS_BYTES + over);
+    expect(statuses(await checkPdfSignatures(file))).toEqual(['intact', 'intact', 'intact', 'intact', last]);
+  });
+
+  it('reports a changed small signature after large intact ones as a problem', async () => {
+    const file = await chain([...Array<Link>(5).fill({ filler: BIG }), {}]);
+    // The last byte before %%EOF: signed only by the last signature.
+    const report = await checkPdfSignatures(flip(file, file.length - 7));
+    expect(statuses(report)).toEqual(['intact', 'intact', 'intact', 'intact', SKIPPED, 'digest-mismatch']);
+    expect(report.summary).toBe('problems');
+  });
+
+  it('charges what the parse read, not the zero padding behind an indefinite-length blob', async () => {
+    const digits = 400_000;
+    const file = await chain(Array<Link>(8).fill({ indefinite: true, digits }));
+    const sizes = blobLengths(file);
+    // Each blob is the whole padded gap; charged by that, the sixth would not fit.
+    expect(sizes.every((size) => size === digits / 2)).toBe(true);
+    expect(sum(sizes)).toBeGreaterThan(MAX_PARSED_CMS_BYTES);
+    const { report, parses } = await checkCounting(file);
+    expect(statuses(report)).toEqual(Array<string>(8).fill('intact'));
+    expect(parses).toBe(8);
   });
 
   it('counts a blob that MAX_SIGNATURES entries share once', async () => {

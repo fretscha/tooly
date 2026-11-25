@@ -592,13 +592,17 @@ function algorithmLabel(core: asn1js.Sequence, which: 'digest' | 'signature'): s
  * would build every entry, attribute certificates with their eagerly re-parsed names included, and only the first
  * MAX_CERTIFICATES plain certificates are needed.
  */
-function parseSignedData(cms: Uint8Array): {
+function parseSignedData(
+  cms: Uint8Array,
+  meter: Meter,
+): {
   signed: pkijs.SignedData;
   schema: asn1js.Sequence;
   core: asn1js.Sequence;
 } {
   const parsed = asn1js.fromBER(cms, { maxDepth: MAX_CMS_DEPTH, maxNodes: MAX_CMS_NODES, parseEmbedded: false });
   if (parsed.offset === -1) throw PARSER_LIMITS.has(parsed.result.error) ? new TooComplex() : new BadCms();
+  meter.consumed = parsed.offset;
   // An indefinite-length blob reaches us with the gap's zero padding still behind it; anything else is not padding.
   for (let i = parsed.offset; i < cms.length; i++) if (cms[i] !== 0) throw new BadCms();
   const info = new pkijs.ContentInfo({ schema: parsed.result });
@@ -606,6 +610,14 @@ function parseSignedData(cms: Uint8Array): {
   if (info.contentType !== OID_SIGNED_DATA || !(schema instanceof asn1js.Sequence)) throw new BadCms();
   const core = new asn1js.Sequence({ value: schema.valueBlock.value.filter((el) => el.idBlock.tagClass !== 3) });
   return { signed: new pkijs.SignedData({ schema: core }), schema, core };
+}
+
+/**
+ * The bytes of one blob the parser read: the whole blob until the parse ends, then where it ended. A parse that fails
+ * keeps the whole blob, because how far asn1js read is not known.
+ */
+interface Meter {
+  consumed: number;
 }
 
 /** What the signed bytes are checked against; copies only, so the parse of the CMS is not kept alive. */
@@ -631,8 +643,8 @@ interface Analysis {
 }
 
 /** Parses and reads one CMS; anything unusable throws. */
-async function analyse(cms: Uint8Array): Promise<Analysis> {
-  const { signed, schema, core } = parseSignedData(cms);
+async function analyse(cms: Uint8Array, meter: Meter): Promise<Analysis> {
+  const { signed, schema, core } = parseSignedData(cms, meter);
   if (signed.signerInfos.length !== 1) {
     return { fields: {}, certRows: [], outcome: new Verdict('malformed', 'signer-count') };
   }
@@ -740,9 +752,10 @@ async function checkBytes(
 /** Analyses of the distinct gaps of one call, keyed by the gap; the detail when the CMS could not be read. */
 type Analyses = Map<string, Analysis | 'bad-cms' | 'too-complex'>;
 
-/** The distinct gaps' analyses of one call, and the bytes of blob handed to the parser so far (MAX_PARSED_CMS_BYTES). */
+/** The distinct gaps' analyses of one call, and what the parser has read so far (MAX_PARSED_CMS_BYTES). */
 interface CallState {
   analyses: Analyses;
+  parsedGaps: number;
   parsedBytes: number;
 }
 
@@ -768,19 +781,27 @@ async function checkOne(
   // The reader decodes each distinct gap once, so entries with the same gap carry the same CMS.
   const gap = `${String(ranges[0][1])}:${String(ranges[1][0])}`;
   let analysis = state.analyses.get(gap);
-  if (analysis === undefined && state.parsedBytes >= MAX_PARSED_CMS_BYTES) {
+  // A gap is parsed only when its whole blob fits in what is left of the budget. The blob's length is the check because
+  // asn1js never reads past it, so the budget can never be overrun; a cheaper estimate cannot be had without parsing
+  // (zero padding behind an indefinite-length blob looks like its end-of-contents octets and zero content bytes). The
+  // charge is what the parse read, so padding is not charged. The first gap always fits: one blob is at most
+  // MAX_CMS_BYTES. A gap that does not fit charges nothing, so a smaller later one can still be read; the budget only
+  // grows, so caching the refusal is safe.
+  if (analysis === undefined && state.parsedGaps > 0 && state.parsedBytes + cms.length > MAX_PARSED_CMS_BYTES) {
     // The signatures of this file are together too large to parse all of them: this gap is not read.
     analysis = 'too-complex';
     state.analyses.set(gap, analysis);
   } else if (analysis === undefined) {
-    state.parsedBytes += cms.length;
+    const meter: Meter = { consumed: cms.length };
     try {
-      analysis = await analyse(cms);
+      analysis = await analyse(cms, meter);
     } catch (e) {
       // Whatever pkijs, asn1js or WebCrypto threw (a RangeError from deep recursion included) ends this CMS only.
       // Its text is never passed on, and nothing half-read about the signer is kept.
       analysis = e instanceof TooComplex ? 'too-complex' : 'bad-cms';
     }
+    state.parsedGaps++;
+    state.parsedBytes += meter.consumed;
     state.analyses.set(gap, analysis);
   }
   if (analysis === 'too-complex') return { row: { ...row, status: 'unsupported', detail: analysis }, certs: [] };
@@ -809,7 +830,7 @@ export async function checkPdfSignatures(file: Uint8Array): Promise<PdfSignature
   const raws = findSignatures(file);
   const signatures: SignatureRow[] = [];
   const certificates: CertificateRow[] = [];
-  const state: CallState = { analyses: new Map(), parsedBytes: 0 };
+  const state: CallState = { analyses: new Map(), parsedGaps: 0, parsedBytes: 0 };
   // One after another, so at most one copy of the signed bytes exists at a time.
   for (const raw of raws) {
     const { row, certs } = await checkOne(file, raw, state);

@@ -31,9 +31,10 @@ export const MAX_CMS_NODES = 5_000;
 // 32 MB of result, and a 255,000-byte serial 25.5 MB. The bound is applied while the string is written, so the work
 // stops with the output.
 export const MAX_NAME_CHARS = 1024;
-// The signature data handed to the parser per call, over the distinct gaps (a gap that entries share counts once),
-// in bytes of blob. asn1js builds one object per arc of an OID and counts the OID as one node, so MAX_CMS_NODES does
-// not bound a blob that is one long OID: about 0.29 s and 110 MB each, and 19 distinct ones in 10 MiB took 5.5 to
-// 6.0 s. Once the blobs parsed reach this total, a further distinct gap is not parsed (unsupported, too-complex), so a
-// call parses at most this plus one blob. Real files with several signatures carry far less than 2 MiB of them.
-export const MAX_PARSED_CMS_BYTES = 2_097_152;
+// The signature data the parser may read per call, over the distinct gaps (a gap that entries share counts once), in
+// bytes. asn1js builds one object per arc of an OID and counts the OID as one node, so MAX_CMS_NODES does not bound a
+// blob that is one long OID: about 0.29 s and 110 MB each, and 19 distinct ones in 10 MiB took 5.5 to 6.0 s. A gap is
+// parsed only when its blob fits in what is left (the first always is), so a call never reads more than this. 1 MiB
+// rather than 2: the worst case is about half (4 such blobs, about 1 s in Node instead of 2.7 s), which leaves room
+// under the 5 s limit in a slower engine. Real files with several signatures carry far less than 1 MiB of them.
+export const MAX_PARSED_CMS_BYTES = 1_048_576;
