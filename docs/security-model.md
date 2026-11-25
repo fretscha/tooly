@@ -559,9 +559,9 @@ builds the PDF's object tree, follows no cross-reference table and decompresses 
   signature. Entries that share a gap share its signature data, which is parsed, and whose certificate rows and names
   are built, once per call; only the digest and the signature check run per entry. Every string the result takes
   from the file is at most 1,024 characters (`MAX_NAME_CHARS`, then `…`): a name, a serial number's hex, the dotted
-  OID of an unknown digest, signature algorithm or curve. Escaping and conversion stop at that bound (an OID's arcs
-  past it are not read); the other strings are fixed words, dates of 20 characters, a fingerprint of 64 and a
-  `/SubFilter` of at most 255. Times are read from
+  OID of an unknown digest, signature algorithm or curve. The strings the tool writes stop at that bound (pkijs itself
+  still converts every OID it reads in full while it parses); the other strings are fixed words, dates of 20
+  characters, a fingerprint of 64 and a `/SubFilter` of at most 255. Times are read from
   their own bytes (only the UTC forms with seconds and `Z`), so the answer does not depend on the machine's time zone,
   and the verdict never depends on the current date. pkijs is never given a way to fetch anything: no OCSP, no CRL,
   no AIA, and the tool makes no network request on any surface.
