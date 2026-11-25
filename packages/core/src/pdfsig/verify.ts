@@ -360,7 +360,7 @@ function schemeOf(algorithm: pkijs.AlgorithmIdentifier, digest: string | null): 
   else if (id === OID_EC_PUBLIC_KEY && digest !== null) scheme = { family: 'ecdsa', label: 'ECDSA', hash: digest };
   else if (ECDSA_WITH.has(id)) scheme = { family: 'ecdsa', label: 'ECDSA', hash: ECDSA_WITH.get(id) ?? '' };
   else if (id === OID_RSA_PSS) scheme = pssScheme(algorithm.algorithmParams);
-  // Named by the caller, from its own node of the OID (algorithmOids).
+  // Named by the caller, from its own node of the OID (algorithmLabel).
   else return { family: 'unsupported', label: '', hash: '' };
   if (digest !== null && scheme.hash !== digest)
     return { family: 'unsupported', label: scheme.label, hash: scheme.hash };
@@ -563,26 +563,26 @@ async function digestRanges(file: Uint8Array, ranges: NonNullable<RawSignature['
   return new Uint8Array(await globalThis.crypto.subtle.digest(hash, data));
 }
 
+/** Shown for an unknown algorithm whose OID node is not where pkijs read it; cannot happen once pkijs accepted it. */
+const NO_LABEL = '…';
+
 /**
- * The OIDs of the one SignerInfo's digest and signature algorithms, as nodes of our own parse, so that an unknown one
- * is written within the bound (pkijs keeps only its full string). The universal fields of a SignerInfo are version,
- * the sid when it is an IssuerAndSerialNumber, digestAlgorithm, signatureAlgorithm and signature (RFC 5652 5.3); the
- * tagged ones (a key identifier sid, the attribute sets) are left out.
+ * The written OID of an unknown digest or signature algorithm of the one SignerInfo, from our own nodes (pkijs keeps
+ * only the full string), found where pkijs reads them: from the front, as its schemas match, ignoring trailing
+ * elements. `core` is the SignedData without its tagged fields ([0] certificates, [1] CRLs, anything else tagged), as
+ * pkijs was given it: version, digestAlgorithms, encapContentInfo, signerInfos. In the SignerInfo (RFC 5652 5.3):
+ * version, sid, digestAlgorithm, [0] signedAttrs when present, signatureAlgorithm. A label never decides the status:
+ * a node not found gives NO_LABEL.
  */
-function algorithmOids(schema: asn1js.Sequence): {
-  digest: asn1js.ObjectIdentifier;
-  signature: asn1js.ObjectIdentifier;
-} {
-  const set = schema.valueBlock.value.at(-1);
+function algorithmLabel(core: asn1js.Sequence, which: 'digest' | 'signature'): string {
+  const set = core.valueBlock.value[3];
   const info = set instanceof asn1js.Set ? set.valueBlock.value[0] : undefined;
-  if (!(info instanceof asn1js.Sequence)) throw new BadCms();
-  const universal = info.valueBlock.value.filter((el) => el.idBlock.tagClass === 1);
-  const oidOf = (el: unknown): asn1js.ObjectIdentifier => {
-    const id = el instanceof asn1js.Sequence ? el.valueBlock.value[0] : undefined;
-    if (!(id instanceof asn1js.ObjectIdentifier)) throw new BadCms();
-    return id;
-  };
-  return { digest: oidOf(universal.at(-3)), signature: oidOf(universal.at(-2)) };
+  if (!(info instanceof asn1js.Sequence)) return NO_LABEL;
+  const fields = info.valueBlock.value;
+  const signedAttrs = fields[3]?.idBlock.tagClass === 3 && fields[3].idBlock.tagNumber === 0;
+  const algorithm = which === 'digest' ? fields[2] : fields[signedAttrs ? 4 : 3];
+  const id = algorithm instanceof asn1js.Sequence ? algorithm.valueBlock.value[0] : undefined;
+  return id instanceof asn1js.ObjectIdentifier ? writtenOid(id) : NO_LABEL;
 }
 
 /**
@@ -590,7 +590,11 @@ function algorithmOids(schema: asn1js.Sequence): {
  * would build every entry, attribute certificates with their eagerly re-parsed names included, and only the first
  * MAX_CERTIFICATES plain certificates are needed.
  */
-function parseSignedData(cms: Uint8Array): { signed: pkijs.SignedData; schema: asn1js.Sequence } {
+function parseSignedData(cms: Uint8Array): {
+  signed: pkijs.SignedData;
+  schema: asn1js.Sequence;
+  core: asn1js.Sequence;
+} {
   const parsed = asn1js.fromBER(cms, { maxDepth: MAX_CMS_DEPTH, maxNodes: MAX_CMS_NODES, parseEmbedded: false });
   if (parsed.offset === -1) throw PARSER_LIMITS.has(parsed.result.error) ? new TooComplex() : new BadCms();
   // An indefinite-length blob reaches us with the gap's zero padding still behind it; anything else is not padding.
@@ -599,7 +603,7 @@ function parseSignedData(cms: Uint8Array): { signed: pkijs.SignedData; schema: a
   const schema: unknown = info.content;
   if (info.contentType !== OID_SIGNED_DATA || !(schema instanceof asn1js.Sequence)) throw new BadCms();
   const core = new asn1js.Sequence({ value: schema.valueBlock.value.filter((el) => el.idBlock.tagClass !== 3) });
-  return { signed: new pkijs.SignedData({ schema: core }), schema };
+  return { signed: new pkijs.SignedData({ schema: core }), schema, core };
 }
 
 /** What the signed bytes are checked against; copies only, so the parse of the CMS is not kept alive. */
@@ -626,7 +630,7 @@ interface Analysis {
 
 /** Parses and reads one CMS; anything unusable throws. */
 async function analyse(cms: Uint8Array): Promise<Analysis> {
-  const { signed, schema } = parseSignedData(cms);
+  const { signed, schema, core } = parseSignedData(cms);
   if (signed.signerInfos.length !== 1) {
     return { fields: {}, certRows: [], outcome: new Verdict('malformed', 'signer-count') };
   }
@@ -650,10 +654,9 @@ async function analyse(cms: Uint8Array): Promise<Analysis> {
   const fields: Partial<SignatureRow> = {};
   const digestOid = info.digestAlgorithm.algorithmId;
   const digest = DIGESTS.get(digestOid);
-  const oids = algorithmOids(schema);
-  fields.digestAlgorithm = digest ?? writtenOid(oids.digest);
+  fields.digestAlgorithm = digest ?? algorithmLabel(core, 'digest');
   const scheme = schemeOf(info.signatureAlgorithm, digest ?? '');
-  fields.signatureAlgorithm = scheme.label || writtenOid(oids.signature);
+  fields.signatureAlgorithm = scheme.label || algorithmLabel(core, 'signature');
   fields.weakDigest = digest === 'SHA-1' || scheme.hash === 'SHA-1';
   const attrs = info.signedAttrs?.attributes ?? [];
   // A signing time that is not a valid UTC time is reported as absent; it does not decide the status.

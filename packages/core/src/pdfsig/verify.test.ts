@@ -1151,3 +1151,68 @@ describe('every string the report writes from the file is bounded (follow-up N-1
     expect(JSON.stringify(report).length).toBeLessThan(300_000);
   });
 });
+
+/** Adds `extra` after the last field of the SignedData (after signerInfos): it sits in the unsigned gap. */
+const withTrailing = (file: Uint8Array, extra: asn1js.BaseBlock): Uint8Array => {
+  const info = asn1js.fromBER(cmsOf(file).slice()).result;
+  if (!(info instanceof asn1js.Sequence)) throw new Error('no ContentInfo');
+  const [type, wrapper] = info.valueBlock.value;
+  const signedData = wrapper instanceof asn1js.Constructed ? wrapper.valueBlock.value[0] : undefined;
+  if (!type || !(signedData instanceof asn1js.Sequence)) throw new Error('no SignedData');
+  const grown = new asn1js.Sequence({ value: [...signedData.valueBlock.value, extra] });
+  const out = new asn1js.Sequence({
+    value: [type, new asn1js.Constructed({ idBlock: { tagClass: 3, tagNumber: 0 }, value: [grown] })],
+  });
+  return replaceContents(file, 1, new Uint8Array(out.toBER()));
+};
+
+const oidSeq = (oid: string): asn1js.Sequence =>
+  new asn1js.Sequence({ value: [new asn1js.ObjectIdentifier({ value: oid })] });
+
+describe('algorithm labels are read as pkijs reads the SignerInfo (round 2, R-1)', () => {
+  it.each([
+    ['SET', () => new asn1js.Set({ value: [new asn1js.Null()] })],
+    ['[2]', () => new asn1js.Constructed({ idBlock: { tagClass: 3, tagNumber: 2 }, value: [new asn1js.Null()] })],
+  ])('a trailing %s after signerInfos leaves an intact signature intact', async (_name, extra) => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+    expect(await firstRow(withTrailing(file, extra()))).toMatchObject({ status: 'intact', detail: '' });
+  });
+
+  it('labels unknown algorithms by the OIDs that were checked, not by a trailing look-alike', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+    const unknown = edit(file, (signed) => {
+      const info = signed.signerInfos[0] as pkijs.SignerInfo;
+      info.digestAlgorithm = new pkijs.AlgorithmIdentifier({ algorithmId: '1.2.3.4' });
+      info.signatureAlgorithm = new pkijs.AlgorithmIdentifier({ algorithmId: '1.2.3.5' });
+    });
+    const decoy = new asn1js.Set({
+      value: [
+        new asn1js.Sequence({
+          value: [new asn1js.Integer({ value: 1 }), oidSeq('2.9.9'), oidSeq('2.8.8'), new asn1js.OctetString()],
+        }),
+      ],
+    });
+    expect(await firstRow(withTrailing(unknown, decoy))).toMatchObject({
+      status: 'unsupported',
+      detail: 'digest-algorithm',
+      digestAlgorithm: '1.2.3.4',
+      signatureAlgorithm: '1.2.3.5',
+    });
+  });
+
+  it('labels an unknown signature algorithm after signed attributes and with a key identifier sid', async () => {
+    const file = await buildSignedPdf({ algorithm: 'ECDSA-P256' });
+    const row = await firstRow(
+      edit(file, (signed) => {
+        const info = signed.signerInfos[0] as pkijs.SignerInfo;
+        const cert = signed.certificates?.[0] as pkijs.Certificate;
+        info.sid = new asn1js.Primitive({
+          idBlock: { tagClass: 3, tagNumber: 0 },
+          valueHex: new Uint8Array(sha1(cert.subjectPublicKeyInfo.subjectPublicKey.valueBlock.valueHexView)),
+        });
+        info.signatureAlgorithm = new pkijs.AlgorithmIdentifier({ algorithmId: '1.2.3.5' });
+      }),
+    );
+    expect(row).toMatchObject({ status: 'unsupported', detail: 'signature-algorithm', signatureAlgorithm: '1.2.3.5' });
+  });
+});
