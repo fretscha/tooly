@@ -19,6 +19,7 @@ targetRules = ["jwt", "generic-api-key"]
 regexTarget = "match"
 paths = [
   '''^packages/tools/src/tools/jwt/tool\.ts$''',
+  '''^packages/tools/src/tools/jwt/schema\.ts$''',
   '''^apps/server/openapi\.snapshot\.json$''',
 ]
 regexes = ['''eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiJ1c2VyLTEyMyIsIm5hbWUiOiJFeGFtcGxlIFVzZXIifQ\.nFTLsClnjGdSWGJ5zDFM3rD2ojg81OzsEBEfhlY3LAU''']
@@ -33,3 +34,26 @@ regexes = [
   '''eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxIn0\.VjXOta_r_kcSNiGR4Hv4OEEmU0Abo75qT4NRhUQl9B8''',
   '''1ed36168586d881b6cb9e5ea89f6458c3b89706ec6cf8511edf5edb83ac03cb9''',
 ]
+
+[[allowlists]]
+description = "The OTP example secret: the RFC 4226 test key '12345678901234567890' in Base32, in the tool manifest, its UI test and the OpenAPI example generated from it"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+paths = [
+  '''^packages/tools/src/tools/otp/schema\.ts$''',
+  '''^apps/web/src/tools/otp/UI\.test\.ts$''',
+  '''^apps/server/openapi\.snapshot\.json$''',
+]
+regexes = ['''GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ''']
+
+[[allowlists]]
+description = "The RFC 7617 example credentials 'Aladdin:open sesame' in Base64, in the Basic auth test and the plan that specified it"
+condition = "AND"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+paths = [
+  '''^packages/core/src/auth/basic\.test\.ts$''',
+  '''^docs/superpowers/plans/2026-11-20-tooly-milestone-2e-web-devops\.md$''',
+]
+regexes = ['''QWxhZGRpbjpvcGVuIHNlc2FtZQ==''']
