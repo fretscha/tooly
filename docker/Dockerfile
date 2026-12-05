@@ -7,8 +7,10 @@
 # and do the same for the distroless tag. Review the new digests before committing them.
 
 ARG NODE_IMAGE=docker.io/library/node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
-# Index digest resolved on 2026-12-05; it lists amd64, arm64, s390x and ppc64le (no 32-bit arm).
-ARG RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian12:nonroot@sha256:14d42e2511532589a7c7e01a753667a74fcc96266e137e8125006b87b0c32d0a
+# Debian 13, not 12: upstream stopped publishing nodejs24-debian12 in February 2026 (its tags are marked deprecated) and
+# its OpenSSL has fixable HIGH and CRITICAL findings. Index digest resolved on 2026-12-05 (image published 2026-12-01);
+# it lists amd64, arm64, s390x and ppc64le (no 32-bit arm).
+ARG RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian13:nonroot@sha256:8beef58914f2d015cc01f24e8b004761363b7613163049cb7b751eb475cfe5a7
 
 # ---------------------------------------------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS build
