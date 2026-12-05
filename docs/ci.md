@@ -37,12 +37,12 @@ release holds (integrity), not that the maintainers built it (authenticity). Ver
 cosign once, when a pin is chosen, would close that gap; **this has not been done yet** for oasdiff, gitleaks or Trivy
 and is a manual step for whoever next changes a pin.
 
-## The `image` job is red on purpose today
+## The `image` job and unpinned base images
 
-`docker/Dockerfile` has no digest for the distroless runtime image, because its registry could not be reached when the
-file was written. `pnpm dockerfile:check` fails on that, and so does the job. Do not set `ALLOW_UNPINNED_RUNTIME` in CI.
-To fix it, resolve the multi-arch index digest as described in [docker.md](docker.md) and append
-`@sha256:<digest>` to the `RUNTIME_IMAGE` default.
+`pnpm dockerfile:check` fails when a base image in `docker/Dockerfile` has no digest, and so does the job. Do not set
+`ALLOW_UNPINNED_RUNTIME` in CI. To fix it, resolve the multi-arch index digest as described in [docker.md](docker.md)
+and append `@sha256:<digest>` to the image's default. The distroless runtime image was pinned on 2026-12-05; until then
+the job was red on purpose.
 
 ## How the pipeline protects itself
 
