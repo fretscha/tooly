@@ -197,8 +197,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      # INTENDED TO FAIL until the distroless runtime image in docker/Dockerfile is pinned by digest (see docs/ci.md).
-      # Do not work around it (no ALLOW_UNPINNED_RUNTIME here): the red is the reminder.
+      # Do not work around a failure here (no ALLOW_UNPINNED_RUNTIME): pin the image instead (see docs/ci.md).
       - name: Every base image is pinned by digest
         run: node scripts/check-dockerfile-pins.ts
       # Installed on the host as well: docker/verify.sh runs the DNS stub from tests/e2e (it needs dns2) out of this checkout.
