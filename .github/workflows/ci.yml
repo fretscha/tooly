@@ -59,7 +59,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm typecheck
       - run: pnpm test
-      # The build also runs the web build checks (CSP, HTML, bundle contents); the built-server test builds the server.
+      # The build also runs the web build checks (CSP, HTML, bundle contents); the built-server test builds the server and the command-line tool.
       - run: pnpm build
 
   licenses:

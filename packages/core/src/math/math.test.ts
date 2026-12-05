@@ -7,6 +7,9 @@ import { ALLOWED_FUNCTIONS, assertScalarResult, evaluateMath } from './math.ts';
 const refusedAs = (code: string) => expect.objectContaining({ code, field: 'expression' }) as unknown;
 
 /** Statements that leave a unit of 32 factors, the most a unit may have, in `x`. */
+// The recursion that runs into the call limit takes close to 3 s on a fast machine and passed the default 5 s on a
+// loaded CI runner. The limit itself is what is tested, not how long reaching it takes.
+const SLOW_REFUSAL_MS = 30_000;
 const CAPPED = `x = cm; ${'x = x * x; '.repeat(5)}`;
 const CHAIN_OF_21 =
   '2 m * 3 kg * 1 s * 2 A * 1 K * 1 mol * 1 m * 1 kg * 1 s * 1 A * 1 K * 1 mol * 1 m * 1 kg * 1 s * 1 A * 1 K * 1 mol' +
@@ -200,9 +203,13 @@ describe('evaluateMath', () => {
     // 2^12 leaves, each making one unit of 32 factors that is dropped at once: 131,072 factors, above the 100,000 an
     // evaluation may produce, though never more than a few are alive.
     ['units made and dropped in a recursion', `${CAPPED}g(n) = n > 0 ? g(n - 1) + g(n - 1) : isZero(x * 1); g(12)`],
-  ])('%s is too large', async (_name, expression) => {
-    await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('too-large'));
-  });
+  ])(
+    '%s is too large',
+    async (_name, expression) => {
+      await expect(evaluateMath(expression)).rejects.toThrow(refusedAs('too-large'));
+    },
+    SLOW_REFUSAL_MS,
+  );
 
   test.each([
     ['a user function shadowing an allowed name', 'sqrt(x) = x + 1; sqrt(4)', '[5]'],
@@ -394,10 +401,16 @@ describe('evaluateMath', () => {
     await expect(evaluateMath('a + 1')).rejects.toThrow(refusedAs('invalid-expression'));
   });
 
-  test('a refused evaluation does not leave its budget to the next', async () => {
-    await expect(evaluateMath('f(n) = n > 0 ? f(n - 1) + f(n - 1) : 1; f(40)')).rejects.toThrow(refusedAs('too-large'));
-    expect(await evaluateMath('f(n) = n > 0 ? f(n - 1) + f(n - 1) : 1; f(10)')).toBe('[1024]');
-  });
+  test(
+    'a refused evaluation does not leave its budget to the next',
+    async () => {
+      await expect(evaluateMath('f(n) = n > 0 ? f(n - 1) + f(n - 1) : 1; f(40)')).rejects.toThrow(
+        refusedAs('too-large'),
+      );
+      expect(await evaluateMath('f(n) = n > 0 ? f(n - 1) + f(n - 1) : 1; f(10)')).toBe('[1024]');
+    },
+    SLOW_REFUSAL_MS,
+  );
 });
 
 describe('input without a statement', () => {

@@ -431,9 +431,14 @@ describe('per-client heavy concurrency cap', () => {
       socket,
     );
   const started = (id: string) =>
-    vi.waitFor(() => {
-      expect(existsSync(join(dir, `${id}.started`))).toBe(true);
-    });
+    vi.waitFor(
+      () => {
+        expect(existsSync(join(dir, `${id}.started`))).toBe(true);
+      },
+      // A cold worker thread on a loaded CI runner needs more than the default second to start. This only waits for
+      // the call to be running; it asserts nothing about speed.
+      { timeout: 20_000 },
+    );
   const release = () => {
     writeFileSync(join(dir, 'release'), '');
   };
