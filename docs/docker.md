@@ -1,13 +1,13 @@
 # Running the container image
 
 The image is built from `docker/Dockerfile`: a build stage (`node:24-bookworm-slim`) compiles the web app and bundles
-the server, and the runtime stage (`gcr.io/distroless/nodejs24-debian12:nonroot`) holds only the result. It has no
+the server, and the runtime stage (`gcr.io/distroless/nodejs24-debian13:nonroot`) holds only the result. It has no
 shell, no package manager and no `.ts` sources.
 
-**Status of the base images.** The build image is pinned by digest. The distroless runtime image is **not yet pinned**:
-its registry could not be reached when the Dockerfile was written, so the `RUNTIME_IMAGE` default is the tag only. The
-build therefore refuses to run unless you either pin it or pass `--build-arg ALLOW_UNPINNED_RUNTIME=1` (which prints a
-warning and is meant for local experiments only). To pin it, see "Refreshing the base image digests" below.
+**Status of the base images.** Both the build image and the distroless runtime image are pinned by digest. The build
+refuses an unpinned `RUNTIME_IMAGE` unless you pass `--build-arg ALLOW_UNPINNED_RUNTIME=1` (which prints a warning and
+is meant for local experiments only). To refresh a pin, see "Refreshing the base image digests" below. The distroless
+index lists amd64, arm64, s390x and ppc64le; it has no 32-bit arm image.
 
 **Verification status.** Everything in this guide that describes a running container (read-only and arbitrary-UID
 runs, `podman stop` timing, the invalid-web-build exit, image contents and size, the compose health check) was
@@ -23,7 +23,6 @@ local stub, stop time). CI runs it on every build; see [ci.md](ci.md).
 ## Build and run
 
 ```sh
-# until RUNTIME_IMAGE is pinned by digest, add: --build-arg ALLOW_UNPINNED_RUNTIME=1
 podman build -f docker/Dockerfile -t tooly:dev .        # or: docker build -f docker/Dockerfile -t tooly:dev .
 podman run -d --name tooly --restart unless-stopped -p 127.0.0.1:8080:8080 tooly:dev
 ```
@@ -169,6 +168,5 @@ podman image inspect --format '{{.Digest}}' docker.io/library/node:24-bookworm-s
 podman manifest inspect docker.io/library/node@sha256:<digest>   # mediaType ...image.index..., amd64 and arm64 listed
 ```
 
-Repeat for `gcr.io/distroless/nodejs24-debian12:nonroot` (this is the step that is still outstanding for the runtime
-image: set `RUNTIME_IMAGE` to `gcr.io/distroless/nodejs24-debian12:nonroot@sha256:<index digest>`), update the `NODE_IMAGE` and `RUNTIME_IMAGE` defaults in
+Repeat for `gcr.io/distroless/nodejs24-debian13:nonroot`, update the `NODE_IMAGE` and `RUNTIME_IMAGE` defaults in
 `docker/Dockerfile`, build, run the checks above and commit the new digests.
