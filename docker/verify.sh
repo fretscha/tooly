@@ -67,7 +67,9 @@ verify_http() {
 
   # Hashed assets are cached for a year.
   local asset
-  asset="$(printf '%s' "$home" | grep -o "$BASE_PATH_UNDER_TEST/_astro/[^\"' )]*\\.js" | head -n 1)"
+  # sed reads to the end where `head -n 1` would close the pipe early: with many matches, grep then dies of SIGPIPE and
+  # pipefail ends the script.
+  asset="$(printf '%s' "$home" | grep -o "$BASE_PATH_UNDER_TEST/_astro/[^\"' )]*\\.js" | sed -n '1p')"
   [ -n "$asset" ] || fail "no script asset found in the home page"
   headers="$(fetch --head "$origin$asset")" || fail "HEAD $asset failed"
   printf '%s' "$headers" | grep -qi '^cache-control: public, max-age=31536000, immutable' || fail "$asset is not served as immutable"
