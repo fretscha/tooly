@@ -1,7 +1,7 @@
 # Running the container image
 
 The image is built from `docker/Dockerfile`: a build stage (`node:24-bookworm-slim`) compiles the web app and bundles
-the server, and the runtime stage (`gcr.io/distroless/nodejs24-debian12:nonroot`) holds only the result. It has no
+the server, and the runtime stage (`gcr.io/distroless/nodejs24-debian13:nonroot`) holds only the result. It has no
 shell, no package manager and no `.ts` sources.
 
 **Status of the base images.** Both the build image and the distroless runtime image are pinned by digest. The build
@@ -168,5 +168,5 @@ podman image inspect --format '{{.Digest}}' docker.io/library/node:24-bookworm-s
 podman manifest inspect docker.io/library/node@sha256:<digest>   # mediaType ...image.index..., amd64 and arm64 listed
 ```
 
-Repeat for `gcr.io/distroless/nodejs24-debian12:nonroot`, update the `NODE_IMAGE` and `RUNTIME_IMAGE` defaults in
+Repeat for `gcr.io/distroless/nodejs24-debian13:nonroot`, update the `NODE_IMAGE` and `RUNTIME_IMAGE` defaults in
 `docker/Dockerfile`, build, run the checks above and commit the new digests.

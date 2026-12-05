@@ -131,6 +131,6 @@ describe('findUnpinnedImages', () => {
     const text = readFileSync(new URL('../docker/Dockerfile', import.meta.url), 'utf8');
     expect(findUnpinnedImages(text).map((f) => f.reference)).toEqual([]);
     // An empty result would also come from a file the check cannot read: the distroless reference must be there.
-    expect(text).toMatch(/gcr\.io\/distroless\/nodejs24-debian12:nonroot@sha256:[0-9a-f]{64}/);
+    expect(text).toMatch(/gcr\.io\/distroless\/nodejs24-debian13:nonroot@sha256:[0-9a-f]{64}/);
   });
 });
