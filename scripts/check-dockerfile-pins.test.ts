@@ -126,10 +126,11 @@ describe('findUnpinnedImages', () => {
     });
   });
 
-  it('finds exactly one problem in the repository Dockerfile: the unpinned distroless default', async () => {
+  it('finds no problem in the repository Dockerfile: every base image is pinned', async () => {
     const { readFileSync } = await import('node:fs');
     const text = readFileSync(new URL('../docker/Dockerfile', import.meta.url), 'utf8');
-    // Pins today's result. When the digest is added this becomes [], and this test is updated with it.
-    expect(findUnpinnedImages(text).map((f) => f.reference)).toEqual(['gcr.io/distroless/nodejs24-debian12:nonroot']);
+    expect(findUnpinnedImages(text).map((f) => f.reference)).toEqual([]);
+    // An empty result would also come from a file the check cannot read: the distroless reference must be there.
+    expect(text).toMatch(/gcr\.io\/distroless\/nodejs24-debian13:nonroot@sha256:[0-9a-f]{64}/);
   });
 });
