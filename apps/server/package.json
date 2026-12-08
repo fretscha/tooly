@@ -9,16 +9,16 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
-    "@hono/node-server": "2.1.6",
+    "@hono/node-server": "2.1.11",
     "@tooly/core": "workspace:*",
     "@tooly/tools": "workspace:*",
     "@valibot/to-json-schema": "1.8.0",
-    "hono": "4.13.17",
+    "hono": "4.13.23",
     "ipaddr.js": "2.5.0",
     "mime-types": "3.0.2",
     "pino": "10.4.0",
     "piscina": "5.3.2",
-    "rate-limiter-flexible": "11.4.1",
+    "rate-limiter-flexible": "11.6.2",
     "valibot": "1.5.0"
   },
   "devDependencies": {
