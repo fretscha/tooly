@@ -2,3 +2,7 @@ packages:
   - packages/*
   - apps/*
   - tests/*
+overrides:
+  # css-select 6 (via astro > svgo) asks for domutils ^3, which has two high advisories fixed only in 4.1.0.
+  # Remove when svgo moves to css-select 7.
+  domutils: 4.1.2
