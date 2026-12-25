@@ -204,7 +204,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           node-version: 24
-      # Multi-arch publishing (amd64, arm64, arm/v7) to GHCR belongs to the release workflow; this build is never pushed.
+      # Multi-arch publishing (amd64, arm64) to GHCR belongs to the release workflow; this build is never pushed.
       - name: Build the image (linux/amd64)
         run: docker build --platform linux/amd64 --file docker/Dockerfile --tag tooly:ci .
       - name: Verify the image

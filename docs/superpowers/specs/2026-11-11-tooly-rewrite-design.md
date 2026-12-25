@@ -23,7 +23,7 @@ The user wants a new **open-source, MIT, clean-room** project with **full functi
 | UTF-8, astral characters and `\u` escapes in base64, binary, unicode and url tools (#909, #1081, #1597) | **Byte-correct codec layer** (TextEncoder) shared by all encoders, with property-based round-trip tests over the full Unicode range |
 | Long or wide output overflows and hides the copy button (#841, #1203, #1907); mobile layout | Shared output component: virtualised CodeMirror, fixed toolbar, wraps as needed |
 | No sub-path or reverse-proxy support (#1062, #823 → about 25 reactions) | **Relative URLs everywhere**, plus a runtime `BASE_PATH` handled by the Hono server |
-| Rootless, OpenShift and CVE problems with Docker (#714, #1134, #1466) | Distroless `nonroot` image on port 8080 with a read-only root filesystem, multi-arch including armv7, Trivy run in CI |
+| Rootless, OpenShift and CVE problems with Docker (#714, #1134, #1466) | Distroless `nonroot` image on port 8080 with a read-only root filesystem, multi-arch (amd64 and arm64; armv7 dropped on 2026-12-25 because distroless publishes no 32-bit arm Node image), Trivy run in CI |
 | Favorites broken (8 issues); persisting settings (#602) | Favorites and per-tool settings stored in localStorage (opt-in), with export/import of settings |
 | State that can't be shared (#1537, #1773); state leaking between tools (#1502) | **Each tool's state lives in the URL** (opt-in per field; secrets are never put in the URL); state is isolated per tool |
 | Chinese and other translations (about 19 issues) | **i18n from day one** (Paraglide), community translation through Weblate (this replaces my earlier "English only" call) |
