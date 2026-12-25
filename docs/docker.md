@@ -7,7 +7,7 @@ shell, no package manager and no `.ts` sources.
 **Status of the base images.** Both the build image and the distroless runtime image are pinned by digest. The build
 refuses an unpinned `RUNTIME_IMAGE` unless you pass `--build-arg ALLOW_UNPINNED_RUNTIME=1` (which prints a warning and
 is meant for local experiments only). To refresh a pin, see "Refreshing the base image digests" below. The distroless
-index lists amd64, arm64, s390x and ppc64le; it has no 32-bit arm image.
+index lists amd64, arm64, s390x and ppc64le; it has no 32-bit arm image, so tooly is published for amd64 and arm64 only. On a Raspberry Pi, use a 64-bit OS.
 
 **Verification status.** Everything in this guide that describes a running container (read-only and arbitrary-UID
 runs, `podman stop` timing, the invalid-web-build exit, image contents and size, the compose health check) was

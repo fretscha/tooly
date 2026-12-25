@@ -952,7 +952,7 @@ Jobs (all on `pull_request` and pushes to `main`; actions pinned by commit SHA; 
 | `e2e` | `pnpm build`, `pnpm exec playwright install --with-deps chromium`, `pnpm e2e`; uploads the Playwright report on failure |
 | `image` | builds the Docker image for `linux/amd64`, runs Task 20's verification commands, then Trivy (fail on HIGH or CRITICAL with a fix available) |
 
-Multi-arch publishing (`amd64`, `arm64`, `arm/v7`) to GHCR belongs to the release workflow in Milestone 4.
+Multi-arch publishing (`amd64`, `arm64`) to GHCR belongs to the release workflow in Milestone 4. (`arm/v7` was dropped on 2026-12-25: the distroless base has no 32-bit arm image.)
 
 - [ ] **Step 1: Failing test** for the licence script: given fixture JSON with one `GPL-3.0` package it returns exit code 1 and names the package; with only allowlisted licences it returns 0; an `MIT OR GPL-3.0` expression passes; a missing licence fails.
 - [ ] **Step 2:** Run, expect FAIL. **Step 3:** Implement the script and write the workflow. **Step 4:** Run `pnpm licenses:check`, `pnpm audit --prod --audit-level high` and `pnpm openapi:write && git diff --exit-code` locally. Expected: all pass. If a dependency fails the licence check, replace it and note the swap in the commit message.
