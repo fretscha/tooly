@@ -8,9 +8,9 @@
 
 ARG NODE_IMAGE=docker.io/library/node:24-bookworm-slim@sha256:dc26ae92c9fb15cf6b1d63e20f0944b2efe0f115b20e00be48fb23fceb061c54
 # Debian 13, not 12: upstream stopped publishing nodejs24-debian12 in February 2026 (its tags are marked deprecated) and
-# its OpenSSL has fixable HIGH and CRITICAL findings. Index digest resolved on 2026-12-07 (image published 2026-12-05);
+# its OpenSSL has fixable HIGH and CRITICAL findings. Index digest resolved on 2026-12-25 (image published 2026-12-09);
 # it lists amd64, arm64, s390x and ppc64le (no 32-bit arm).
-ARG RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian13:nonroot@sha256:205ca5a5517c7c6177471aa27774daa918e87e291796688877eded3b01e3f8b6
+ARG RUNTIME_IMAGE=gcr.io/distroless/nodejs24-debian13:nonroot@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe
 
 # ---------------------------------------------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS build
